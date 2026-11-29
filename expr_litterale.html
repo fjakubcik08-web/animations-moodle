@@ -63,7 +63,7 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="bandeau"><span>Expression littérale</span><small>écris ton expression puis valide</small></div>
+  <div class="bandeau"><span id="titre">Expression littérale</span><small id="soustitre">écris ton expression puis valide</small></div>
   <div id="vars" class="vars" style="display:none"></div>
   <div id="lhsbar" class="vars" style="display:none"></div>
   <div id="items"></div>
@@ -76,7 +76,8 @@
     Multiplication : <code>*</code> ou <code>.</code> (ex : <code>v0.cos(alpha).t</code>) ·
     division : <code>/</code> · puissance : <code>^</code> ou <code>²</code> (ex : <code>t^2</code>) ·
     fonctions : <code>cos( )</code> <code>sin( )</code> <code>tan( )</code> <code>sqrt( )</code>
-    <code>exp( )</code> <code>ln( )</code> · virgule ou point décimal acceptés.<br>
+    <code>exp( )</code> <code>ln( )</code> · virgule ou point décimal acceptés ·
+    notation scientifique : <code>6,67e-11</code> pour 6,67×10<sup>−11</sup>.<br>
     Utilise des parenthèses en cas de doute : <code>(a+b)/2</code>.
   </details>
 </div>
@@ -146,6 +147,12 @@ if (!P) {
 // parametres en clair prioritaires (tests locaux)
 for (const k of ["fb", "sv", "lr"]) if (qs.has(k)) P[k] = parseInt(qs.get(k), 10) || 0;
 const TOL = P.tol || 1e-6;
+// titre / sous-titre optionnels (ti, st)
+if (P.ti) document.getElementById('titre').textContent = P.ti;
+if (P.st) document.getElementById('soustitre').textContent = P.st;
+// item.c = 1 : "calcul pose" (valeurs numeriques seulement, au moins P.nc nombres, pas le resultat seul)
+// item.t : tolerance relative propre a l'item (sinon P.tol)
+const NC = P.nc || 4;
 
 /* ---------- noms, alias, affichage ---------- */
 const GREEK = { alpha: 'α', alfa: 'α', beta: 'β', gamma: 'γ', delta: 'δ', theta: 'θ', teta: 'θ',
@@ -343,7 +350,11 @@ const wrap = h => `(${h})`;
 let SUP = 0;   // >0 quand on rend un exposant
 function render(n) {
   switch (n.k) {
-    case 'num': return n.raw.replace('.', ',');
+    case 'num': {
+      const m = n.raw.match(/^([0-9]*[.,]?[0-9]*)[eE]([+-]?)0*([0-9]+)$/);
+      if (m) return `${m[1].replace('.', ',')}×10<sup>${m[2] === '-' ? '−' : ''}${m[3]}</sup>`;
+      return n.raw.replace('.', ',');
+    }
     case 'var': return VARS[n.i].disp;
     case 'const': return n.n === 'e' ? '<i>e</i>' : 'π';
     case 'par': return n.a.k === 'bin' && n.a.op === '/' ? render(n.a) : wrap(render(n.a));
@@ -353,7 +364,8 @@ function render(n) {
       return `${n.f}${wrap(render(unpar(n.a)))}`;
     case 'pow': {
       const a = unpar(n.a);
-      const b = prec(a) < 4 || a.k === 'fn' ? wrap(render(a)) : render(a);
+      const sci = a.k === 'num' && /[eE]/.test(a.raw);
+      const b = prec(a) < 4 || a.k === 'fn' || sci ? wrap(render(a)) : render(a);
       SUP++; const ex = render(unpar(n.b)); SUP--;
       return `${b}<sup>${ex}</sup>`;
     }
@@ -369,7 +381,7 @@ function render(n) {
       if (n.op === '-') return `${A} − ${prec(n.b) <= 1.5 ? wrap(render(n.b)) : render(n.b)}`;
       const L = prec(n.a) < 1.5 ? wrap(A) : A;
       const R = prec(n.b) <= 2 && !(n.b.k === 'bin' && n.b.op === '/') ? wrap(render(n.b)) : render(n.b);
-      const juxt = n.a.k === 'num' && (n.b.k === 'var' || n.b.k === 'const');
+      const juxt = n.a.k === 'num' && !/[eE]/.test(n.a.raw) && (n.b.k === 'var' || n.b.k === 'const');
       return juxt ? `${L}${R}` : `${L}·${R}`;
     }
   }
@@ -389,6 +401,17 @@ function analyse(raw, item) {
   if (lhs !== null && !lhs) return { err: 'il manque la grandeur avant « = »' };
   let tree;
   try { tree = parse(rhs); } catch (e) { return { err: e.message, lhs }; }
+  if (item.c) {
+    const st = { v: 0, n: 0 };
+    (function walk(n) {
+      if (!n) return;
+      if (n.k === 'var') st.v++;
+      if (n.k === 'num') st.n++;
+      ['a', 'b'].forEach(k => n[k] && walk(n[k]));
+    })(tree);
+    if (st.v) return { err: 'remplace les grandeurs par leurs valeurs numériques', lhs };
+    if (st.n < NC) return { err: 'pose le calcul complet avec les valeurs (pas seulement le résultat)', lhs };
+  }
   const lhsOk = lhs === null ? !P.lr : item.h.includes(lhs);
   return { tree, lhs, lhsOk };
 }
@@ -487,15 +510,12 @@ P.it.forEach((item, idx) => {
   box.appendChild(prev);
   const cz = document.createElement('div'); cz.className = 'codezone'; cz.style.display = 'none';
   cz.innerHTML = `<label>Code ${P.it.length > 1 ? 'de ' + (item.l || lhsDisplay(item.h[0])) + ' ' : ''}à recopier :</label>`;
+  // pas de bouton Copier (inoperant sous SEB) : clic dans le code = selection, puis Ctrl+C
   const codeIn = document.createElement('input'); codeIn.readOnly = true;
-  const cbtn = document.createElement('button'); cbtn.type = 'button'; cbtn.textContent = 'Copier';
-  cbtn.addEventListener('click', () => {
-    codeIn.select();
-    let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
-    if (navigator.clipboard) navigator.clipboard.writeText(codeIn.value).catch(() => {});
-    cbtn.textContent = 'Copié !'; setTimeout(() => (cbtn.textContent = 'Copier'), 1200);
-  });
-  cz.appendChild(codeIn); cz.appendChild(cbtn);
+  codeIn.title = 'clique puis Ctrl+C';
+  codeIn.addEventListener('focus', () => codeIn.select());
+  codeIn.addEventListener('click', () => codeIn.select());
+  cz.appendChild(codeIn);
   box.appendChild(cz);
   itemsEl.appendChild(box);
 
@@ -518,8 +538,9 @@ function check(r, item) {
   if (!r.tree) return { ok: false, vals: [] };
   const vals = P.p.map(x => { try { return evalTree(r.tree, x); } catch (e) { return NaN; } });
   const scale = Math.max(...item.e.map(Math.abs), 1e-300);
+  const tol = item.t || TOL;
   const ok = r.lhsOk && vals.every((v, k) =>
-    isFinite(v) && Math.abs(v - item.e[k]) <= TOL * Math.max(Math.abs(item.e[k]), 1e-3 * scale));
+    isFinite(v) && Math.abs(v - item.e[k]) <= tol * Math.max(Math.abs(item.e[k]), 1e-3 * scale));
   return { ok, vals };
 }
 document.getElementById('btn-valider').addEventListener('click', () => {
@@ -539,7 +560,7 @@ document.getElementById('btn-valider').addEventListener('click', () => {
     if (ok) nOk++;
   });
   document.getElementById('statut').textContent =
-    P.fb ? `${nOk} / ${ROWS.length} expression(s) correcte(s)` : 'Codes générés : recopie-les dans Moodle.';
+    P.fb ? `${nOk} / ${ROWS.length} expression(s) correcte(s)` : 'Codes générés : recopie-les dans Moodle (clic dans le code puis Ctrl+C).';
 });
 </script>
 </body>
