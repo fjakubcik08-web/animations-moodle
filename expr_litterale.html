@@ -558,69 +558,64 @@ function chCount(t) {
   return st;
 }
 // 3 lignes de redaction : 1) expression litterale  2) calcul pose  3) resultat + unite
+// L'apercu affiche TOUJOURS ce qui est tape (meme faux) : seules les erreurs de forme (ligne illisible) sont signalees.
+// Les regles de fond (litteral, calcul pose, valeur, unite) ne servent qu'a la validation -> code juste ou faux, sans indice.
+const NUM_UNIT = /^([-+]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][-+]?\d+)?)\s*([^\s\d.,+\-*/^()].*)$/;
 function chAnalyse(raw) {
   const lines = raw.split(/\r?\n/).map(l => normalize(l.trim())).filter(l => l);
   if (!lines.length) return { empty: true };
-  const sides = [];
-  for (let i = 0; i < lines.length; i++) {
-    const p = lines[i].split('=');
-    if (p.length !== 2) return { err: `ligne ${i + 1} : écris une seule égalité « ${CH.h[0]} = … »`, n: lines.length };
+  const rows = lines.map((ln, i) => {
+    const p = ln.split('=');
+    if (p.length !== 2) return { err: `ligne ${i + 1} : écris une égalité « ${CH.h[0]} = … »` };
     const lhs = p[0].replace(/\s+/g, '');
-    if (!lhs) return { err: `ligne ${i + 1} : il manque la grandeur avant « = »`, n: lines.length };
-    sides.push({ lhs, rhs: p[1] });
-  }
-  const out = { lines: [], lhs: sides.map(x => x.lhs) };
-  // ligne 1 : expression litterale
-  if (sides[0]) {
-    let t; try { t = parse(sides[0].rhs); } catch (e) { return { err: 'ligne 1 : ' + e.message, partial: out }; }
-    if (!chCount(t).v) return { err: 'ligne 1 : écris l’expression littérale (avec les grandeurs)', partial: out };
-    out.tL = t; out.lines.push(render(t));
-  }
-  // ligne 2 : calcul pose
-  if (sides[1]) {
-    let t; try { t = parse(sides[1].rhs); } catch (e) { return { err: 'ligne 2 : ' + e.message, partial: out }; }
-    const st = chCount(t);
-    if (st.v) return { err: 'ligne 2 : remplace les grandeurs par leurs valeurs numériques', partial: out };
-    if (st.n < NC) return { err: 'ligne 2 : pose le calcul complet avec les valeurs', partial: out };
-    out.tC = t; out.lines.push(render(t));
-  }
-  // ligne 3 : resultat + unite
-  if (sides[2]) {
-    const m = sides[2].rhs.trim().match(/^([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][-+]?\d+)?)\s*(.*)$/);
-    if (!m) return { err: 'ligne 3 : écris le résultat (valeur numérique) suivi de son unité', partial: out };
-    if (!m[2]) return { err: 'ligne 3 : il manque l’unité après la valeur', partial: out };
-    out.val = parseFloat(m[1].replace(',', '.')); out.unit = m[2];
-    const mm = m[1].match(/^([^eE]*)[eE]([+-]?)0*(\d+)$/);
-    out.lines.push(escH(mm ? `${mm[1].replace('.', ',')}×10` : m[1].replace('.', ',')) + (mm ? `<sup>${mm[2] === '-' ? '−' : ''}${mm[3]}</sup>` : '') + '&nbsp;' + unitHtml(m[2]));
-  }
-  if (lines.length > 3) return { err: 'trois lignes seulement : expression, calcul posé, résultat avec unité', partial: out };
-  if (lines.length < 3) return { err: `ligne ${lines.length + 1} : ${['', 'pose le calcul (valeurs numériques)', 'écris le résultat avec son unité'][lines.length]}`, partial: out };
-  return out;
+    if (!lhs) return { err: `ligne ${i + 1} : il manque la grandeur avant « = »` };
+    const rhs = p[1].trim();
+    if (i >= 2) {                                   // ligne resultat : nombre suivi d'une unite
+      const m = rhs.match(NUM_UNIT);
+      if (m) return { lhs, nu: { val: parseFloat(m[1].replace(',', '.')), raw: m[1], unit: m[2] } };
+    }
+    try { return { lhs, tree: parse(rhs) }; }
+    catch (e) { return { lhs, err: `ligne ${i + 1} : ${e.message}` }; }
+  });
+  return { rows };
+}
+function numHtml(raw) {
+  const mm = raw.match(/^([^eE]*)[eE]([+-]?)0*(\d+)$/);
+  return mm ? `${escH(mm[1].replace('.', ','))}×10<sup>${mm[2] === '-' ? '−' : ''}${mm[3]}</sup>` : escH(raw.replace('.', ','));
 }
 function chUpd() {
   chInp.classList.remove('ok', 'ko'); chCz.style.display = 'none';
   const r = chAnalyse(chInp.value);
   if (r.empty) { chPrev.innerHTML = '<span class="hint">l’aperçu de ta rédaction s’affiche ici</span>'; return; }
-  const done = r.err ? (r.partial || { lines: [], lhs: [] }) : r;
-  let html = done.lines.map((l, i) => {
-    const lh = done.lhs[i]; const L = CH.h.includes(lh) && CH.l ? CH.l : lhsDisplay(lh);
-    return `<div>${L}&nbsp;=&nbsp;${l}</div>`; }).join('');
-  if (r.err) html += `<div><span class="err">⚠ ${r.err}</span></div>`;
-  chPrev.innerHTML = html;
+  chPrev.innerHTML = r.rows.map(row => {
+    if (row.err) return `<div><span class="err">⚠ ${row.err}</span></div>`;
+    const L = CH.h.includes(row.lhs) && CH.l ? CH.l : lhsDisplay(row.lhs);
+    const R = row.nu ? `${numHtml(row.nu.raw)}&nbsp;${unitHtml(row.nu.unit)}` : render(row.tree);
+    return `<div>${L}&nbsp;=&nbsp;${R}</div>`;
+  }).join('');
 }
 function chValidate() {
   const r = chAnalyse(chInp.value);
   let ok = false;
-  if (!r.empty && !r.err) {
-    const lhsOk = r.lhs.every(l => CH.h.includes(l));
-    const vals = P.p.map(x => { try { return evalTree(r.tL, x); } catch (e) { return NaN; } });
-    const scale = Math.max(...CH.e.map(Math.abs), 1e-300);
-    const litOk = vals.every((v, k) => isFinite(v) && Math.abs(v - CH.e[k]) <= TOL * Math.max(Math.abs(CH.e[k]), 1e-3 * scale));
-    let c = NaN; try { c = evalTree(r.tC, P.p[0]); } catch (e) {}
-    const calcOk = isFinite(c) && Math.abs(c - CH.v) <= (CH.tc || 0.01) * Math.abs(CH.v);
-    const valOk = Math.abs(r.val - CH.v) <= (CH.tv || 0.02) * Math.abs(CH.v);
-    const uOk = (CH.u || []).map(normU).includes(normU(r.unit));
-    ok = lhsOk && litOk && calcOk && valOk && uOk;
+  if (!r.empty && r.rows.length === 3 && r.rows.every(x => !x.err)) {
+    const [l1, l2, l3] = r.rows;
+    const lhsOk = r.rows.every(x => CH.h.includes(x.lhs));
+    let litOk = false, calcOk = false, resOk = false;
+    if (l1.tree && chCount(l1.tree).v) {
+      const vals = P.p.map(x => { try { return evalTree(l1.tree, x); } catch (e) { return NaN; } });
+      const scale = Math.max(...CH.e.map(Math.abs), 1e-300);
+      litOk = vals.every((v, k) => isFinite(v) && Math.abs(v - CH.e[k]) <= TOL * Math.max(Math.abs(CH.e[k]), 1e-3 * scale));
+    }
+    if (l2.tree) {
+      const st = chCount(l2.tree);
+      let c = NaN; try { c = evalTree(l2.tree, P.p[0]); } catch (e) {}
+      calcOk = !st.v && st.n >= NC && isFinite(c) && Math.abs(c - CH.v) <= (CH.tc || 0.01) * Math.abs(CH.v);
+    }
+    if (l3.nu) {
+      resOk = Math.abs(l3.nu.val - CH.v) <= (CH.tv || 0.02) * Math.abs(CH.v)
+           && (CH.u || []).map(normU).includes(normU(l3.nu.unit));
+    }
+    ok = lhsOk && litOk && calcOk && resOk;
   }
   // le code correspond TOUJOURS a ce qui est tape : juste -> code attendu, sinon code different
   const code = ok ? hash6(`${P.s}|0|OK`) : hash6(`${P.s}|0|` + (r.empty ? 'vide' : normalize(chInp.value).replace(/\s+/g, ' ')));
