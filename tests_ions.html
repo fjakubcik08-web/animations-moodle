@@ -727,10 +727,20 @@ function etiquettesTubes(){
     for (const L of t.log.slice(-1)) { const [a, b] = NOM2[L.c]; ctx.fillText(a, cx, ly); ctx.fillText(b + " ×" + L.n, cx, ly + 13); }
   }
 }
+// porte-tubes en plastique transparent : on voit le précipité au fond du tube sans le sortir
+function plaque(x, y, w, h){
+  ctx.fillStyle = "rgba(170,205,235,.18)"; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = "rgba(90,130,170,.55)"; ctx.lineWidth = 1.2; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
+  ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x + 3, y + 2.5); ctx.lineTo(x + w - 3, y + 2.5); ctx.stroke();   // reflet
+}
 function dessinerPortoir(devant){
-  ctx.fillStyle = "#b3bfcc";
-  if (!devant) { ctx.fillRect(240, 150, 500, 14); ctx.fillRect(244, 150, 10, BENCH-150); ctx.fillRect(726, 150, 10, BENCH-150); }
-  else ctx.fillRect(240, BENCH - 22, 500, 12);
+  if (!devant) {
+    plaque(240, 150, 500, 14);                       // plaque haute percée
+    plaque(244, 150, 10, BENCH - 150); plaque(726, 150, 10, BENCH - 150);
+    ctx.fillStyle = "rgba(90,130,170,.35)";
+    for (const x of SLOTS) { ctx.beginPath(); ctx.ellipse(x, 157, TR + 3, 4, 0, 0, 2*Math.PI); ctx.fill(); }   // trous
+  } else plaque(240, BENCH - 22, 500, 12);            // plaque basse, devant les tubes
 }
 function dessinerBecher(){
   const b = becher;
