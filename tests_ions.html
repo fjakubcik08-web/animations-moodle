@@ -114,6 +114,19 @@
   .fleche{font:clamp(16px,2.2cqw,22px) system-ui;color:#5b6776;margin:0 2px}
   .formule{font:clamp(18px,2.7cqw,26px)/1 "xkcdS","Comic Sans MS",cursive;color:#1b3a9a;white-space:nowrap;min-width:60px}
   .palette{position:absolute;z-index:2;left:82px;right:14px;bottom:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  /* étape 4 : grille fluide (s'adapte à la taille de l'iframe) */
+  #f3 .grille{position:relative;z-index:2;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding-right:4px;
+    display:grid;grid-template-columns:24px minmax(0,1.15fr) auto minmax(0,.7fr);column-gap:10px;row-gap:6px;align-content:start}
+  #f3 .grille .entete{position:static;padding:2px 0 0}
+  #f3 .grille .num{position:static;width:auto;align-self:center}
+  #f3 .grille .ligne{position:static;width:100%;min-width:0;height:auto;align-self:center;font-size:clamp(13px,1.9cqw,20px);
+    border-bottom:1px dashed rgba(27,58,154,.35);text-overflow:ellipsis}
+  #f3 .grille .form{position:static;width:auto;height:auto;align-self:center;gap:3px}
+  #f3 .grille .solide{position:static;width:100%;min-width:0;align-self:center;height:clamp(28px,4.2cqw,34px);font-size:clamp(13px,1.9cqw,20px)}
+  #f3 .grille .slot{min-width:clamp(40px,5.6cqw,64px);height:clamp(28px,4.2cqw,36px);font-size:clamp(13px,1.9cqw,20px)}
+  #f3 .grille .par{font-size:clamp(18px,2.8cqw,30px)}
+  #f3 .grille .plus{font-size:clamp(13px,2cqw,22px)}
+  #f3 .palette{position:relative;left:auto;right:auto;bottom:auto;flex:none;margin-top:6px;z-index:2}
   .palette .pt{font:600 clamp(11px,1.4cqw,13px) system-ui;color:#1f3d7a;margin-right:4px}
   .palette .etq{position:relative;font-size:clamp(14px,2cqw,20px);transform:rotate(var(--r,0deg))}
   .palette .etq.zc{background:#e7f0fc}.palette .etq.za{background:#fbe8ee}
@@ -131,7 +144,7 @@
 <div id="app">
   <header><span id="titre">Tests caractéristiques des ions</span>
     <small id="aide"></small>
-    <span style="display:flex;gap:6px"><button id="bReset" title="Vider tous les tubes">↺</button><button id="bFini" class="fini">J'ai terminé - étape 1</button></span></header>
+    <span style="display:flex;gap:6px"><button id="bReset" title="Vider tous les tubes">↺</button><button id="bRecom" class="fini" hidden>↻ Recommencer</button><button id="bFini" class="fini">J'ai terminé - étape 1</button></span></header>
   <div id="stage">
     <canvas id="scene" width="960" height="585"></canvas>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="froisse" x="-3%" y="-3%" width="106%" height="106%">
@@ -149,7 +162,7 @@
     <div id="f3" class="feuille" hidden><div class="papier"></div>
       <span class="peekgrp"><button class="peekbtn" data-cible="ions">👁 Voir mes ions</button><button class="peekbtn">👁 Voir les tubes</button></span>
       <div class="ft" style="padding-right:clamp(190px,30cqw,280px)">Composés ioniques présents dans le sable — un par ligne</div>
-      <div class="entete" style="left:86px;top:66px">Nom</div><div class="entete" style="left:37%;top:66px">Formule en solution</div><div class="entete" style="left:79.5%;top:66px">Formule du solide</div>
+
     </div>
   </div>
   <div id="codes"></div>
@@ -1208,6 +1221,15 @@ return {maj, dessiner, down, move, up: lacher, flash, initCouleur, filtrat: () =
 /* ===================== UI ===================== */
 document.getElementById("titre").textContent = CFG.filtration ? "Analyse d'un sable — composés ioniques" : "Tests caractéristiques des ions — " + CFG.titre;
 const bFini = document.getElementById("bFini");
+const bRecom = document.getElementById("bRecom");
+bRecom.onclick = () => {
+  if (!bRecom.classList.contains("conf")) {
+    bRecom.classList.add("conf"); bRecom.textContent = "Tout effacer ?";
+    setTimeout(() => { bRecom.classList.remove("conf"); bRecom.textContent = "↻ Recommencer"; }, 3000);
+    return;
+  }
+  location.reload();
+};
 let finiT = null;
 //<CODES>
 function hash6(str){
@@ -1285,6 +1307,7 @@ bFini.onclick = () => {
     document.getElementById("f3").classList.add("fige");
     formules.forEach(f => f.sel.disabled = true);
     etape = 4; bFini.textContent = "✓ Terminé"; bFini.disabled = true; majAide();
+    document.getElementById("bRecom").hidden = false;
     try { parent.postMessage({anim: "tests_ions", etape: 3 + OFF}, "*"); } catch(e) {}
   }
 };
@@ -1359,18 +1382,18 @@ function ouvrirFeuille3(){
   const F = document.getElementById("f3"); F.hidden = false;
   const cats = CFG.ions.filter(i => CATIONS.includes(i)), ans = CFG.ions.filter(i => ANIONS.includes(i));
   const nl = Math.min(5, Math.max(CFG.lignes, totalComposes(cats, ans)));
+  const G = document.createElement("div"); G.className = "grille"; F.appendChild(G);
+  G.innerHTML = '<span></span><div class="entete">Nom</div><div class="entete">Formule en solution</div><div class="entete">Formule du solide</div>';
   for (let k = 0; k < nl; k++) {
-    const y = 32 * (4 + 2*k) - 27;
-    const n = document.createElement("div"); n.className = "num"; n.textContent = (k+1) + ".";
-    n.style.top = (y + 8) + "px"; F.appendChild(n);
+    const n = document.createElement("div"); n.className = "num"; n.textContent = (k+1) + "."; G.appendChild(n);
     const i = document.createElement("input"); i.className = "ligne"; i.type = "text"; i.spellcheck = false; i.autocomplete = "off";
-    i.style.top = y + "px"; F.appendChild(i);
-    const f = document.createElement("div"); f.className = "form"; f.style.top = (y - 3) + "px";
+    i.addEventListener("input", () => i.title = i.value); G.appendChild(i);
+    const f = document.createElement("div"); f.className = "form";
     f.innerHTML = `<span class="par">(</span><div class="cnt"><button>+</button><span>1</span><button>−</button></div><div class="slot vide" data-r="c">cation</div>
       <span class="plus">+</span><div class="cnt"><button>+</button><span>1</span><button>−</button></div><div class="slot vide" data-r="a">anion</div><span class="par">)</span>`;
-    const sel = document.createElement("select"); sel.className = "solide"; sel.disabled = true; sel.style.top = (y - 1) + "px";
+    const sel = document.createElement("select"); sel.className = "solide"; sel.disabled = true;
     sel.innerHTML = "<option value=''>—</option>"; f.sel = sel; f.k = k;
-    F.appendChild(f); F.appendChild(sel); formules.push(f);
+    G.appendChild(f); G.appendChild(sel); formules.push(f);
     f.querySelectorAll(".cnt").forEach(c => {
       const [bp, sp, bm] = c.children;
       bp.onclick = () => { if (etape !== 3) return; sp.textContent = Math.min(4, +sp.textContent + 1); majFormule(f); };
