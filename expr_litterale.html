@@ -24,14 +24,12 @@
   .ligne input.expr { flex:1; min-width:220px; font-family: Consolas, "Courier New", monospace;
          font-size:16px; padding:7px 9px; border:1px solid #b9c6d6; border-radius:6px; }
   .ligne input.expr:focus { outline:2px solid #7fb0e3; border-color:#1f5f9e; }
+  textarea.redac { flex:1; width:100%; min-width:220px; box-sizing:border-box; resize:vertical; font-family: Consolas, "Courier New", monospace;
+         font-size:16px; line-height:1.6; padding:7px 9px; border:1px solid #b9c6d6; border-radius:6px; }
+  textarea.redac:focus { outline:2px solid #7fb0e3; border-color:#1f5f9e; }
+  textarea.redac.ok { background:#e8f7ec; border-color:#3c9d5d; }
+  textarea.redac.ko { background:#fdecec; border-color:#c94a4a; }
   input.expr.ok { background:#e8f7ec; border-color:#3c9d5d; }
-  .ugrp { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
-  .ulab { font-size:14px; color:#3a4a5c; }
-  .ligne input.unit { width:110px; font-family: Consolas, "Courier New", monospace; font-size:16px;
-         padding:7px 9px; border:1px solid #b9c6d6; border-radius:6px; }
-  .ligne input.unit:focus { outline:2px solid #7fb0e3; border-color:#1f5f9e; }
-  input.unit.ok { background:#e8f7ec; border-color:#3c9d5d; }
-  input.unit.ko { background:#fdecec; border-color:#c94a4a; }
   input.expr.ko { background:#fdecec; border-color:#c94a4a; }
   .preview { margin:8px 2px 2px; min-height:30px; line-height:1.9; font-family:"Cambria Math","Times New Roman",serif;
              font-size:20px; color:#14324f; }
@@ -159,7 +157,6 @@ if (P.ti) document.getElementById('titre').textContent = P.ti;
 if (P.st) document.getElementById('soustitre').textContent = P.st;
 // item.c = 1 : "calcul pose" (valeurs numeriques seulement, au moins P.nc nombres, pas le resultat seul)
 // item.t : tolerance relative propre a l'item (sinon P.tol)
-// item.u : liste des unites acceptees -> un champ "unite" s'ajoute a la ligne (code juste = valeur ET unite justes)
 const NC = P.nc || 4;
 
 /* ---------- noms, alias, affichage ---------- */
@@ -193,14 +190,6 @@ function normalize(s) {
           .replace(/²/g, '^2').replace(/³/g, '^3')
           .replace(/[×·∙⋅]/g, '*').replace(/[−–]/g, '-').replace(/÷/g, '/')
           .replace(/√/g, 'sqrt').replace(/\[/g, '(').replace(/\]/g, ')');
-}
-
-/* ---------- normalisation d'une unite : N·kg⁻¹ = N.kg-1 = N.kg^-1 ; N/kg ; m/s² = m/s2 ---------- */
-const SUPDIG = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-function normU(s) {
-  return String(s || '').trim()
-    .replace(/[⁰-⁹]/g, c => String(SUPDIG.indexOf(c))).replace(/[¹]/g, '1').replace(/[²]/g, '2').replace(/[³]/g, '3')
-    .replace(/⁻/g, '-').replace(/[−–]/g, '-').replace(/[·∙⋅×*]/g, '.').replace(/\^/g, '').replace(/\s+/g, '');
 }
 
 /* ---------- tokenizer ---------- */
@@ -470,7 +459,7 @@ if (P.sv) {
     el.appendChild(b);
   });
 }
-if (P.sv && P.lr) {
+if (P.sv && P.lr && !P.ch) {
   // grandeur(s) a exprimer : un clic ecrit "vx = " en debut de champ
   const el = document.getElementById('lhsbar');
   el.style.display = '';
@@ -520,14 +509,6 @@ P.it.forEach((item, idx) => {
     });
     line.appendChild(k);
   }
-  let uinp = null;
-  if (item.u && item.u.length) {
-    const ul = document.createElement('span'); ul.className = 'ulab'; ul.textContent = 'unité :';
-    uinp = document.createElement('input'); uinp.className = 'unit'; uinp.type = 'text';
-    uinp.autocomplete = 'off'; uinp.spellcheck = false; uinp.placeholder = 'unité';
-    const ug = document.createElement('span'); ug.className = 'ugrp';
-    ug.appendChild(ul); ug.appendChild(uinp); line.appendChild(ug);
-  }
   box.appendChild(line);
   const prev = document.createElement('div'); prev.className = 'preview';
   prev.innerHTML = '<span class="hint">l’aperçu de ton expression s’affiche ici</span>';
@@ -552,14 +533,138 @@ P.it.forEach((item, idx) => {
     prev.innerHTML = '<span>' + (r.lhs ? lhsHtml(r.lhs, item) + '&nbsp;=&nbsp;' : (P.lr ? '' : (item.l || lhsDisplay(item.h[0])) + '&nbsp;=&nbsp;')) + render(r.tree) + '</span>';
   }
   inp.addEventListener('input', upd);
-  if (uinp) {
-    uinp.addEventListener('input', () => { uinp.classList.remove('ok', 'ko'); cz.style.display = 'none'; });
-    uinp.addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('btn-valider').click(); });
-  }
   inp.addEventListener('focus', () => { lastInput = inp; });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('btn-valider').click(); });
-  ROWS.push({ item, inp, uinp, cz, codeIn });
+  ROWS.push({ item, inp, cz, codeIn });
 });
+
+/* ---------- mode chaine (P.ch) : UNE seule case "g(A) = litteral = calcul pose = valeur unite", UN seul code ----------
+   P.ch = { h:[alias de la grandeur], l:"libelle HTML", e:[valeurs du litteral aux points P.p],
+            v: valeur attendue, tc: tolerance du calcul pose, tv: tolerance de la valeur, u:[unites acceptees] }
+   Absent -> page inchangee. */
+const CH = P.ch || null;
+const SUPDIG = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+function normU(s) {
+  return String(s || '').trim()
+    .replace(/[⁰⁴-⁹]/g, c => String(SUPDIG.indexOf(c))).replace(/¹/g, '1').replace(/²/g, '2').replace(/³/g, '3')
+    .replace(/⁻/g, '-').replace(/[−–]/g, '-').replace(/[·∙⋅×*]/g, '.').replace(/\^/g, '').replace(/\s+/g, '');
+}
+const escH = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+let chInp = null, chPrev = null, chCz = null, chCode = null;
+const unitHtml = u => escH(u).replace(/[*.]/g, '·').replace(/\^?(-?\d+)/g, (x, d) => `<sup>${d.replace('-', '−')}</sup>`);
+function chCount(t) {
+  const st = { v: 0, n: 0 };
+  (function w(n) { if (!n) return; if (n.k === 'var') st.v++; if (n.k === 'num') st.n++; ['a', 'b'].forEach(k => n[k] && w(n[k])); })(t);
+  return st;
+}
+// 3 lignes de redaction : 1) expression litterale  2) calcul pose  3) resultat + unite
+function chAnalyse(raw) {
+  const lines = raw.split(/\r?\n/).map(l => normalize(l.trim())).filter(l => l);
+  if (!lines.length) return { empty: true };
+  const sides = [];
+  for (let i = 0; i < lines.length; i++) {
+    const p = lines[i].split('=');
+    if (p.length !== 2) return { err: `ligne ${i + 1} : écris une seule égalité « ${CH.h[0]} = … »`, n: lines.length };
+    const lhs = p[0].replace(/\s+/g, '');
+    if (!lhs) return { err: `ligne ${i + 1} : il manque la grandeur avant « = »`, n: lines.length };
+    sides.push({ lhs, rhs: p[1] });
+  }
+  const out = { lines: [], lhs: sides.map(x => x.lhs) };
+  // ligne 1 : expression litterale
+  if (sides[0]) {
+    let t; try { t = parse(sides[0].rhs); } catch (e) { return { err: 'ligne 1 : ' + e.message, partial: out }; }
+    if (!chCount(t).v) return { err: 'ligne 1 : écris l’expression littérale (avec les grandeurs)', partial: out };
+    out.tL = t; out.lines.push(render(t));
+  }
+  // ligne 2 : calcul pose
+  if (sides[1]) {
+    let t; try { t = parse(sides[1].rhs); } catch (e) { return { err: 'ligne 2 : ' + e.message, partial: out }; }
+    const st = chCount(t);
+    if (st.v) return { err: 'ligne 2 : remplace les grandeurs par leurs valeurs numériques', partial: out };
+    if (st.n < NC) return { err: 'ligne 2 : pose le calcul complet avec les valeurs', partial: out };
+    out.tC = t; out.lines.push(render(t));
+  }
+  // ligne 3 : resultat + unite
+  if (sides[2]) {
+    const m = sides[2].rhs.trim().match(/^([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][-+]?\d+)?)\s*(.*)$/);
+    if (!m) return { err: 'ligne 3 : écris le résultat (valeur numérique) suivi de son unité', partial: out };
+    if (!m[2]) return { err: 'ligne 3 : il manque l’unité après la valeur', partial: out };
+    out.val = parseFloat(m[1].replace(',', '.')); out.unit = m[2];
+    const mm = m[1].match(/^([^eE]*)[eE]([+-]?)0*(\d+)$/);
+    out.lines.push(escH(mm ? `${mm[1].replace('.', ',')}×10` : m[1].replace('.', ',')) + (mm ? `<sup>${mm[2] === '-' ? '−' : ''}${mm[3]}</sup>` : '') + '&nbsp;' + unitHtml(m[2]));
+  }
+  if (lines.length > 3) return { err: 'trois lignes seulement : expression, calcul posé, résultat avec unité', partial: out };
+  if (lines.length < 3) return { err: `ligne ${lines.length + 1} : ${['', 'pose le calcul (valeurs numériques)', 'écris le résultat avec son unité'][lines.length]}`, partial: out };
+  return out;
+}
+function chUpd() {
+  chInp.classList.remove('ok', 'ko'); chCz.style.display = 'none';
+  const r = chAnalyse(chInp.value);
+  if (r.empty) { chPrev.innerHTML = '<span class="hint">l’aperçu de ta rédaction s’affiche ici</span>'; return; }
+  const done = r.err ? (r.partial || { lines: [], lhs: [] }) : r;
+  let html = done.lines.map((l, i) => {
+    const lh = done.lhs[i]; const L = CH.h.includes(lh) && CH.l ? CH.l : lhsDisplay(lh);
+    return `<div>${L}&nbsp;=&nbsp;${l}</div>`; }).join('');
+  if (r.err) html += `<div><span class="err">⚠ ${r.err}</span></div>`;
+  chPrev.innerHTML = html;
+}
+function chValidate() {
+  const r = chAnalyse(chInp.value);
+  let ok = false;
+  if (!r.empty && !r.err) {
+    const lhsOk = r.lhs.every(l => CH.h.includes(l));
+    const vals = P.p.map(x => { try { return evalTree(r.tL, x); } catch (e) { return NaN; } });
+    const scale = Math.max(...CH.e.map(Math.abs), 1e-300);
+    const litOk = vals.every((v, k) => isFinite(v) && Math.abs(v - CH.e[k]) <= TOL * Math.max(Math.abs(CH.e[k]), 1e-3 * scale));
+    let c = NaN; try { c = evalTree(r.tC, P.p[0]); } catch (e) {}
+    const calcOk = isFinite(c) && Math.abs(c - CH.v) <= (CH.tc || 0.01) * Math.abs(CH.v);
+    const valOk = Math.abs(r.val - CH.v) <= (CH.tv || 0.02) * Math.abs(CH.v);
+    const uOk = (CH.u || []).map(normU).includes(normU(r.unit));
+    ok = lhsOk && litOk && calcOk && valOk && uOk;
+  }
+  // le code correspond TOUJOURS a ce qui est tape : juste -> code attendu, sinon code different
+  const code = ok ? hash6(`${P.s}|0|OK`) : hash6(`${P.s}|0|` + (r.empty ? 'vide' : normalize(chInp.value).replace(/\s+/g, ' ')));
+  chCode.value = 'E1-' + code; chCz.style.display = '';
+  if (P.fb) { chInp.classList.remove('ok', 'ko'); if (!r.empty) chInp.classList.add(ok ? 'ok' : 'ko'); }
+  document.getElementById('statut').textContent = P.fb ? (ok ? 'Réponse correcte' : 'Réponse incorrecte')
+    : 'Code généré : recopie-le dans Moodle (clic dans le code puis Ctrl+C).';
+}
+if (CH) {
+  if (P.sv) {
+    const el = document.getElementById('lhsbar');
+    el.style.display = ''; el.innerHTML = 'Grandeur à exprimer : ';
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip lhs'; b.innerHTML = CH.l || lhsDisplay(CH.h[0]);
+    b.title = 'écrire ' + CH.h[0] + ' = …';
+    b.addEventListener('mousedown', e => e.preventDefault());
+    b.addEventListener('click', () => {
+      const pos = chInp.selectionStart ?? chInp.value.length;
+      const st = chInp.value.lastIndexOf('\n', pos - 1) + 1;
+      const en = chInp.value.indexOf('\n', pos); const line = chInp.value.slice(st, en < 0 ? undefined : en);
+      if (/=/.test(line)) { insertAt(chInp, CH.h[0], false); return; }
+      chInp.setSelectionRange(st, st); insertAt(chInp, CH.h[0] + ' = ', false);
+    });
+    el.appendChild(b);
+  }
+  const box = document.createElement('div'); box.className = 'item';
+  const line = document.createElement('div'); line.className = 'ligne';
+  chInp = document.createElement('textarea'); chInp.className = 'expr redac'; chInp.rows = 3;
+  chInp.autocomplete = 'off'; chInp.spellcheck = false;
+  chInp.placeholder = `${CH.h[0]} = expression littérale\n${CH.h[0]} = calcul posé\n${CH.h[0]} = résultat unité`;
+  line.appendChild(chInp); box.appendChild(line);
+  chPrev = document.createElement('div'); chPrev.className = 'preview';
+  chPrev.innerHTML = '<span class="hint">l’aperçu de ta rédaction s’affiche ici</span>';
+  box.appendChild(chPrev);
+  chCz = document.createElement('div'); chCz.className = 'codezone'; chCz.style.display = 'none';
+  chCz.innerHTML = '<label>Code à recopier :</label>';
+  chCode = document.createElement('input'); chCode.readOnly = true; chCode.title = 'clique puis Ctrl+C';
+  chCode.addEventListener('focus', () => chCode.select()); chCode.addEventListener('click', () => chCode.select());
+  chCz.appendChild(chCode); box.appendChild(chCz);
+  itemsEl.appendChild(box);
+  lastInput = chInp;
+  chInp.addEventListener('input', chUpd);
+  chInp.addEventListener('focus', () => { lastInput = chInp; });
+}
 
 /* ---------- validation et codes ---------- */
 function check(r, item) {
@@ -572,23 +677,20 @@ function check(r, item) {
   return { ok, vals };
 }
 document.getElementById('btn-valider').addEventListener('click', () => {
+  if (CH) { chValidate(); return; }
   let nOk = 0;
   ROWS.forEach((row, i) => {
     const r = analyse(row.inp.value, row.item);
-    const chk = check(r, row.item), vals = chk.vals;
-    const hasU = !!(row.uinp), uTxt = hasU ? normU(row.uinp.value) : '';
-    const uOk = !hasU || row.item.u.map(normU).includes(uTxt);
-    const ok = chk.ok && uOk;
+    const { ok, vals } = check(r, row.item);
     // le code correspond TOUJOURS a ce qui est tape : juste -> code attendu,
     // faux -> code derive des valeurs obtenues (different). Moodle note.
     const code = ok
       ? hash6(`${P.s}|${i}|OK`)
       : hash6(`${P.s}|${i}|` + (r.lhs || '') + '|' + (r.empty ? 'vide' : r.err ? 'err:' + normalize(row.inp.value) :
-          vals.map(v => isFinite(v) ? v.toPrecision(9) : 'NaN').join(';')) + (hasU ? '|u:' + uTxt : ''));
+          vals.map(v => isFinite(v) ? v.toPrecision(9) : 'NaN').join(';')));
     row.codeIn.value = `E${i + 1}-${code}`;
     row.cz.style.display = '';
-    if (P.fb) { row.inp.classList.remove('ok', 'ko'); if (!r.empty) row.inp.classList.add(chk.ok ? 'ok' : 'ko');
-      if (hasU) { row.uinp.classList.remove('ok', 'ko'); if (uTxt) row.uinp.classList.add(uOk ? 'ok' : 'ko'); } }
+    if (P.fb) { row.inp.classList.remove('ok', 'ko'); if (!r.empty) row.inp.classList.add(ok ? 'ok' : 'ko'); }
     if (ok) nOk++;
   });
   document.getElementById('statut').textContent =
