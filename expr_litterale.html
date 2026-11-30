@@ -597,28 +597,30 @@ function chUpd() {
 function chValidate() {
   const r = chAnalyse(chInp.value);
   let ok = false;
-  if (!r.empty && r.rows.length === 3 && r.rows.every(x => !x.err)) {
+  // 4 criteres notes separement : litteral, calcul pose, valeur, unite (bareme partiel cote Moodle)
+  let lit = 0, cal = 0, val = 0, uni = 0;
+  if (!r.empty) {
     const [l1, l2, l3] = r.rows;
-    const lhsOk = r.rows.every(x => CH.h.includes(x.lhs));
-    let litOk = false, calcOk = false, resOk = false;
-    if (l1.tree && chCount(l1.tree).v) {
+    const okL = row => row && !row.err && CH.h.includes(row.lhs);
+    if (okL(l1) && l1.tree && chCount(l1.tree).v) {
       const vals = P.p.map(x => { try { return evalTree(l1.tree, x); } catch (e) { return NaN; } });
       const scale = Math.max(...CH.e.map(Math.abs), 1e-300);
-      litOk = vals.every((v, k) => isFinite(v) && Math.abs(v - CH.e[k]) <= TOL * Math.max(Math.abs(CH.e[k]), 1e-3 * scale));
+      lit = +vals.every((v, k) => isFinite(v) && Math.abs(v - CH.e[k]) <= TOL * Math.max(Math.abs(CH.e[k]), 1e-3 * scale));
     }
-    if (l2.tree) {
+    if (okL(l2) && l2.tree) {
       const st = chCount(l2.tree);
       let c = NaN; try { c = evalTree(l2.tree, P.p[0]); } catch (e) {}
-      calcOk = !st.v && st.n >= NC && isFinite(c) && Math.abs(c - CH.v) <= (CH.tc || 0.01) * Math.abs(CH.v);
+      cal = +(!st.v && st.n >= NC && isFinite(c) && Math.abs(c - CH.v) <= (CH.tc || 0.01) * Math.abs(CH.v));
     }
-    if (l3.nu) {
-      resOk = Math.abs(l3.nu.val - CH.v) <= (CH.tv || 0.02) * Math.abs(CH.v)
-           && (CH.u || []).map(normU).includes(normU(l3.nu.unit));
+    if (l3 && !l3.err && l3.nu) {
+      val = +(CH.h.includes(l3.lhs) && Math.abs(l3.nu.val - CH.v) <= (CH.tv || 0.02) * Math.abs(CH.v));
+      uni = +(CH.u || []).map(normU).includes(normU(l3.nu.unit));
     }
-    ok = lhsOk && litOk && calcOk && resOk;
+    if (r.rows.length !== 3) { lit = cal = val = uni = 0; }   // redaction en 3 lignes exigee
   }
-  // le code correspond TOUJOURS a ce qui est tape : juste -> code attendu, sinon code different
-  const code = ok ? hash6(`${P.s}|0|OK`) : hash6(`${P.s}|0|` + (r.empty ? 'vide' : normalize(chInp.value).replace(/\s+/g, ' ')));
+  ok = lit && cal && val && uni;
+  // tout juste -> code "OK" (inchange) ; sinon code propre a la combinaison de criteres reussis
+  const code = ok ? hash6(`${P.s}|0|OK`) : hash6(`${P.s}|0|${lit}${cal}${val}${uni}`);
   chCode.value = 'E1-' + code; chCz.style.display = '';
   if (P.fb) { chInp.classList.remove('ok', 'ko'); if (!r.empty) chInp.classList.add(ok ? 'ok' : 'ko'); }
   document.getElementById('statut').textContent = P.fb ? (ok ? 'Réponse correcte' : 'Réponse incorrecte')
