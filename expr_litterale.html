@@ -25,6 +25,13 @@
          font-size:16px; padding:7px 9px; border:1px solid #b9c6d6; border-radius:6px; }
   .ligne input.expr:focus { outline:2px solid #7fb0e3; border-color:#1f5f9e; }
   input.expr.ok { background:#e8f7ec; border-color:#3c9d5d; }
+  .ugrp { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+  .ulab { font-size:14px; color:#3a4a5c; }
+  .ligne input.unit { width:110px; font-family: Consolas, "Courier New", monospace; font-size:16px;
+         padding:7px 9px; border:1px solid #b9c6d6; border-radius:6px; }
+  .ligne input.unit:focus { outline:2px solid #7fb0e3; border-color:#1f5f9e; }
+  input.unit.ok { background:#e8f7ec; border-color:#3c9d5d; }
+  input.unit.ko { background:#fdecec; border-color:#c94a4a; }
   input.expr.ko { background:#fdecec; border-color:#c94a4a; }
   .preview { margin:8px 2px 2px; min-height:30px; line-height:1.9; font-family:"Cambria Math","Times New Roman",serif;
              font-size:20px; color:#14324f; }
@@ -152,6 +159,7 @@ if (P.ti) document.getElementById('titre').textContent = P.ti;
 if (P.st) document.getElementById('soustitre').textContent = P.st;
 // item.c = 1 : "calcul pose" (valeurs numeriques seulement, au moins P.nc nombres, pas le resultat seul)
 // item.t : tolerance relative propre a l'item (sinon P.tol)
+// item.u : liste des unites acceptees -> un champ "unite" s'ajoute a la ligne (code juste = valeur ET unite justes)
 const NC = P.nc || 4;
 
 /* ---------- noms, alias, affichage ---------- */
@@ -185,6 +193,14 @@ function normalize(s) {
           .replace(/²/g, '^2').replace(/³/g, '^3')
           .replace(/[×·∙⋅]/g, '*').replace(/[−–]/g, '-').replace(/÷/g, '/')
           .replace(/√/g, 'sqrt').replace(/\[/g, '(').replace(/\]/g, ')');
+}
+
+/* ---------- normalisation d'une unite : N·kg⁻¹ = N.kg-1 = N.kg^-1 ; N/kg ; m/s² = m/s2 ---------- */
+const SUPDIG = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+function normU(s) {
+  return String(s || '').trim()
+    .replace(/[⁰-⁹]/g, c => String(SUPDIG.indexOf(c))).replace(/[¹]/g, '1').replace(/[²]/g, '2').replace(/[³]/g, '3')
+    .replace(/⁻/g, '-').replace(/[−–]/g, '-').replace(/[·∙⋅×*]/g, '.').replace(/\^/g, '').replace(/\s+/g, '');
 }
 
 /* ---------- tokenizer ---------- */
@@ -504,6 +520,14 @@ P.it.forEach((item, idx) => {
     });
     line.appendChild(k);
   }
+  let uinp = null;
+  if (item.u && item.u.length) {
+    const ul = document.createElement('span'); ul.className = 'ulab'; ul.textContent = 'unité :';
+    uinp = document.createElement('input'); uinp.className = 'unit'; uinp.type = 'text';
+    uinp.autocomplete = 'off'; uinp.spellcheck = false; uinp.placeholder = 'unité';
+    const ug = document.createElement('span'); ug.className = 'ugrp';
+    ug.appendChild(ul); ug.appendChild(uinp); line.appendChild(ug);
+  }
   box.appendChild(line);
   const prev = document.createElement('div'); prev.className = 'preview';
   prev.innerHTML = '<span class="hint">l’aperçu de ton expression s’affiche ici</span>';
@@ -528,9 +552,13 @@ P.it.forEach((item, idx) => {
     prev.innerHTML = '<span>' + (r.lhs ? lhsHtml(r.lhs, item) + '&nbsp;=&nbsp;' : (P.lr ? '' : (item.l || lhsDisplay(item.h[0])) + '&nbsp;=&nbsp;')) + render(r.tree) + '</span>';
   }
   inp.addEventListener('input', upd);
+  if (uinp) {
+    uinp.addEventListener('input', () => { uinp.classList.remove('ok', 'ko'); cz.style.display = 'none'; });
+    uinp.addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('btn-valider').click(); });
+  }
   inp.addEventListener('focus', () => { lastInput = inp; });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('btn-valider').click(); });
-  ROWS.push({ item, inp, cz, codeIn });
+  ROWS.push({ item, inp, uinp, cz, codeIn });
 });
 
 /* ---------- validation et codes ---------- */
@@ -547,16 +575,20 @@ document.getElementById('btn-valider').addEventListener('click', () => {
   let nOk = 0;
   ROWS.forEach((row, i) => {
     const r = analyse(row.inp.value, row.item);
-    const { ok, vals } = check(r, row.item);
+    const chk = check(r, row.item), vals = chk.vals;
+    const hasU = !!(row.uinp), uTxt = hasU ? normU(row.uinp.value) : '';
+    const uOk = !hasU || row.item.u.map(normU).includes(uTxt);
+    const ok = chk.ok && uOk;
     // le code correspond TOUJOURS a ce qui est tape : juste -> code attendu,
     // faux -> code derive des valeurs obtenues (different). Moodle note.
     const code = ok
       ? hash6(`${P.s}|${i}|OK`)
       : hash6(`${P.s}|${i}|` + (r.lhs || '') + '|' + (r.empty ? 'vide' : r.err ? 'err:' + normalize(row.inp.value) :
-          vals.map(v => isFinite(v) ? v.toPrecision(9) : 'NaN').join(';')));
+          vals.map(v => isFinite(v) ? v.toPrecision(9) : 'NaN').join(';')) + (hasU ? '|u:' + uTxt : ''));
     row.codeIn.value = `E${i + 1}-${code}`;
     row.cz.style.display = '';
-    if (P.fb) { row.inp.classList.remove('ok', 'ko'); if (!r.empty) row.inp.classList.add(ok ? 'ok' : 'ko'); }
+    if (P.fb) { row.inp.classList.remove('ok', 'ko'); if (!r.empty) row.inp.classList.add(chk.ok ? 'ok' : 'ko');
+      if (hasU) { row.uinp.classList.remove('ok', 'ko'); if (uTxt) row.uinp.classList.add(uOk ? 'ok' : 'ko'); } }
     if (ok) nOk++;
   });
   document.getElementById('statut').textContent =
