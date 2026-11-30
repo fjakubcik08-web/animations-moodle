@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Champ de gravité d'une planète</title>
+<style>
+  html, body { margin:0; padding:0; background:#fff; overflow-x:hidden; overflow-y:auto;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color:#222; }
+  #wrap { max-width:760px; margin:0 auto; padding:8px; box-sizing:border-box; position:relative; }
+  #cv { width:100%; aspect-ratio: 16 / 10; display:block; border-radius:10px; background:#0d1626; }
+  #bar { display:flex; justify-content:center; align-items:center; gap:10px; margin-top:8px; flex-wrap:wrap; font-size:14px; color:#444; }
+  button { font:inherit; font-size:14px; padding:5px 12px; border:1px solid #2f6aa3; color:#2f6aa3; background:#fff; border-radius:6px; cursor:pointer; }
+  button:hover { background:#eaf2fb; }
+  #data { margin-top:10px; border:1px solid #d5dbe3; border-radius:10px; padding:10px 14px; background:#f6f9fc; }
+  #data h2 { margin:0 0 8px 0; font-size:17px; color:#2f6aa3; }
+  .row { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; margin:6px 0; font-size:15px; }
+  .row .lab { min-width:150px; }
+  .row input { font: 15px ui-monospace, Consolas, monospace; width:120px; padding:3px 6px;
+    border:1px solid #9fb3c8; border-radius:5px; background:#fff; color:#111; }
+  .sci { color:#1b3a5c; font-size:15px; }
+  .rq { font-size:14px; color:#333; margin:8px 0 0 0; padding-left:18px; }
+  .rq li { margin:3px 0; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div id="bar"><span id="hint">Fais glisser la sonde M jusqu'à un point, ou :</span></div>
+  <div id="data">
+    <h2 id="titre">Planète</h2>
+    <div class="row"><span class="lab">Masse m<sub>planète</sub> :</span><input id="iM" readonly> <span>kg</span> <span class="sci" id="sM"></span></div>
+    <div class="row"><span class="lab">Rayon R :</span><input id="iR" readonly> <span>km</span> <span class="sci" id="sR"></span></div>
+    <div class="row"><span class="lab">Constante G :</span><input id="iG" readonly> <span>N·m<sup>2</sup>·kg<sup>−2</sup></span> <span class="sci" id="sG"></span></div>
+    <ul class="rq">
+      <li>On fait l'hypothèse que la planète est sphérique.</li>
+      <li>r = OM est la distance entre le centre O de la planète et le point M où l'on calcule le champ.</li>
+      <li>L'altitude h se mesure par rapport à la surface de la planète.</li>
+    </ul>
+  </div>
+</div>
+<script>
+(function(){
+"use strict";
+/* ---------- Paramètres : JSON -> XOR -> base64url dans ?p= ---------- */
+const KEY = "PBayle-GravitePlanete#g9";
+const DEF = { n:"Mars", M:6.42e23, R:3390, hm:0, st:0, pt:[["A",0],["B",1500],["C",3000]], vec:0, mv:1 };
+function decode(p){
+  try{
+    let b=p.replace(/-/g,"+").replace(/_/g,"/"); while(b.length%4) b+="=";
+    const bin=atob(b), k=new TextEncoder().encode(KEY), u=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i)^k[i%k.length];
+    return JSON.parse(new TextDecoder().decode(u));
+  }catch(e){ return null; }
+}
+const qs=new URLSearchParams(location.search);
+let P=Object.assign({},DEF);
+if(qs.get("p")){ const d=decode(qs.get("p")); if(d) Object.assign(P,d); }
+["vec","mv","M","R","hm","st"].forEach(n=>{ if(qs.has(n)) P[n]=Number(qs.get(n)); });
+if(qs.has("n")) P.n=qs.get("n");
+const G=6.67e-11;
+
+/* ---------- Panneau de données (valeurs copiables, format calculatrice) ---------- */
+function sci(v){ if(v===0) return "0"; const e=Math.floor(Math.log10(Math.abs(v))); const m=v/Math.pow(10,e);
+  let ms=(+m.toPrecision(3)).toString(); if(ms==="10"){ return "1E"+(e+1); } return e===0?ms:ms+"E"+e; }
+function plain(v){ return (Math.round(v*100)/100).toString(); }
+function sciParts(v){ if(v===0) return ["0",0]; let e=Math.floor(Math.log10(Math.abs(v))); let m=+(v/Math.pow(10,e)).toPrecision(3);
+  if(Math.abs(m)>=10){ m=+(m/10).toPrecision(3); e++; } return [String(m).replace(".",","), e]; }
+function sciHTML(v){ const [m,e]=sciParts(v); return e===0 ? m : `${m} × 10<sup>${e}</sup>`; }
+const SUP={"-":"⁻","0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹"};
+function sciTxt(v){ const [m,e]=sciParts(v); return e===0 ? m : `${m} × 10${String(e).split("").map(c=>SUP[c]).join("")}`; }
+function fmt(v){ const r=Math.round(v*100)/100; const [a,b]=String(r).split("."); return a.replace(/\B(?=(\d{3})+(?!\d))/g," ")+(b?","+b:""); }
+document.getElementById("titre").textContent = "Planète : " + P.n;
+const iM=document.getElementById("iM"), iR=document.getElementById("iR"), iG=document.getElementById("iG");
+iM.value=sci(P.M); iR.value=plain(P.R); iG.value="6.67E-11";
+[iM,iR,iG].forEach(i=>{ i.addEventListener("focus",()=>i.select()); i.addEventListener("click",()=>i.select()); });
+document.getElementById("sM").innerHTML = "soit " + sciHTML(P.M) + " kg";
+document.getElementById("sR").innerHTML = "soit " + sciHTML(P.R) + " km";
+document.getElementById("sG").innerHTML = "soit 6,67 × 10<sup>−11</sup> N·m<sup>2</sup>·kg<sup>−2</sup>";
+
+/* ---------- Apparence de la planète (dessin procédural) ---------- */
+const norm=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
+const STY={
+  mercure:{c:["#c9c6c1","#77736d"], crat:1},
+  venus:{c:["#f3e2b3","#c9a96a"], haze:"rgba(250,235,190,0.35)"},
+  terre:{c:["#4f9be8","#1b4f9c"], land:"#4f9a4a", haze:"rgba(140,200,255,0.45)", ice:1},
+  mars:{c:["#e3845a","#9c3e1f"], crat:1, ice:1},
+  jupiter:{c:["#e9d3b0","#a8805a"], bands:["#c99d74","#e8d6b8","#b77f56","#efe1c8","#c58f63"]},
+  saturne:{c:["#f0dca8","#b99a5e"], bands:["#e3c98f","#f2e2b8","#d8b97c"], rings:1},
+  uranus:{c:["#bff0f2","#6cc4cc"], haze:"rgba(190,240,245,0.35)"},
+  neptune:{c:["#5d8ff0","#22409e"], bands:["#4f7fe0","#6a98f2"], haze:"rgba(120,160,255,0.35)"},
+  pluton:{c:["#e6d3bf","#8f7763"], crat:1}
+};
+const S = STY[norm(P.n)] || {c:["#b8c2cc","#5d6873"], crat:1};
+let seed=12345; const rnd=()=>{ seed=(seed*1103515245+12345)&0x7fffffff; return seed/0x7fffffff; };
+const STARS=[]; for(let i=0;i<140;i++) STARS.push([rnd(),rnd(),0.4+rnd()*1.2,rnd()*6.28]);
+const BLOBS=[]; for(let i=0;i<9;i++) BLOBS.push([rnd()*1.6-0.8, rnd()*1.2-0.6, 0.15+rnd()*0.3, rnd()*3]);
+const CRAT=[]; for(let i=0;i<14;i++) CRAT.push([rnd()*1.6-0.8, rnd()*1.6-0.8, 0.04+rnd()*0.09]);
+
+/* ---------- Géométrie ---------- */
+const cv=document.getElementById("cv"), ctx=cv.getContext("2d");
+let W=0,H=0,dpr=1,Rp=0,Ox=0,Oy=0,Ax=0,Lx=0;
+const HM = P.hm || P.R;                       // altitude maximale de l'axe (km)
+function niceStep(v){ const e=Math.pow(10,Math.floor(Math.log10(v))); const m=v/e; return (m<1.5?1:m<3.5?2:m<7.5?5:10)*e; }
+const TICK = niceStep(HM/6);                   // graduation principale
+const ST = P.st || TICK/10;                    // pas de déplacement de la sonde
+const PT = (P.pt||[]).map(a=>({l:String(a[0]), h:+a[1]}));
+let hP = HM*0.5;                               // altitude courante de la sonde (km)
+const onPt = ()=> PT.find(p=>Math.abs(p.h-hP)<1e-6);
+function resize(){
+  dpr=window.devicePixelRatio||1; W=cv.clientWidth; H=cv.clientHeight;
+  cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  const span = 2 + HM/P.R;                     // diamètre planète + axe, en rayons (tout à la même échelle)
+  Rp = Math.min((W*0.90)/span, H*0.40);
+  Ox = W*0.04 + Rp; Oy = H*0.48;
+  Ax = Ox + Rp; Lx = Rp*HM/P.R;                // axe des altitudes : de la surface (Ax), même échelle que R
+}
+const xOf = h => Ax + h/HM*Lx;
+const hOf = x => Math.max(0, Math.min(HM, Math.round(((x-Ax)/Lx*HM)/ST)*ST));
+
+function planet(t){
+  if(S.haze){ const g=ctx.createRadialGradient(Ox,Oy,Rp*0.95,Ox,Oy,Rp*1.13); g.addColorStop(0,S.haze); g.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(Ox,Oy,Rp*1.13,0,6.283); ctx.fill(); }
+  if(S.rings) ring(false);
+  ctx.save(); ctx.beginPath(); ctx.arc(Ox,Oy,Rp,0,6.283); ctx.clip();
+  ctx.fillStyle=S.c[0]; ctx.fillRect(Ox-Rp,Oy-Rp,2*Rp,2*Rp);
+  if(S.bands){ const n=S.bands.length*2+1; for(let k=0;k<n;k++){ ctx.fillStyle=S.bands[k%S.bands.length];
+      const y0=Oy-Rp+k*2*Rp/n; ctx.beginPath(); ctx.moveTo(Ox-Rp,y0);
+      for(let x=-Rp;x<=Rp;x+=Rp/10) ctx.lineTo(Ox+x, y0+Math.sin(x/Rp*5+k)*Rp*0.02);
+      ctx.lineTo(Ox+Rp,y0+2*Rp/n*0.7); ctx.lineTo(Ox-Rp,y0+2*Rp/n*0.7); ctx.closePath(); ctx.fill(); } }
+  if(S.land){ ctx.fillStyle=S.land; const sh=(t/1000*0.02)%2;
+    for(const b of BLOBS){ let bx=b[0]+sh; if(bx>1) bx-=2; ctx.beginPath();
+      ctx.ellipse(Ox+bx*Rp, Oy+b[1]*Rp, b[2]*Rp, b[2]*Rp*0.6, b[3], 0, 6.283); ctx.fill(); } }
+  if(S.crat){ for(const c of CRAT){ ctx.fillStyle="rgba(0,0,0,0.13)"; ctx.beginPath(); ctx.arc(Ox+c[0]*Rp,Oy+c[1]*Rp,c[2]*Rp,0,6.283); ctx.fill();
+      ctx.strokeStyle="rgba(255,255,255,0.12)"; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(Ox+c[0]*Rp-1,Oy+c[1]*Rp-1,c[2]*Rp,3.3,5.6); ctx.stroke(); } }
+  if(S.ice){ ctx.fillStyle="rgba(255,255,255,0.85)"; ctx.beginPath(); ctx.ellipse(Ox,Oy-Rp*0.97,Rp*0.35,Rp*0.1,0,0,6.283); ctx.fill(); }
+  const sh=ctx.createRadialGradient(Ox-Rp*0.45,Oy-Rp*0.45,Rp*0.1,Ox,Oy,Rp*1.05);
+  sh.addColorStop(0,"rgba(255,255,255,0.18)"); sh.addColorStop(0.6,"rgba(0,0,0,0)"); sh.addColorStop(1,"rgba(0,0,0,0.55)");
+  ctx.fillStyle=sh; ctx.fillRect(Ox-Rp,Oy-Rp,2*Rp,2*Rp);
+  ctx.restore();
+  if(S.rings) ring(true);
+}
+function ring(front){
+  ctx.save(); ctx.translate(Ox,Oy); ctx.rotate(-0.35);
+  ctx.beginPath(); if(front) ctx.rect(-3*Rp,0,6*Rp,3*Rp); else ctx.rect(-3*Rp,-3*Rp,6*Rp,3*Rp); ctx.clip();
+  for(const [r,w,a] of [[1.45,0.16,0.55],[1.72,0.2,0.4],[1.95,0.06,0.3]]){
+    ctx.strokeStyle=`rgba(225,205,160,${a})`; ctx.lineWidth=w*Rp*0.35; ctx.beginPath(); ctx.ellipse(0,0,r*Rp,r*Rp*0.22,0,0,6.283); ctx.stroke(); }
+  ctx.restore();
+}
+function arrow(x1,y1,x2,y2,col,lw){
+  const a=Math.atan2(y2-y1,x2-x1), hl=Math.max(7,W*0.014);
+  ctx.strokeStyle=col; ctx.fillStyle=col; ctx.lineWidth=lw;
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2-hl*0.8*Math.cos(a),y2-hl*0.8*Math.sin(a)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x2,y2); ctx.lineTo(x2-hl*Math.cos(a)+hl*0.5*Math.sin(a), y2-hl*Math.sin(a)-hl*0.5*Math.cos(a));
+  ctx.lineTo(x2-hl*Math.cos(a)-hl*0.5*Math.sin(a), y2-hl*Math.sin(a)+hl*0.5*Math.cos(a)); ctx.closePath(); ctx.fill();
+}
+const noise=(t)=>0.5+0.25*Math.sin(t*0.9)+0.15*Math.sin(t*2.3+1.7)+0.1*Math.sin(t*0.37+4);
+function satellite(x,y,s){
+  ctx.save(); ctx.translate(x,y);
+  ctx.fillStyle="#3b6fb6"; ctx.strokeStyle="#cfe0ff"; ctx.lineWidth=1;
+  ctx.fillRect(-s*2.6,-s*0.45,s*1.6,s*0.9); ctx.strokeRect(-s*2.6,-s*0.45,s*1.6,s*0.9);
+  ctx.fillRect(s*1.0,-s*0.45,s*1.6,s*0.9); ctx.strokeRect(s*1.0,-s*0.45,s*1.6,s*0.9);
+  ctx.fillStyle="#d9dde3"; ctx.beginPath(); ctx.arc(0,0,s*0.85,0,6.283); ctx.fill();
+  ctx.fillStyle="#f6c343"; ctx.beginPath(); ctx.arc(0,0,s*0.35,0,6.283); ctx.fill();
+  ctx.restore();
+}
+function frame(time){
+  const t=time/1000;
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+  ctx.fillStyle="#0d1626"; ctx.fillRect(0,0,W,H);
+  for(const s of STARS){ const a=P.mv?0.45+0.4*Math.sin(t*1.5+s[3]):0.7; ctx.fillStyle=`rgba(255,255,255,${a})`;
+    ctx.fillRect(s[0]*W, s[1]*H, s[2], s[2]); }
+  planet(time);
+  const fs=Math.max(12, W*0.021);
+  // nom
+  ctx.textAlign="left"; ctx.textBaseline="top"; ctx.font=`700 ${fs*1.25}px system-ui,Arial`; ctx.fillStyle="#e8eef6";
+  ctx.fillText(P.n, W*0.025, H*0.03);
+  // centre O
+  ctx.fillStyle="#fff"; ctx.beginPath(); ctx.arc(Ox,Oy,3,0,6.283); ctx.fill();
+  ctx.font=`600 ${fs}px system-ui,Arial`; ctx.textAlign="right"; ctx.textBaseline="top"; ctx.fillText("O",Ox-4,Oy+4);
+  // axe gradué des altitudes
+  const yA = Oy + Math.max(26, H*0.13);
+  ctx.strokeStyle="#9fb3c8"; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(Ax,yA); ctx.lineTo(Ax+Lx,yA); ctx.stroke();
+  ctx.font=`${fs*0.8}px system-ui,Arial`; ctx.fillStyle="#c9d6e4"; ctx.textBaseline="top";
+  const pxT=TICK/HM*Lx, stride=Math.max(1, Math.ceil(fs*3.4/pxT));
+  for(let k=0; k*TICK/5<=HM+1e-9; k++){ const h=k*TICK/5, x=xOf(h), major=(k%5===0);
+    ctx.beginPath(); ctx.moveTo(x,yA); ctx.lineTo(x,yA+(major?9:4)); ctx.stroke();
+    if(major && (k/5)%stride===0){ ctx.textAlign="center"; ctx.textBaseline="top"; ctx.fillText(fmt(h), x, yA+11); } }
+  ctx.textAlign="right"; ctx.textBaseline="bottom"; ctx.fillText("altitude h (km)", Ax+Lx, yA-4);
+  // pointillés du centre à la sonde, accolades r, R, h
+  const xs=xOf(hP), off=Math.max(24,H*0.085);
+  ctx.setLineDash([6,5]); ctx.strokeStyle="#ffd84d"; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(Ox,Oy); ctx.lineTo(xs,Oy); ctx.stroke(); ctx.setLineDash([]);
+  ctx.font=`600 ${fs}px system-ui,Arial`; ctx.textAlign="center"; ctx.textBaseline="bottom";
+  ctx.strokeStyle="#ffd84d"; ctx.beginPath(); ctx.moveTo(Ox,Oy-off*0.6); ctx.lineTo(Ox,Oy-off); ctx.lineTo(xs,Oy-off); ctx.lineTo(xs,Oy-off*0.6); ctx.stroke();
+  ctx.fillStyle="#ffd84d"; ctx.fillText("r = OM", (Ox+xs)/2, Oy-off-3);
+  ctx.textBaseline="top"; ctx.strokeStyle="#c9d6e4"; ctx.fillStyle="#c9d6e4";
+  ctx.beginPath(); ctx.moveTo(Ox,Oy+off*0.6); ctx.lineTo(Ox,Oy+off); ctx.lineTo(Ax,Oy+off); ctx.lineTo(Ax,Oy+off*0.6); ctx.stroke();
+  ctx.fillText("R", (Ox+Ax)/2 + fs, Oy+off+2);
+  if(hP>0){ ctx.strokeStyle="#7fe0a0"; ctx.fillStyle="#7fe0a0";
+    ctx.beginPath(); ctx.moveTo(Ax,Oy+off*0.6); ctx.lineTo(Ax,Oy+off); ctx.lineTo(xs,Oy+off); ctx.lineTo(xs,Oy+off*0.6); ctx.stroke();
+    ctx.fillText("h", (Ax+xs)/2, Oy+off+2); }
+  // points A, B, C
+  for(const p of PT){ const x=xOf(p.h), r=Math.max(5,W*0.008), act=onPt()===p;
+    ctx.fillStyle=act?"#ffd84d":"#ffffff"; ctx.strokeStyle="#0d1626"; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(x,Oy-r*1.4); ctx.lineTo(x+r,Oy); ctx.lineTo(x,Oy+r*1.4); ctx.lineTo(x-r,Oy); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.font=`700 ${fs*1.05}px system-ui,Arial`; ctx.fillStyle=act?"#ffd84d":"#ffffff"; ctx.textAlign="center"; ctx.textBaseline="bottom";
+    ctx.fillText(p.l, x, Oy-r*1.6); }
+  // sonde
+  satellite(xs, Oy, Math.max(6, W*0.011));
+  // vecteur champ de gravité (vers O), dessiné par-dessus la sonde
+  const g=G*P.M/((P.R+hP)*1e3)**2, g0=G*P.M/(P.R*1e3)**2;
+  if(P.vec){ arrow(xs,Oy,xs-Math.max(0.55*Rp*g/g0, 6),Oy,"#ff7b6b",3); }
+  else {
+    const L=Rp*(0.2+0.35*(P.mv?noise(t):0.5));
+    ctx.save(); if("filter" in ctx) ctx.filter="blur(2.5px)"; ctx.globalAlpha=0.85; arrow(xs,Oy,xs-L,Oy,"#ff7b6b",5); ctx.restore();
+    const pu=P.mv?0.5+0.5*Math.sin(t*3):0.5; ctx.fillStyle=`rgba(255,123,107,${0.55+0.45*pu})`;
+    ctx.font=`700 ${fs*(1.1+0.25*pu)}px system-ui,Arial`; ctx.textAlign="center"; ctx.textBaseline="bottom";
+    ctx.fillText("?", xs-L*0.5, Oy-fs*0.2);
+  }
+  ctx.font=`700 ${fs}px system-ui,Arial`; ctx.fillStyle="#fff"; ctx.textAlign="left";
+  if(!onPt()){ ctx.textBaseline="middle"; ctx.fillText("M", xs+Math.max(6,W*0.011)*2.9, Oy); }
+  // lecture : seulement sur un point
+  const cp=onPt(); const txt = !cp ? "Place la sonde sur un point" : (cp.h>0 ? `Point ${cp.l} : h = ${fmt(cp.h)} km = ${sciTxt(cp.h)} km` : `Point ${cp.l} : à la surface, h = 0 km`);
+  ctx.font=`700 ${fs*1.1}px system-ui,Arial`;
+  const tw=ctx.measureText(txt).width+16, bx=Math.min(Math.max(xs-tw/2, 4), W-tw-4), by=yA+fs*2.6;
+  ctx.fillStyle="rgba(255,255,255,0.95)"; ctx.fillRect(bx,by,tw,fs*1.6);
+  ctx.fillStyle="#1b3a5c"; ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.fillText(txt,bx+8,by+fs*0.8);
+  // légende
+  ctx.font=`${fs*0.85}px system-ui,Arial`; ctx.fillStyle="#ff9c90"; ctx.textAlign="right"; ctx.textBaseline="top";
+  ctx.fillText(P.vec ? "→ vecteur champ de gravité en M" : "→ vecteur champ de gravité en M (longueur inconnue)", W-W*0.02, H*0.03);
+}
+/* ---------- Glisser la sonde ---------- */
+let drag=false;
+function setFromX(cx){ const rc=cv.getBoundingClientRect(), x=cx-rc.left; hP=hOf(x);
+  let best=null, bd=Math.max(12, W*0.02);
+  for(const p of PT){ const d=Math.abs(x-xOf(p.h)); if(d<bd){ bd=d; best=p; } }
+  if(best) hP=best.h;
+  if(!P.mv) frame(0); }
+cv.addEventListener("pointerdown",e=>{ drag=true; cv.setPointerCapture(e.pointerId); setFromX(e.clientX); });
+cv.addEventListener("pointermove",e=>{ if(drag) setFromX(e.clientX); });
+cv.addEventListener("pointerup",()=>{ drag=false; });
+cv.style.touchAction="none"; cv.style.cursor="ew-resize";
+const bar=document.getElementById("bar");
+PT.slice().sort((a,b)=>a.l.localeCompare(b.l)).forEach(p=>{ const bt=document.createElement("button"); bt.type="button";
+  bt.textContent="Aller en "+p.l; bt.onclick=()=>{ hP=p.h; if(!P.mv) frame(0); }; bar.appendChild(bt); });
+
+function loop(ts){ frame(ts); requestAnimationFrame(loop); }
+window.addEventListener("resize",()=>{ resize(); if(!P.mv) frame(0); });
+resize(); if(P.mv) requestAnimationFrame(loop); else frame(0);
+})();
+</script>
+</body>
+</html>
