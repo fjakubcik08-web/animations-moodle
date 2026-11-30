@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lignes de champ électrique</title>
+<style>
+  html, body { margin:0; padding:0; background:#fff; overflow-x:hidden; overflow-y:auto;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color:#222; }
+  #wrap { max-width:620px; margin:0 auto; padding:8px; box-sizing:border-box; }
+  #cv { width:100%; aspect-ratio:1/1; display:block; background:#fff;
+    border:1px solid #d5dbe3; border-radius:8px; }
+  #bar { display:flex; justify-content:center; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  button { font:inherit; font-size:14px; padding:6px 14px; border:1px solid #2f6aa3; color:#2f6aa3;
+    background:#fff; border-radius:6px; cursor:pointer; }
+  button:hover { background:#eaf2fb; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div id="bar"><button id="bPlay" type="button">⏸ Pause</button></div>
+</div>
+<script>
+(function(){
+"use strict";
+/* ---------- Paramètres : JSON -> XOR -> base64url dans ?p= ---------- */
+const KEY = "PBayle-LignesChamp#q4";
+const DEF = { c:[[-0.35,0.35,4,"jaune"],[0.35,0.37,-4,"cyan"],[-0.35,-0.37,-2,"vert"],[0.37,-0.34,2,"rouge"]],
+              k:2, mv:1, ar:1, bg:1, t:"" };
+function decode(p){
+  try{
+    let b = p.replace(/-/g,"+").replace(/_/g,"/"); while(b.length%4) b+="=";
+    const bin = atob(b); const k = new TextEncoder().encode(KEY);
+    const u = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i) ^ k[i%k.length];
+    return JSON.parse(new TextDecoder().decode(u));
+  }catch(e){ return null; }
+}
+const qs = new URLSearchParams(location.search);
+let P = Object.assign({}, DEF);
+if(qs.get("p")){ const d = decode(qs.get("p")); if(d) Object.assign(P, d); }
+["k","mv","ar","bg"].forEach(n=>{ if(qs.has(n)) P[n] = Number(qs.get(n)); });
+if(qs.has("t")) P.t = qs.get("t");
+
+const COLS = { jaune:"#d4c400", cyan:"#00c2cc", vert:"#118a11", rouge:"#e21b1b", bleu:"#1f5fd6",
+  magenta:"#c218c2", orange:"#f08a00", violet:"#7a3fc4", noir:"#222222", rose:"#ff6fa8" };
+const Q = P.c.map(c=>({x:+c[0], y:+c[1], q:+c[2], col: COLS[c[3]] || c[3] || "#333"}));
+const NQ = Q.filter(c=>c.q!==0);
+
+/* ---------- Calcul des lignes de champ ---------- */
+const R0 = 0.03, DS = 0.004, LIM = 1.6, NMAX = 4000;
+function E(x,y){
+  let ex=0, ey=0;
+  for(const c of NQ){ const dx=x-c.x, dy=y-c.y; const r2=dx*dx+dy*dy+1e-12;
+    ex += c.q*dx/r2; ey += c.q*dy/r2; }   // champ 2D (1/r) : flux conservé par angle
+  return [ex,ey];
+}
+function dir(x,y,s){ const e=E(x,y); const n=Math.hypot(e[0],e[1])||1; return [s*e[0]/n, s*e[1]/n]; }
+function trace(src, ang, sgn){
+  let x = src.x + R0*Math.cos(ang), y = src.y + R0*Math.sin(ang);
+  const pts=[[src.x,src.y],[x,y]]; let end=null;
+  for(let i=0;i<NMAX;i++){
+    const k1=dir(x,y,sgn), k2=dir(x+k1[0]*DS/2,y+k1[1]*DS/2,sgn),
+          k3=dir(x+k2[0]*DS/2,y+k2[1]*DS/2,sgn), k4=dir(x+k3[0]*DS,y+k3[1]*DS,sgn);
+    x += DS*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6; y += DS*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6;
+    pts.push([x,y]);
+    let hit=null;
+    for(const c of NQ){ if(c!==src && Math.hypot(x-c.x,y-c.y)<R0){ hit=c; break; } }
+    if(hit){ pts.push([hit.x,hit.y]); end=hit; break; }
+    if(Math.abs(x)>LIM||Math.abs(y)>LIM){ end="out"; break; }
+  }
+  return {pts, end};
+}
+function build(sh){
+  const lines=[], arr=new Map(); NQ.forEach(c=>arr.set(c,[])); let err=0;
+  NQ.filter(c=>c.q>0).forEach((c,ci)=>{
+    const n=Math.round(P.k*Math.abs(c.q)); const off=(0.37+0.21*ci+sh*(ci+1)*0.618)*2*Math.PI/n;
+    for(let i=0;i<n;i++){ const L=trace(c,off+2*Math.PI*i/n,+1); lines.push(L.pts);
+      if(L.end && L.end!=="out" && L.end.q<0){ const p=L.pts[L.pts.length-3]||L.pts[0];
+        arr.get(L.end).push(Math.atan2(p[1]-L.end.y,p[0]-L.end.x)); } }
+  });
+  NQ.filter(c=>c.q<0).forEach((c,ci)=>{
+    const n=Math.round(P.k*Math.abs(c.q)); const got=arr.get(c).length;
+    if(got>n){ err+=got-n; return; }
+    const off=(0.11+0.29*ci+sh*0.5)*2*Math.PI/n;
+    let cand=[]; for(let i=0;i<n;i++) cand.push(off+2*Math.PI*i/n);
+    for(const a of arr.get(c)){ let best=0,bd=9;
+      cand.forEach((b,j)=>{ const d=Math.abs(((a-b)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI); if(d<bd){bd=d;best=j;} });
+      cand.splice(best,1); }
+    for(const a of cand){ const L=trace(c,a,-1); if(L.end==="out") lines.push(L.pts.reverse()); else err++; }
+  });
+  return {lines,err};
+}
+// on cherche l'orientation des lignes qui donne un compte exact (k lignes par µC) pour chaque charge
+let BEST=null;
+for(let t=0;t<24;t++){ const r=build(t/24); if(!BEST||r.err<BEST.err) BEST=r; if(BEST.err===0) break; }
+const LINES=BEST.lines;
+// lignes de fond (type streamplot) : fixes, plus claires, densité réglée par bg
+const BG=[];
+if(P.bg>0){
+  const N=Math.round(26*P.bg), cell=2/N, occ=new Uint8Array(N*N);
+  const ci=(x,y)=>{ const i=Math.floor((x+1)/cell), j=Math.floor((y+1)/cell); return (i<0||j<0||i>=N||j>=N)?-1:j*N+i; };
+  for(const pts of LINES) for(const p of pts){ const c=ci(p[0],p[1]); if(c>=0) occ[c]=1; }
+  const half=(x0,y0,s)=>{ const pts=[]; let x=x0,y=y0, cur=ci(x,y), mine=new Set([cur]);
+    for(let i=0;i<3000;i++){
+      const k1=dir(x,y,s), k2=dir(x+k1[0]*DS/2,y+k1[1]*DS/2,s);
+      x+=DS*k2[0]; y+=DS*k2[1];
+      if(Math.abs(x)>1.02||Math.abs(y)>1.02) break;
+      if(NQ.some(c=>Math.hypot(x-c.x,y-c.y)<R0*1.5)) break;
+      const c=ci(x,y);
+      if(c!==cur){ if(c>=0 && occ[c] && !mine.has(c)) break; cur=c; mine.add(c); }
+      pts.push([x,y]);
+    }
+    return {pts,mine}; };
+  const order=[]; for(let j=0;j<N;j++) for(let i=0;i<N;i++) order.push([i,j]);
+  order.sort((a,b)=>Math.hypot(b[0]-N/2+.5,b[1]-N/2+.5)-Math.hypot(a[0]-N/2+.5,a[1]-N/2+.5));
+  for(const [i,j] of order){
+    if(occ[j*N+i]) continue;
+    const x0=-1+(i+0.5)*cell, y0=-1+(j+0.5)*cell;
+    const f=half(x0,y0,+1), b=half(x0,y0,-1);
+    const pts=b.pts.reverse().concat([[x0,y0]],f.pts);
+    occ[j*N+i]=1; f.mine.forEach(c=>{if(c>=0)occ[c]=1;}); b.mine.forEach(c=>{if(c>=0)occ[c]=1;});
+    if(pts.length*DS>0.12) BG.push(pts);
+  }
+}
+// longueurs cumulées + flèches
+const GEO = LINES.map(pts=>{ const s=[0]; for(let i=1;i<pts.length;i++) s.push(s[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])); return {pts,s,L:s[s.length-1]}; });
+const GBG = BG.map(pts=>{ const s=[0]; for(let i=1;i<pts.length;i++) s.push(s[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])); return {pts,s,L:s[s.length-1]}; });
+function at(g,d){ let lo=0,hi=g.s.length-1; while(hi-lo>1){const m=(lo+hi)>>1; if(g.s[m]<d) lo=m; else hi=m;}
+  const t=(d-g.s[lo])/((g.s[hi]-g.s[lo])||1); const a=g.pts[lo], b=g.pts[hi];
+  return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, Math.atan2(b[1]-a[1], b[0]-a[0])]; }
+
+/* ---------- Dessin ---------- */
+const cv=document.getElementById("cv"), ctx=cv.getContext("2d");
+let W=0, dpr=1, m={l:0,r:0,t:0,b:0}, sc=1;
+function resize(){
+  dpr = window.devicePixelRatio||1; W = cv.clientWidth;
+  cv.width = Math.round(W*dpr); cv.height = Math.round(W*dpr);
+  m = {l:W*0.11, r:W*0.04, t:W*0.075, b:W*0.09}; sc = (W-m.l-m.r)/2;
+}
+const X = x=> m.l+(x+1)*sc, Y = y=> m.t+(1-y)*sc;
+const H = ()=> W-m.t-m.b;
+function frame(time){
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,W);
+  const fs = Math.max(9, W*0.022);
+  // titre
+  ctx.fillStyle="#222"; ctx.font=`${fs*1.05}px system-ui,Arial`; ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillText(P.t || `Lignes de champ électrique formées par ${Q.length} charges`, m.l+sc, m.t*0.5);
+  // grille + axes
+  ctx.strokeStyle="#e3e3e3"; ctx.lineWidth=1; ctx.fillStyle="#444"; ctx.font=`${fs*0.85}px system-ui,Arial`;
+  for(let v=-1; v<=1.0001; v+=0.25){
+    ctx.beginPath(); ctx.moveTo(X(v),Y(-1)); ctx.lineTo(X(v),Y(1)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X(-1),Y(v)); ctx.lineTo(X(1),Y(v)); ctx.stroke();
+    ctx.textAlign="center"; ctx.textBaseline="top"; ctx.fillText(v.toFixed(2), X(v), Y(-1)+4);
+    ctx.textAlign="right"; ctx.textBaseline="middle"; ctx.fillText(v.toFixed(2), X(-1)-4, Y(v));
+  }
+  ctx.textAlign="center"; ctx.fillText("x", X(0), W-m.b*0.3);
+  ctx.save(); ctx.translate(m.l*0.18, Y(0)); ctx.rotate(-Math.PI/2); ctx.fillText("y",0,0); ctx.restore();
+  // zone de tracé
+  ctx.save(); ctx.beginPath(); ctx.rect(X(-1),Y(1),2*sc,2*sc); ctx.clip();
+  ctx.lineJoin="round";
+  ctx.strokeStyle="#b9b9b9"; ctx.lineWidth=Math.max(0.8, W*0.0018);
+  for(const g of GBG){ ctx.beginPath(); g.pts.forEach((p,i)=> i?ctx.lineTo(X(p[0]),Y(p[1])):ctx.moveTo(X(p[0]),Y(p[1]))); ctx.stroke(); }
+  if(P.ar){ ctx.fillStyle="#a8a8a8"; const a=W*0.011;
+    for(const g of GBG){ for(let d=g.L/2; d<g.L; d+=0.6){ const [x,y,th]=at(g,d);
+      ctx.save(); ctx.translate(X(x),Y(y)); ctx.rotate(-th);
+      ctx.beginPath(); ctx.moveTo(a,0); ctx.lineTo(-a*0.7,a*0.6); ctx.lineTo(-a*0.7,-a*0.6); ctx.closePath(); ctx.fill(); ctx.restore(); } } }
+  ctx.strokeStyle="#7a7a7a"; ctx.lineWidth=Math.max(1, W*0.0025);
+  for(const g of GEO){ ctx.beginPath(); g.pts.forEach((p,i)=> i?ctx.lineTo(X(p[0]),Y(p[1])):ctx.moveTo(X(p[0]),Y(p[1]))); ctx.stroke(); }
+  // flèches
+  if(P.ar){
+    ctx.fillStyle="#6d6d6d"; const a=W*0.014;
+    for(const g of GEO){ for(let d=0.32; d<g.L-0.12; d+=0.55){ const [x,y,th]=at(g,d);
+      if(Math.abs(x)>1||Math.abs(y)>1) continue;
+      ctx.save(); ctx.translate(X(x),Y(y)); ctx.rotate(-th);
+      ctx.beginPath(); ctx.moveTo(a,0); ctx.lineTo(-a*0.7,a*0.6); ctx.lineTo(-a*0.7,-a*0.6); ctx.closePath(); ctx.fill(); ctx.restore(); } }
+  }
+  // lueurs qui coulent le long des lignes
+  if(P.mv){
+    const sp=0.35, ph=(time/1000*0.18)%sp;
+    for(const g of GEO){ for(let d=ph; d<g.L; d+=sp){ const [x,y]=at(g,d);
+      if(Math.abs(x)>1.05||Math.abs(y)>1.05) continue;
+      const r=W*0.012; const gr=ctx.createRadialGradient(X(x),Y(y),0,X(x),Y(y),r);
+      gr.addColorStop(0,"rgba(47,106,163,0.85)"); gr.addColorStop(1,"rgba(47,106,163,0)");
+      ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(X(x),Y(y),r,0,2*Math.PI); ctx.fill(); } }
+  }
+  ctx.restore();
+  ctx.strokeStyle="#333"; ctx.lineWidth=1; ctx.strokeRect(X(-1),Y(1),2*sc,2*sc);
+  // particules (même pulsation pour toutes : ne révèle rien)
+  const pulse = P.mv ? 0.5+0.5*Math.sin(time/1000*2.2) : 0.5;
+  for(const c of Q){
+    const r=W*0.014, R=r*(2.2+0.8*pulse);
+    const gr=ctx.createRadialGradient(X(c.x),Y(c.y),r*0.5,X(c.x),Y(c.y),R);
+    gr.addColorStop(0,c.col+"aa"); gr.addColorStop(1,c.col+"00");
+    ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(X(c.x),Y(c.y),R,0,2*Math.PI); ctx.fill();
+    ctx.fillStyle=c.col; ctx.strokeStyle="#fff"; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(X(c.x),Y(c.y),r,0,2*Math.PI); ctx.fill(); ctx.stroke();
+  }
+}
+let playing = !!P.mv, t0=0, tAcc=0, last=null;
+function loop(ts){ if(last===null) last=ts; if(playing) tAcc += ts-last; last=ts; frame(tAcc); if(P.mv) requestAnimationFrame(loop); }
+const bPlay=document.getElementById("bPlay");
+if(!P.mv) document.getElementById("bar").style.display="none";
+bPlay.onclick=()=>{ playing=!playing; bPlay.textContent = playing ? "⏸ Pause" : "▶ Lecture"; };
+window.addEventListener("resize", ()=>{ resize(); if(!P.mv) frame(0); });
+resize(); if(P.mv) requestAnimationFrame(loop); else frame(0);
+})();
+</script>
+</body>
+</html>
