@@ -586,6 +586,7 @@ bCalc.onclick=()=>{
   REV={lev:false,cou:false,d:false};
   if(polar||nuit){ REV={lev:true,cou:true,d:true}; document.getElementById('oDcalc').textContent=polar?'Le Soleil ne se couche pas : jour polaire (24 h).':'Le Soleil ne se lève pas : nuit polaire (0 h).'; upd(); return; }
   calcRun=true; bCalc.disabled=true; document.getElementById('oDcalc').textContent='';
+  const hDepart=+sHr.value;   // on reviendra a cette heure a la fin
   const key=revKey, lev=S.lev, cou=S.cou, t0=Math.max(0,lev-0.7), t1=Math.min(24,cou+0.7), vit=(t1-t0)/5; // ~5 s
   let t=t0, last=performance.now(), pause=0;
   const setH=x=>{ sHr.value=Math.round(x*60); upd(); };
@@ -600,6 +601,7 @@ bCalc.onclick=()=>{
     t=tn; setH(Math.min(t,t1));
     if(t>=t1){ REV.d=true; applyFlou(); draw(); calcRun=false; bCalc.disabled=false; bCalc.textContent='↺ Recommencer';
       popCarte('oD',true); bulle('Ta-daa !');
+      setTimeout(()=>{ if(revKey===key){ sHr.value=hDepart; upd(); } }, 1800);   // retour a l'heure de depart (ex. midi impose)
       return; }
     requestAnimationFrame(step);
   })(last);
