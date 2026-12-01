@@ -60,6 +60,10 @@
   .box .tok,#plate .tok{animation:none;}
   .ball{animation:wob var(--t,.5s) ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center;}
   @keyframes wob{0%{transform:translate(-.7px,.5px)}100%{transform:translate(.7px,-.6px)}}
+  .aura{animation:pulse 1.6s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center;}
+  @keyframes pulse{0%{transform:scale(.92);opacity:.75}100%{transform:scale(1.08);opacity:1}}
+  .ring{fill:none;stroke:#bdf0ff;stroke-width:1.8;stroke-dasharray:5 7;opacity:.8;animation:spin 6s linear infinite;transform-box:fill-box;transform-origin:center;}
+  @keyframes spin{to{transform:rotate(360deg)}}
   .zap{fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:0;animation:zap var(--z,2s) linear infinite;animation-delay:var(--zd,0s);}
   @keyframes zap{0%,84%{opacity:0}86%{opacity:1}89%{opacity:.1}92%{opacity:1}95%,100%{opacity:0}}
   /* --- balance --- */
@@ -207,7 +211,8 @@ function rnd(seed){ let x=seed>>>0||1; return ()=>{ x^=x<<13; x>>>=0; x^=x>>>17;
 function grads(id){
   return '<defs><radialGradient id="gp'+id+'" cx="35%" cy="32%" r="70%"><stop offset="0" stop-color="#ffb3a8"/><stop offset=".45" stop-color="#e04b3a"/><stop offset="1" stop-color="#8e1f14"/></radialGradient>'+
     '<radialGradient id="gn'+id+'" cx="35%" cy="32%" r="70%"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#b9c2cc"/><stop offset="1" stop-color="#5d6773"/></radialGradient>'+
-    '<radialGradient id="gy'+id+'" cx="35%" cy="32%" r="70%"><stop offset="0" stop-color="#fff9c4"/><stop offset=".5" stop-color="#ffd23f"/><stop offset="1" stop-color="#b8860b"/></radialGradient></defs>';
+    '<radialGradient id="gy'+id+'" cx="35%" cy="32%" r="70%"><stop offset="0" stop-color="#fff9c4"/><stop offset=".5" stop-color="#ffd23f"/><stop offset="1" stop-color="#b8860b"/></radialGradient>'+
+    '<radialGradient id="ga'+id+'"><stop offset="0" stop-color="#9be7ff" stop-opacity=".55"/><stop offset=".62" stop-color="#6fd3ff" stop-opacity=".28"/><stop offset="1" stop-color="#6fd3ff" stop-opacity="0"/></radialGradient></defs>';
 }
 function bolt(R,ang,rand){
   const pts=[]; let r=R+3; const a0=ang;
@@ -218,7 +223,9 @@ function nucleusSVG(A,Z,seed){
   const id=++uid, rand=rnd(seed*7919+A*31+Z);
   let s='<svg viewBox="0 0 92 92">'+grads(id);
   let R;
-  if(A===0){ R=11;
+  const aura=RR=>'<circle class="aura" cx="46" cy="46" r="'+(RR+9).toFixed(1)+'" fill="url(#ga'+id+')"/>'+
+                 '<circle class="ring" cx="46" cy="46" r="'+(RR+5).toFixed(1)+'"/>';
+  if(A===0){ R=11; s+=aura(R);
     s+='<g class="ball" style="--t:.35s"><circle cx="46" cy="46" r="11" fill="url(#gy'+id+')" stroke="#222" stroke-width="1.6"/>'+
        '<text x="46" y="51" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">+</text></g>';
   } else {
@@ -227,6 +234,7 @@ function nucleusSVG(A,Z,seed){
     for(let i=kinds.length-1;i>0;i--){ const j=Math.floor(rand()*(i+1)); [kinds[i],kinds[j]]=[kinds[j],kinds[i]]; }
     const pos=[]; for(let k=0;k<A;k++){ const d=r*1.35*Math.sqrt(k), a=k*2.39996; pos.push([46+d*Math.cos(a),46+d*Math.sin(a)]); }
     R=0; pos.forEach(([x,y])=>{ R=Math.max(R,Math.hypot(x-46,y-46)+r); });
+    s+=aura(R);
     for(let k=A-1;k>=0;k--){ const [x,y]=pos[k];
       s+='<circle class="ball" style="--t:'+(0.28+rand()*0.35).toFixed(2)+'s" cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+r.toFixed(1)+'" fill="url(#g'+(kinds[k]==='p'?'p':'n')+id+')" stroke="#222" stroke-width="1.4"/>'; }
   }
