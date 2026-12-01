@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La balance des noyaux</title>
+<style>
+  html,body{margin:0;padding:0;background:#10142a;overflow-x:hidden;overflow-y:auto;}
+  body{font-family:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;color:#f1f1f6;min-height:100vh;
+       background:radial-gradient(ellipse at 50% -10%,rgba(255,210,63,.20),transparent 55%),
+                  radial-gradient(circle,rgba(111,211,255,.10) 1.6px,transparent 2px) 0 0/14px 14px,
+                  linear-gradient(180deg,#1b2250 0%,#10142a 60%,#0a0d1c 100%);background-attachment:fixed;}
+  #wrap{z-index:1;position:relative;max-width:920px;margin:0 auto;padding:10px 12px 18px;box-sizing:border-box;}
+  #sky{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+  #sky svg.wall{position:absolute;inset:0;width:100%;height:100%;}
+  #sky .lamp{position:absolute;left:50%;top:0;transform:translateX(-50%);width:min(560px,90vw);height:100vh;}
+  #sky .cord{position:absolute;left:50%;top:0;width:3px;height:26px;background:#111;margin-left:-1.5px;}
+  #sky .shade{position:absolute;left:50%;top:24px;width:74px;height:30px;margin-left:-37px;background:#2c6e49;border:2.5px solid #111;
+       border-radius:40px 40px 6px 6px;}
+  #sky .cone{position:absolute;left:0;right:0;top:50px;height:62vh;
+       background:linear-gradient(180deg,rgba(255,236,160,.30),rgba(255,236,160,0) 92%);clip-path:polygon(45% 0,55% 0,100% 100%,0 100%);
+       animation:flick 6s steps(1) infinite;}
+  @keyframes flick{0%,93%,96%,100%{opacity:1}94%{opacity:.45}95%{opacity:.8}}
+  #sky .shelf{position:absolute;width:min(220px,26vw);height:120px;}
+  #sky .shelf.l{left:1.5%;top:44%;} #sky .shelf.r{right:1.5%;top:40%;}
+  #sky .bub{animation:bub var(--t,2s) linear infinite;animation-delay:var(--d,0s);}
+  @keyframes bub{0%{transform:translateY(0);opacity:0}15%{opacity:.9}100%{transform:translateY(-26px);opacity:0}}
+  #sky .steam{position:absolute;width:26px;height:26px;border-radius:50%;background:rgba(220,230,255,.35);filter:blur(3px);
+       animation:steam 3.5s ease-out infinite;animation-delay:var(--d,0s);}
+  @keyframes steam{0%{transform:translate(0,0) scale(.4);opacity:0}20%{opacity:.8}100%{transform:translate(var(--x,10px),60px) scale(2.2);opacity:0}}
+  #sky .board{position:absolute;right:2%;top:58px;width:min(150px,19vw);}
+  #sky .floor{position:absolute;left:0;right:0;bottom:0;height:16vh;
+       background:repeating-linear-gradient(90deg,#1b1f2e 0 60px,#232838 60px 120px);border-top:10px solid transparent;
+       border-image:repeating-linear-gradient(135deg,#ffd23f 0 14px,#111 14px 28px) 10;}
+  .caption{display:inline-block;background:#ffe14d;color:#222;border:2.5px solid #222;padding:3px 12px;font-size:15px;font-style:italic;
+       box-shadow:3px 3px 0 #222;transform:rotate(.8deg);margin:4px 0 2px 10px;}
+  #coils{position:absolute;inset:0;pointer-events:none;overflow:visible;}
+  .coil{position:absolute;bottom:52px;width:52px;height:118px;}
+  .coil.l{left:1%;} .coil.r{right:1%;}
+  #arcs{position:absolute;inset:-40px 0 0 0;width:100%;height:calc(100% + 40px);pointer-events:none;overflow:visible;}
+  #arcs polyline{fill:none;stroke-linecap:round;stroke-linejoin:round;}
+  h1{color:#222;margin:0 0 6px;font-size:clamp(20px,4.2vw,28px);display:inline-block;background:#ffd23f;border:2.5px solid #222;
+     border-radius:14px 9px 16px 8px;padding:2px 14px;transform:rotate(-1.2deg);box-shadow:4px 4px 0 #222;}
+  .consigne{font-size:15px;color:#cfd6ff;margin:6px 0 4px;}
+  #legend{display:flex;gap:16px;align-items:center;font-size:15px;margin-bottom:6px;flex-wrap:wrap;}
+  #legend svg{width:18px;height:18px;vertical-align:-3px;}
+  /* --- la table --- */
+  #tableZone{position:relative;margin-top:4px;}
+  #table{display:flex;flex-wrap:wrap;gap:10px 22px;justify-content:center;align-items:flex-end;min-height:118px;padding:18px 70px 4px;}
+  #tableTop{height:18px;margin:0 2%;background:#c98b4f;border:2.5px solid #222;border-radius:10px 6px 12px 7px;}
+  #tableLegs{display:flex;justify-content:space-between;margin:0 9%;}
+  #tableLegs span{width:14px;height:34px;background:#a86d38;border:2.5px solid #222;border-top:none;border-radius:0 0 5px 6px;}
+  .zone.hot{outline:3px dashed #6fd3ff;outline-offset:4px;border-radius:14px;}
+  /* --- les noyaux --- */
+  .tok{width:104px;height:104px;position:relative;cursor:grab;touch-action:none;user-select:none;flex:0 0 auto;}
+  .tok svg{width:100%;height:100%;overflow:visible;display:block;}
+  .tok.drag{cursor:grabbing;z-index:60;transition:none;animation:none !important;filter:drop-shadow(5px 7px 0 rgba(0,0,0,.25));}
+  #table .tok{animation:bnc .75s ease-in-out infinite alternate;animation-delay:var(--d,0s);}
+  @keyframes bnc{0%{transform:translateY(0) scale(1,1)}12%{transform:translateY(0) scale(1.06,.94)}100%{transform:translateY(-14px) scale(.98,1.03)}}
+  .box .tok,#plate .tok{animation:none;}
+  .ball{animation:wob var(--t,.5s) ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center;}
+  @keyframes wob{0%{transform:translate(-.7px,.5px)}100%{transform:translate(.7px,-.6px)}}
+  .zap{fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:0;animation:zap var(--z,2s) linear infinite;animation-delay:var(--zd,0s);}
+  @keyframes zap{0%,84%{opacity:0}86%{opacity:1}89%{opacity:.1}92%{opacity:1}95%,100%{opacity:0}}
+  /* --- balance --- */
+  #mid{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:center;margin-top:14px;}
+  #balance{position:relative;width:min(380px,100%);aspect-ratio:400/270;filter:drop-shadow(0 0 10px rgba(111,211,255,.35));}
+  #balance svg.bal{position:absolute;inset:0;width:100%;height:100%;overflow:visible;}
+  #plate{position:absolute;z-index:5;left:24%;width:52%;top:-6%;height:38%;display:flex;align-items:flex-end;justify-content:center;}
+  #plate .tok{transform:scale(.86);transform-origin:50% 100%;}
+  #lcd{position:absolute;left:19%;width:62%;top:57%;height:17%;display:flex;align-items:center;justify-content:center;
+       font:bold clamp(14px,4.2vw,23px) "Courier New",monospace;color:#123312;letter-spacing:1px;}
+  #lcd.glow{animation:glowc 1.2s ease-out;}
+  @keyframes glowc{0%{text-shadow:0 0 0 #ffd23f}30%{text-shadow:0 0 14px #ffb000,0 0 28px #ffd23f}100%{text-shadow:none}}
+  #ctrl{display:flex;flex-direction:column;align-items:center;gap:10px;}
+  button{font-family:inherit;font-size:20px;font-weight:bold;color:#222;background:#ffd23f;border:2.5px solid #222;
+         border-radius:12px 8px 13px 9px;padding:6px 18px;cursor:pointer;box-shadow:3px 3px 0 #222;}
+  button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #222;}
+  button:disabled{opacity:.6;cursor:default;}
+  .row{display:flex;align-items:center;gap:8px;font-size:17px;flex-wrap:wrap;justify-content:center;}
+  input.ro{font:bold 20px "Courier New",monospace;width:9.5em;padding:4px 8px;border:2.5px solid #222;border-radius:9px 6px 10px 7px;
+       background:#f3fbf0;color:#123312;text-align:center;}
+  #msg{min-height:22px;font-size:15px;color:#ff7a6b;text-align:center;font-weight:bold;max-width:300px;}
+  /* --- boites a chaussures --- */
+  #boxes{display:flex;flex-wrap:wrap;gap:22px 28px;justify-content:center;margin-top:18px;}
+  .boxW{flex:1 1 300px;max-width:420px;position:relative;padding-top:26px;}
+  .lid{position:absolute;top:0;left:-3%;width:106%;height:30px;box-sizing:border-box;background:#e9b77e;border:2.5px solid #222;
+       border-radius:8px 11px 6px 9px;transform:rotate(-3deg);transform-origin:10% 100%;z-index:2;
+       background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.06) 0 6px,transparent 6px 22px);}
+  .boxW:nth-child(2) .lid{transform:rotate(2.5deg);transform-origin:90% 100%;}
+  .box{color:#222;box-shadow:0 0 14px rgba(255,210,63,.25);position:relative;min-height:128px;box-sizing:border-box;background:#d9a066;border:2.5px solid #222;border-radius:4px 5px 12px 10px;
+       display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:center;align-items:center;padding:30px 10px 12px;
+       background-image:linear-gradient(180deg,rgba(0,0,0,.18) 0 10px,transparent 10px);}
+  .tag{position:absolute;left:50%;top:-14px;transform:translateX(-50%) rotate(-2deg);background:#fff;border:2px solid #222;
+       border-radius:6px 9px 5px 8px;padding:1px 14px;font-size:19px;font-weight:bold;white-space:nowrap;z-index:3;}
+  .box .tok{width:86px;height:86px;}
+  #codeRow{margin-top:16px;}
+  .shake{animation:shk .45s linear;}
+  @keyframes shk{0%,100%{transform:none}15%{transform:translate(-7px,3px) rotate(-.6deg)}30%{transform:translate(6px,-4px) rotate(.5deg)}
+                 45%{transform:translate(-5px,2px)}60%{transform:translate(4px,-2px)}75%{transform:translate(-2px,1px)}}
+  /* --- effets BD --- */
+  #fx{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:80;}
+  .rays{position:absolute;width:260%;aspect-ratio:1;transform:translate(-50%,-50%);
+        background:repeating-conic-gradient(from 0deg,rgba(255,210,63,.85) 0deg 6deg,rgba(255,255,255,0) 6deg 14deg);
+        animation:raysc 1.25s ease-out forwards;}
+  @keyframes raysc{0%{opacity:0;transform:translate(-50%,-50%) rotate(0) scale(.3)}15%{opacity:1}
+                   100%{opacity:0;transform:translate(-50%,-50%) rotate(40deg) scale(1.1)}}
+  .dots{position:absolute;inset:0;background:radial-gradient(circle,rgba(192,57,43,.35) 2px,transparent 2.4px) 0 0/12px 12px;
+        animation:dotsc 1.25s ease-out forwards;}
+  @keyframes dotsc{0%{opacity:0}20%{opacity:1}100%{opacity:0}}
+  .flash{position:absolute;inset:0;background:#fff;animation:flashc .35s ease-out forwards;}
+  @keyframes flashc{0%{opacity:.95}100%{opacity:0}}
+  .burst{position:absolute;width:min(420px,92%);transform:translate(-50%,-50%);animation:burstc 1.25s cubic-bezier(.2,.9,.3,1.3) forwards;}
+  .burst svg{width:100%;height:auto;display:block;}
+  @keyframes burstc{0%{transform:translate(-50%,-50%) scale(.1) rotate(-25deg);opacity:0}25%{transform:translate(-50%,-50%) scale(1.12) rotate(-6deg);opacity:1}
+                    40%{transform:translate(-50%,-50%) scale(.96) rotate(-4deg)}80%{opacity:1}100%{transform:translate(-50%,-50%) scale(1.05) rotate(-4deg);opacity:0}}
+  #fx .dots{background:radial-gradient(circle,rgba(255,210,63,.35) 2px,transparent 2.4px) 0 0/12px 12px;}
+  .star{position:absolute;font-size:22px;color:#ffb000;text-shadow:1px 1px 0 #222;animation:starc 1s ease-out forwards;}
+  @keyframes starc{0%{opacity:1;transform:translate(0,0) scale(.4)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.3) rotate(160deg)}}
+</style>
+</head>
+<body>
+<div id="sky"></div>
+<div id="wrap">
+  <h1>⚖ La balance des noyaux</h1>
+  <div class="caption">Pendant ce temps, au labo de physique nucléaire…</div>
+  <div class="consigne">Pèse chaque noyau sur la balance, puis range les 4 noyaux dans les boîtes.</div>
+  <div id="legend"></div>
+  <div id="tableZone">
+    <div id="table" class="zone"></div>
+    <div id="tableTop"></div>
+    <div id="tableLegs"><span></span><span></span></div>
+    <div id="coils">
+      <svg class="coil l" viewBox="0 0 52 118"><ellipse cx="26" cy="12" rx="22" ry="9" fill="#c9d3dd" stroke="#222" stroke-width="2.4"/>
+        <rect x="16" y="20" width="20" height="74" rx="4" fill="#c87533" stroke="#222" stroke-width="2.4"/>
+        <path d="M16 30 H36 M16 40 H36 M16 50 H36 M16 60 H36 M16 70 H36 M16 80 H36" stroke="#7a3f14" stroke-width="2"/>
+        <path d="M6 116 L10 94 H42 L46 116 Z" fill="#3a3f55" stroke="#222" stroke-width="2.4"/></svg>
+      <svg class="coil r" viewBox="0 0 52 118"><ellipse cx="26" cy="12" rx="22" ry="9" fill="#c9d3dd" stroke="#222" stroke-width="2.4"/>
+        <rect x="16" y="20" width="20" height="74" rx="4" fill="#c87533" stroke="#222" stroke-width="2.4"/>
+        <path d="M16 30 H36 M16 40 H36 M16 50 H36 M16 60 H36 M16 70 H36 M16 80 H36" stroke="#7a3f14" stroke-width="2"/>
+        <path d="M6 116 L10 94 H42 L46 116 Z" fill="#3a3f55" stroke="#222" stroke-width="2.4"/></svg>
+      <svg id="arcs"></svg>
+    </div>
+  </div>
+  <div id="mid">
+    <div id="balance">
+      <svg class="bal" viewBox="0 0 400 270" aria-hidden="true">
+        <path d="M84 86 C140 82 262 81 318 85 C322 90 316 96 306 97 C240 101 160 101 96 98 C84 97 80 91 84 86 Z" fill="#d9dde3" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M193 98 L191 128 M209 98 L211 128" stroke="#222" stroke-width="3" stroke-linecap="round"/>
+        <path d="M58 132 C120 126 280 127 344 131 C352 168 351 214 346 252 C280 257 120 257 55 253 C50 214 51 170 58 132 Z" fill="#fbfbf4" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M78 152 C150 149 252 149 323 151 C325 168 325 186 322 201 C250 203 150 203 79 202 C76 186 76 168 78 152 Z" fill="#cfe8c8" stroke="#222" stroke-width="2.6"/>
+        <text x="200" y="234" text-anchor="middle" font-family="'Comic Sans MS','Comic Neue','Chalkboard SE',cursive" font-size="17" fill="#555">balance nucléaire · masse en u</text>
+        <circle cx="318" cy="232" r="7" fill="#c0392b" stroke="#222" stroke-width="2"/>
+      </svg>
+      <div id="plate" class="zone"></div>
+      <div id="lcd">- - - - - -</div>
+    </div>
+    <div id="ctrl">
+      <button id="bMes">⚖ MESURER !</button>
+      <div class="row">Masse (u) : <input id="out" class="ro" type="text" readonly value="" aria-label="masse mesurée en u"></div>
+      <div id="msg"></div>
+    </div>
+  </div>
+  <div id="boxes">
+    <div class="boxW"><div class="lid"></div><div class="box zone" id="boxR"><div class="tag">Réactifs</div></div></div>
+    <div class="boxW"><div class="lid"></div><div class="box zone" id="boxP"><div class="tag">Produits</div></div></div>
+  </div>
+  <div class="row" id="codeRow">📦 Code de rangement : <input id="code" class="ro" type="text" readonly value="" placeholder="? ? ? ? ? ?" aria-label="code de rangement"></div>
+  <div id="fx"></div>
+</div>
+<script>
+(function(){
+"use strict";
+/* =====================================================================
+   PARAMETRES (?p= JSON -> UTF-8 -> XOR cle "PBayle-BalanceNoyaux#u" -> base64url sans =)
+   { n:[[A,Z,m], ...], s:"sel" }
+     n : noyaux poses sur la table (ordre deja melange par le generateur) : nombre de masse A,
+         numero atomique Z, masse en u. A=0 -> positon.
+     s : sel du code de rangement.
+   Rien n'est revele : ni symbole, ni reactif/produit, ni masse avant la pesee.
+   Code de rangement = "R-" + hash6(s + "|R:" + tri("A-Z" boite Reactifs) + "|P:" + tri("A-Z" boite Produits)),
+   affiche des que les 4 noyaux sont dans les boites (juste ou faux, aucun retour).
+   ===================================================================== */
+const XKEY="PBayle-BalanceNoyaux#u";
+function decodeP(p){
+  try{ let b=p.replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
+    const raw=atob(b), kb=new TextEncoder().encode(XKEY), u=new Uint8Array(raw.length);
+    for(let i=0;i<raw.length;i++) u[i]=raw.charCodeAt(i)^kb[i%kb.length];
+    return JSON.parse(new TextDecoder().decode(u));
+  }catch(e){ return {}; }
+}
+const Q=new URLSearchParams(location.search);
+const P=Object.assign({n:[[3,1,3.01604928],[4,2,4.00260325],[2,1,2.01410178],[1,0,1.00866492]],s:"demo"},
+                      Q.get('p')?decodeP(Q.get('p')):{});
+window.__P=P;
+
+function hash6(s){ // FNV-1a 32 bits -> base 36, miroir de expr_hash6 (Python)
+  let h=2166136261>>>0;
+  for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619)>>>0; }
+  return (h.toString(36).toUpperCase()||'0').padStart(6,'0').slice(0,6);
+}
+window.__hash6=hash6;
+
+/* ---------- dessin d'un noyau : protons (rouges) et neutrons (gris) qui tremblent + arcs electriques ---------- */
+let uid=0;
+function rnd(seed){ let x=seed>>>0||1; return ()=>{ x^=x<<13; x>>>=0; x^=x>>>17; x^=x<<5; x>>>=0; return (x%100000)/100000; }; }
+function grads(id){
+  return '<defs><radialGradient id="gp'+id+'" cx="35%" cy="32%" r="70%"><stop offset="0" stop-color="#ffb3a8"/><stop offset=".45" stop-color="#e04b3a"/><stop offset="1" stop-color="#8e1f14"/></radialGradient>'+
+    '<radialGradient id="gn'+id+'" cx="35%" cy="32%" r="70%"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#b9c2cc"/><stop offset="1" stop-color="#5d6773"/></radialGradient>'+
+    '<radialGradient id="gy'+id+'" cx="35%" cy="32%" r="70%"><stop offset="0" stop-color="#fff9c4"/><stop offset=".5" stop-color="#ffd23f"/><stop offset="1" stop-color="#b8860b"/></radialGradient></defs>';
+}
+function bolt(R,ang,rand){
+  const pts=[]; let r=R+3; const a0=ang;
+  for(let k=0;k<5;k++){ const a=a0+(rand()-.5)*.5; pts.push((46+r*Math.cos(a)).toFixed(1)+','+(46+r*Math.sin(a)).toFixed(1)); r+=4+rand()*4; }
+  return pts.join(' ');
+}
+function nucleusSVG(A,Z,seed){
+  const id=++uid, rand=rnd(seed*7919+A*31+Z);
+  let s='<svg viewBox="0 0 92 92">'+grads(id);
+  let R;
+  if(A===0){ R=11;
+    s+='<g class="ball" style="--t:.35s"><circle cx="46" cy="46" r="11" fill="url(#gy'+id+')" stroke="#222" stroke-width="1.6"/>'+
+       '<text x="46" y="51" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">+</text></g>';
+  } else {
+    const r=Math.min(16,38/(1.35*Math.sqrt(Math.max(A-1,0))+1));
+    const kinds=[]; for(let i=0;i<A;i++) kinds.push(i<Z?'p':'n');
+    for(let i=kinds.length-1;i>0;i--){ const j=Math.floor(rand()*(i+1)); [kinds[i],kinds[j]]=[kinds[j],kinds[i]]; }
+    const pos=[]; for(let k=0;k<A;k++){ const d=r*1.35*Math.sqrt(k), a=k*2.39996; pos.push([46+d*Math.cos(a),46+d*Math.sin(a)]); }
+    R=0; pos.forEach(([x,y])=>{ R=Math.max(R,Math.hypot(x-46,y-46)+r); });
+    for(let k=A-1;k>=0;k--){ const [x,y]=pos[k];
+      s+='<circle class="ball" style="--t:'+(0.28+rand()*0.35).toFixed(2)+'s" cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+r.toFixed(1)+'" fill="url(#g'+(kinds[k]==='p'?'p':'n')+id+')" stroke="#222" stroke-width="1.4"/>'; }
+  }
+  const cols=['#ffd23f','#6fd3ff','#ffffff'];
+  for(let b=0;b<3;b++){ const ang=rand()*2*Math.PI;
+    s+='<polyline class="zap" style="--z:'+(1.6+rand()*1.6).toFixed(2)+'s;--zd:'+(rand()*2).toFixed(2)+'s" stroke="'+cols[b]+'" points="'+bolt(R,ang,rand)+'"/>'; }
+  return s+'</svg>';
+}
+document.getElementById('legend').innerHTML=
+  '<span><svg viewBox="0 0 20 20">'+grads('L')+'<circle cx="10" cy="10" r="8" fill="url(#gpL)" stroke="#222" stroke-width="1.4"/></svg> proton</span>'+
+  '<span><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="url(#gnL)" stroke="#222" stroke-width="1.4"/></svg> neutron</span>'+
+  (P.n.some(x=>+x[0]===0)?'<span><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="url(#gyL)" stroke="#222" stroke-width="1.4"/><text x="10" y="14" text-anchor="middle" font-size="12" font-weight="bold">+</text></svg> positon</span>':'');
+
+/* ---------- les noyaux sur la table ---------- */
+const table=document.getElementById('table'), plate=document.getElementById('plate'),
+      boxR=document.getElementById('boxR'), boxP=document.getElementById('boxP'),
+      lcd=document.getElementById('lcd'), out=document.getElementById('out'), code=document.getElementById('code'),
+      msg=document.getElementById('msg'), bMes=document.getElementById('bMes'), wrap=document.getElementById('wrap'), fx=document.getElementById('fx');
+const ZONES=[plate,boxR,boxP,table];
+P.n.forEach((nz,i)=>{
+  const [A,Z,m]=nz.map(Number);
+  const t=document.createElement('div'); t.className='tok';
+  t.innerHTML=nucleusSVG(A,Z,i+1); t.__A=A; t.__Z=Z; t.__m=m;
+  t.style.setProperty('--d',(i*0.21)+'s');
+  table.appendChild(t); dragify(t);
+});
+
+function onPlate(){ return plate.querySelector('.tok'); }
+function resetLCD(){ lcd.textContent='- - - - - -'; out.value=''; }
+function hit(el,x,y,pad){ const r=el.getBoundingClientRect(); return x>=r.left-pad&&x<=r.right+pad&&y>=r.top-pad&&y<=r.bottom+pad; }
+function majCode(){
+  const left=table.querySelectorAll('.tok').length+plate.querySelectorAll('.tok').length;
+  if(left){ code.value=''; return; }
+  const ids=b=>[...b.querySelectorAll('.tok')].map(t=>t.__A+'-'+t.__Z).sort().join(',');
+  code.value='R-'+hash6(P.s+'|R:'+ids(boxR)+'|P:'+ids(boxP));
+}
+function dragify(t){
+  let sx=0,sy=0,on=false;
+  t.addEventListener('pointerdown',e=>{ if(busy) return; on=true; sx=e.clientX; sy=e.clientY; t.setPointerCapture(e.pointerId); t.classList.add('drag'); msg.textContent=''; });
+  t.addEventListener('pointermove',e=>{ if(!on) return;
+    t.style.transform='translate('+(e.clientX-sx)+'px,'+(e.clientY-sy)+'px) rotate(-4deg)';
+    ZONES.forEach(z=>z.classList.toggle('hot',z===dest(e.clientX,e.clientY))); });
+  const end=e=>{ if(!on) return; on=false; t.classList.remove('drag'); t.style.transform=''; ZONES.forEach(z=>z.classList.remove('hot'));
+    const z=dest(e.clientX,e.clientY), from=t.parentElement;
+    if(z&&z!==from){
+      if(z===plate&&onPlate()){ refus(); majCode(); return; }
+      z.appendChild(t);
+      if(z===plate||from===plate) resetLCD();
+    }
+    majCode();
+  };
+  t.addEventListener('pointerup',end); t.addEventListener('pointercancel',end);
+}
+function refus(){ msg.textContent='⛔ La balance est occupée : range d\'abord le noyau qui est dessus (sur la table ou dans une boîte) !';
+  wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake'); }
+function dest(x,y){ return ZONES.find(z=>hit(z,x,y,z===plate?30:6))||null; }
+
+/* ---------- effets BD ---------- */
+const MOTS=['KA-BOOM !','POW !','ZZZAP !','BADABOUM !','WHAAAM !','KRAKOOM !','SHBLAM !'];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function burstSVG(word){
+  const pts=[], N=18;
+  for(let i=0;i<2*N;i++){ const a=i/(2*N)*2*Math.PI, r=(i%2?0.62:1)*(0.92+0.08*Math.sin(i*7.3)); pts.push([200+190*r*Math.cos(a),130+120*r*Math.sin(a)]); }
+  const P1=pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' '), P2=pts.map(p=>(200+(p[0]-200)*.78).toFixed(1)+','+(130+(p[1]-130)*.78).toFixed(1)).join(' ');
+  return '<svg viewBox="0 0 400 260"><polygon points="'+P1+'" fill="#ffd23f" stroke="#c0392b" stroke-width="6" stroke-linejoin="round"/><polygon points="'+P2+'" fill="#fff3c4"/>'+
+    '<text x="200" y="146" text-anchor="middle" font-family="Impact,\'Arial Black\',sans-serif" font-style="italic" font-size="'+(word.length>9?50:60)+'" fill="#c0392b" stroke="#222" stroke-width="3" paint-order="stroke" transform="rotate(-6 200 130)">'+esc(word)+'</text></svg>';
+}
+function boom(){
+  fx.innerHTML='';
+  const r=document.getElementById('balance').getBoundingClientRect(), w=wrap.getBoundingClientRect();
+  const cx=r.left-w.left+r.width/2, cy=r.top-w.top+r.height*0.35;
+  const add=(cls,html)=>{ const d=document.createElement('div'); d.className=cls; if(html) d.innerHTML=html; fx.appendChild(d); return d; };
+  add('flash'); add('dots');
+  const ray=add('rays'); ray.style.left=cx+'px'; ray.style.top=cy+'px';
+  const b=add('burst',burstSVG(MOTS[Math.floor(Math.random()*MOTS.length)])); b.style.left=cx+'px'; b.style.top=(cy-10)+'px';
+  for(let i=0;i<14;i++){ const s=add('star'); s.textContent=i%3?'✦':'★'; s.style.left=cx+'px'; s.style.top=cy+'px';
+    const a=Math.random()*2*Math.PI, v=90+Math.random()*140; s.style.setProperty('--dx',(Math.cos(a)*v)+'px'); s.style.setProperty('--dy',(Math.sin(a)*v)+'px'); }
+  wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake');
+  setTimeout(()=>{ fx.innerHTML=''; },1350);
+}
+let busy=false;
+bMes.onclick=()=>{
+  if(busy) return;
+  const t=onPlate();
+  if(!t){ msg.textContent='🤔 Pose d\'abord un noyau sur le plateau !'; wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake'); return; }
+  busy=true; bMes.disabled=true; msg.textContent=''; out.value='';
+  boom();
+  const cible=t.__m.toFixed(8), t0=performance.now(), D=1100;
+  (function roll(now){
+    const k=Math.min(1,(now-t0)/D), fixed=Math.floor(k*cible.length);
+    lcd.textContent=[...cible].map((ch,i)=>i<fixed||!/\d/.test(ch)?ch:String(Math.floor(Math.random()*10))).join('').replace('.',',')+' u';
+    if(k<1) requestAnimationFrame(roll);
+    else { lcd.textContent=cible.replace('.',',')+' u'; lcd.classList.remove('glow'); void lcd.offsetWidth; lcd.classList.add('glow');
+           out.value=cible; busy=false; bMes.disabled=false; }
+  })(t0);
+};
+[out,code].forEach(i=>i.addEventListener('focus',()=>i.select()));
+
+/* ---------- decor : labo de nuit (mur de briques, tuyaux, lampe, etageres de fioles, tableau noir) ---------- */
+(function(){
+  const sky=document.getElementById('sky');
+  const flask=(x,col,shape)=>{
+    let body;
+    if(shape==='erl') body='<path d="M'+(x+8)+' 30 L'+(x+8)+' 52 L'+(x-4)+' 88 Q'+(x-6)+' 94 '+(x)+' 94 L'+(x+28)+' 94 Q'+(x+34)+' 94 '+(x+32)+' 88 L'+(x+20)+' 52 L'+(x+20)+' 30 Z"';
+    else if(shape==='ball') body='<path d="M'+(x+9)+' 30 L'+(x+9)+' 58 A17 17 0 1 0 '+(x+19)+' 58 L'+(x+19)+' 30 Z"';
+    else body='<path d="M'+(x+6)+' 40 L'+(x+6)+' 90 Q'+(x+6)+' 95 '+(x+11)+' 95 L'+(x+17)+' 95 Q'+(x+22)+' 95 '+(x+22)+' 90 L'+(x+22)+' 40 Z"';
+    let g='<g>'+body+' fill="rgba(200,230,255,.15)" stroke="#dfe8ff" stroke-width="2"/>';
+    const lx=x+14, top=shape==='tube'?62:66;
+    g+='<rect x="'+(x-6)+'" y="'+top+'" width="44" height="40" fill="'+col+'" opacity=".85" clip-path="url(#c'+shape+x+')"/>';
+    g+='<clipPath id="c'+shape+x+'">'+body.replace(' d=',' d=')+'/></clipPath>';
+    for(let k=0;k<3;k++) g+='<circle class="bub" style="--t:'+(1.4+Math.random()*1.6).toFixed(1)+'s;--d:-'+(Math.random()*2).toFixed(1)+'s" cx="'+(lx-5+k*5)+'" cy="'+(88-k*3)+'" r="2.2" fill="#fff"/>';
+    g+='<ellipse cx="'+lx+'" cy="78" rx="18" ry="14" fill="'+col+'" opacity=".18"/></g>';
+    return g;
+  };
+  const shelf=(cls,list)=>{ let g='<svg class="shelf '+cls+'" viewBox="0 0 220 120">';
+    list.forEach(([x,c,sh])=>g+=flask(x,c,sh));
+    g+='<rect x="0" y="98" width="220" height="10" fill="#7a4a24" stroke="#111" stroke-width="2"/>'+
+       '<path d="M20 108 L30 120 M200 108 L190 120" stroke="#111" stroke-width="4"/></svg>'; return g; };
+  let h='<svg class="wall" preserveAspectRatio="none"><defs><pattern id="brick" width="64" height="32" patternUnits="userSpaceOnUse">'+
+        '<rect width="64" height="32" fill="#1f2440"/><path d="M0 0.5 H64 M0 16.5 H64 M0.5 0 V16 M32.5 16 V32" stroke="#141831" stroke-width="2.4"/>'+
+        '<rect x="3" y="3" width="26" height="11" fill="#252b4d" opacity=".55"/><rect x="36" y="19" width="24" height="10" fill="#232948" opacity=".5"/></pattern>'+
+        '<radialGradient id="vig" cx="50%" cy="45%" r="75%"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></radialGradient></defs>'+
+        '<rect width="100%" height="100%" fill="url(#brick)"/>'+
+        // tuyaux
+        '<rect x="0" y="6" width="100%" height="16" fill="#5b6478" stroke="#111" stroke-width="2"/>'+
+        '<rect x="0" y="30" width="100%" height="10" fill="#8a4b2a" stroke="#111" stroke-width="2"/>'+
+        '<rect width="100%" height="100%" fill="url(#vig)"/></svg>';
+  // brides et vanne sur les tuyaux
+  h+='<svg style="position:absolute;left:0;top:0;width:100%;height:60px" viewBox="0 0 1000 60" preserveAspectRatio="none">';
+  for(let x=60;x<1000;x+=180) h+='<rect x="'+x+'" y="2" width="14" height="24" fill="#7b8499" stroke="#111" stroke-width="2"/>';
+  h+='</svg>';
+  h+='<svg style="position:absolute;left:12%;top:16px;width:44px;height:44px" viewBox="0 0 44 44"><circle cx="22" cy="22" r="16" fill="none" stroke="#c0392b" stroke-width="5"/>'+
+     '<path d="M22 6 V38 M6 22 H38" stroke="#c0392b" stroke-width="4"/><circle cx="22" cy="22" r="4" fill="#111"/></svg>';
+  h+='<div class="steam" style="left:15%;top:36px;--x:-14px"></div><div class="steam" style="left:15.5%;top:36px;--d:-1.7s;--x:12px"></div>';
+  h+='<div class="steam" style="left:71%;top:36px;--d:-.8s"></div>';
+  // lampe
+  h+='<div class="lamp"><div class="cord"></div><div class="shade"></div><div class="cone"></div></div>';
+  // tableau noir
+  h+='<svg class="board" viewBox="0 0 210 130"><rect x="4" y="4" width="202" height="122" rx="6" fill="#1f3a2c" stroke="#7a4a24" stroke-width="8"/>'+
+     '<text x="105" y="58" text-anchor="middle" font-family="\'Comic Sans MS\',\'Comic Neue\',cursive" font-size="32" fill="#f4f1e6" opacity=".9">E = mc²</text>'+
+     '<text x="30" y="98" font-family="\'Comic Sans MS\',\'Comic Neue\',cursive" font-size="16" fill="#f4f1e6" opacity=".6">⚛ fusion ?!</text>'+
+     '<path d="M140 92 q12 -14 24 0 t24 0" fill="none" stroke="#f4f1e6" stroke-width="2" opacity=".5"/></svg>';
+  // etageres de fioles qui bouillonnent
+  h+=shelf('l',[[18,'#39ff88','erl'],[70,'#ff4fd8','ball'],[120,'#6fd3ff','tube'],[150,'#ffd23f','tube'],[178,'#39ff88','tube']]);
+  h+=shelf('r',[[20,'#6fd3ff','tube'],[48,'#ff4fd8','tube'],[86,'#ffd23f','erl'],[150,'#39ff88','ball']]);
+  h+='<div class="floor"></div>';
+  sky.innerHTML=h;
+})();
+
+/* ---------- bobines Tesla : arcs electriques ---------- */
+(function(){
+  const arcs=document.getElementById('arcs'), zone=document.getElementById('tableZone');
+  function bolt(x0,y0,x1,y1,n){ const p=[[x0,y0]];
+    for(let k=1;k<n;k++){ const t=k/n; p.push([x0+(x1-x0)*t+(Math.random()-.5)*16, y0+(y1-y0)*t+(Math.random()-.5)*16]); }
+    p.push([x1,y1]); return p.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' '); }
+  function tick(){
+    const zr=arcs.getBoundingClientRect(); let g='';
+    document.querySelectorAll('.coil').forEach((c,i)=>{
+      if(Math.random()<.45) return;
+      const r=c.getBoundingClientRect(), x0=r.left-zr.left+r.width/2, y0=r.top-zr.top+r.height*0.08;
+      const nb=1+Math.floor(Math.random()*2);
+      for(let b=0;b<nb;b++){
+        const ang=(i?Math.PI:0)+(i?1:-1)*(-0.2-Math.random()*1.1), L=40+Math.random()*60;
+        const x1=x0+Math.cos(ang)*L*(i?1:-1)*-1, y1=y0-Math.abs(Math.sin(ang))*L;
+        const pts=bolt(x0,y0,x1,y1,6);
+        g+='<polyline points="'+pts+'" stroke="#6fd3ff" stroke-width="5" opacity=".35"/><polyline points="'+pts+'" stroke="#fff" stroke-width="1.8"/>';
+      }
+    });
+    arcs.innerHTML=g;
+    setTimeout(tick,70+Math.random()*120);
+  }
+  tick();
+})();
+})();
+</script>
+</body>
+</html>
