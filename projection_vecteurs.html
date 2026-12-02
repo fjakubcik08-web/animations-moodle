@@ -33,11 +33,11 @@ function decodeP(p){
 }
 /* v : 4 vecteurs {L: longueur (carreaux), r: demi-axe de référence (0 +x, 90 +y, 180 -x, 270 -y),
        s: sens (+1 trigo / -1 horaire ; absent = vecteur porté par le demi-axe r), a: angle (deg, < 90), n: symbole affiché}
-   pal : palette 0..3 · ti : titre de la bulle */
-let C={v:[{L:4,r:0},{L:3.5,r:0,s:1,a:32,n:"α"},{L:4,r:90,s:1,a:25,n:"β"},{L:3,r:270,s:-1,a:35,n:"θ"}],pal:0};
+   pal : palette 0..3 · ti : titre de la bulle · nw : 1 formule de Newton griffonnée sur la feuille (défaut), 0 sans */
+let C={v:[{L:4,r:0},{L:3.5,r:0,s:1,a:32,n:"α"},{L:4,r:90,s:1,a:25,n:"β"},{L:3,r:270,s:-1,a:35,n:"θ"}],pal:0,nw:1};
 const Q=new URLSearchParams(location.search);
 if(Q.get('p')){try{Object.assign(C,decodeP(Q.get('p')));}catch(e){console.warn('p invalide',e);}}
-if(Q.get('pal')!==null) C.pal=+Q.get('pal');
+for(const k of ['pal','nw']) if(Q.get(k)!==null) C[k]=+Q.get(k);
 if(C.ti) document.getElementById('titre').textContent=C.ti;
 
 const PALS=[['#e63946','#2a9d8f','#7b2cbf','#f77f00'],['#d62828','#0077b6','#2b9348','#9d4edd'],
@@ -51,6 +51,7 @@ const D=Math.PI/180;
 const phi=v=>(v.s===undefined? v.r : v.r+v.s*v.a)*D;   // direction (rad, sens trigo depuis +x)
 const T=(x,y)=>[O[0]+x, O[1]-y];                       // monde (y vers le haut) -> écran
 const pol=(a,l)=>[l*Math.cos(a),l*Math.sin(a)];
+const ecart=(a,b)=>{let x=Math.abs(((a-b)%(2*Math.PI)+2*Math.PI)%(2*Math.PI));return Math.min(x,2*Math.PI-x);};
 
 /* bruit déterministe (traits tremblés stables) */
 function hash(x,y){ const s=Math.sin(x*12.9898+y*78.233)*43758.5453; return s-Math.floor(s); }
@@ -109,13 +110,40 @@ function axes(){
   texte('x',[Lx+4,22]); texte('y',[-22,Ly+2]);
 }
 
+/* formule de Newton griffonnée au crayon, en diagonale, dans le coin le plus éloigné des vecteurs */
+function griffonNewton(){
+  // coins candidats (monde) : loin des axes (|x| >= 7.3 carreaux, |y| >= 4.6) ; jamais le coin des étiquettes x / y
+  const coins=[[1,1],[-1,1],[-1,-1],[1,-1]].map(([sx,sy])=>({sx,sy,a:Math.atan2(sy*5.3,sx*8.2)}));
+  let best=null;
+  for(const c of coins){ const m=Math.min(...C.v.map(v=>ecart(phi(v),c.a))); if(!best||m>best.m) best={...c,m}; }
+  const cx=best.sx>0?8.15*U:-5.2*U, cy=best.sy*5.35*U;   // à gauche : à droite de la marge rouge
+  const s=T(cx,cy), rot=-best.sx*best.sy*0.32;          // pente qui suit la diagonale du coin
+  ctx.save();ctx.translate(...s);ctx.rotate(rot);ctx.globalAlpha=0.55;
+  ctx.fillStyle='#5b5b66';ctx.strokeStyle='#5b5b66';ctx.textBaseline='alphabetic';ctx.textAlign='left';
+  const parts=[['Σ',30,0,false],['F',30,0,true],['ext',16,8,false],[' = m·',30,0,false],['a',30,0,true]];
+  let w=0; for(const [t,sz] of parts){ctx.font=`italic ${sz}px ${FONT}`;w+=ctx.measureText(t).width;}
+  let x=-w/2;
+  for(const [t,sz,dy,vec] of parts){
+    ctx.font=`italic ${sz}px ${FONT}`; const tw=ctx.measureText(t).width;
+    ctx.fillText(t,x,dy+10);
+    if(vec){ const y=-sz*0.78+10, x0=x+2, x1=x+tw+3;   // flèche de vecteur tracée à la main
+      ctx.lineWidth=1.8;ctx.beginPath();ctx.moveTo(x0,y+1);ctx.quadraticCurveTo((x0+x1)/2,y-1.5,x1,y);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x1-6,y-4);ctx.moveTo(x1,y);ctx.lineTo(x1-6,y+4);ctx.stroke(); }
+    x+=tw;
+  }
+  ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(-w/2-4,24);ctx.quadraticCurveTo(0,30,w/2+6,22);ctx.stroke();  // soulignement
+  ctx.restore();
+}
+
 /* ===================== Dessin ===================== */
 function dessiner(){
   ctx.clearRect(0,0,W,H); ctx.fillStyle='#fffdf6';ctx.fillRect(0,0,W,H);
-  seyes(); axes();
+  seyes();
+  if(C.nw) griffonNewton();
+  axes();
   { // « O » dans la direction diagonale la plus éloignée des vecteurs
     let best=null; for(const d of [45,135,225,315]){ const a=d*D;
-      const m=Math.min(...C.v.map(v=>{let x=Math.abs(((phi(v)-a)%(2*Math.PI)+2*Math.PI)%(2*Math.PI));return Math.min(x,2*Math.PI-x);}));
+      const m=Math.min(...C.v.map(v=>ecart(phi(v),a)));
       if(!best||m>best.m) best={a,m}; }
     texte('O',pol(best.a,24),'#1b1b1b',22); }
   C.v.forEach((v,i)=>{ if(v.s!==undefined) arc(v.r*D,phi(v),58+i*13,COL[i],v.n); });
