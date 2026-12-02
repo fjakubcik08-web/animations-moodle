@@ -70,11 +70,15 @@ function decodeP(p){
    tol : tolérance sur la direction (deg) · fb : 1 flèches colorées juste/faux après validation · s : graine du code (-1 = pas de code)
    pal : palette de couleurs (0 à 4) · pos : position du solide le long de la pente (0.3 à 0.6) · bw, bh : taille du solide
    rot : 1 figure affichée tournée au départ (pente et axe x horizontaux) · tb : 1 bouton « Tourner la figure » pour l'élève
+   f3 : "f" = 3e force = frottement f (opposé au mouvement), sans fil ni butée ; absent = tension T du fil (inchangé)
+   sh : "b" = balle (diamètre bw) au lieu d'un bloc · vv : 1 = flèche v (sens du mouvement) au-dessus du solide
+   dv : sens du mouvement le long du support (+1 vers le haut de la pente / la droite si a=0 et mir=0, -1 sinon)
    ti / co : titre / consigne */
-let C={a:25,an:"α",mir:0,sx:1,sy:1,ax:1,pt:2,tol:10,fb:0,s:-1,pal:0,pos:0.47,bw:120,bh:74,rot:0,tb:0};
+let C={a:25,an:"α",mir:0,sx:1,sy:1,ax:1,pt:2,tol:10,fb:0,s:-1,pal:0,pos:0.47,bw:120,bh:74,rot:0,tb:0,f3:'T',sh:'',vv:0,dv:1};
 const Q=new URLSearchParams(location.search);
 if(Q.get('p')){try{Object.assign(C,decodeP(Q.get('p')));}catch(e){console.warn('p invalide',e);}}
-for(const k of ['a','mir','sx','sy','ax','pt','tol','fb','s','pal','pos','bw','bh','rot','tb']) if(Q.get(k)!==null) C[k]=+Q.get(k);   // clair prioritaire (tests)
+for(const k of ['a','mir','sx','sy','ax','pt','tol','fb','s','pal','pos','bw','bh','rot','tb','vv','dv']) if(Q.get(k)!==null) C[k]=+Q.get(k);
+for(const k of ['f3','sh']) if(Q.get(k)!==null) C[k]=Q.get(k);   // clair prioritaire (tests)
 if(Q.get('an')!==null) C.an=Q.get('an');
 if(C.ti) document.getElementById('titre').textContent=C.ti;
 if(C.co) document.getElementById('consigne').textContent=C.co;
@@ -98,10 +102,11 @@ const U=[sg*Math.cos(al),-Math.sin(al)];            // vers le haut de la pente
 const N=[sg*-Math.sin(al),-Math.cos(al)];           // normale sortante du plan
 const add=(a,b,k=1)=>[a[0]+k*b[0],a[1]+k*b[1]];
 const L=Math.min(640/Math.cos(al),370/Math.sin(al));
-const A0=[W/2-sg*L*Math.cos(al)/2, 480];             // sommet de l'angle (bas de la pente)
+const A0=[W/2-sg*L*Math.cos(al)/2, C.a>0?480:330];   // a = 0 : sol plus haut (place pour P sous le support)             // sommet de l'angle (bas de la pente)
 const B0=add(A0,U,L);                                // haut de la pente
 const C0=[B0[0],A0[1]];
-const bw=C.bw,bh=C.bh;                               // solide
+const FR=C.f3==='f', BALL=C.sh==='b';
+const bw=C.bw,bh=BALL?C.bw:C.bh;                     // solide (balle : diamètre bw)
 const contact=add(A0,U,C.pos*L);                     // centre de la surface de contact
 const G=add(contact,N,bh/2);
 const accroche=add(G,U,bw/2);                        // accroche du fil (face côté haut)
@@ -109,9 +114,13 @@ const butee=add(add(B0,U,-14),N,bh/2);               // point fixe du fil
 const PTS={
   P:[G],
   R:C.pt==0?[G]:C.pt==1?[contact]:[G,contact],
-  T:C.pt==0?[G]:C.pt==1?[accroche]:[G,accroche]
+  T:C.pt==0?[G]:C.pt==1?[FR?contact:accroche]:[G,FR?contact:accroche]
 };
-const DIR={P:[0,1],R:N,T:U};
+const DIR={P:[0,1],R:N,T:FR?[-C.dv*U[0],-C.dv*U[1]]:U};
+const LETTRE={P:'P',R:'R',T:FR?'f':'T'};
+if(FR){ const b=document.querySelector('button.f[data-f="T"]'); b.innerHTML='<span class="pastille"></span>Frottement <span class="vec">f</span>';
+  b.querySelector('.pastille').style.background=COUL.T;
+  document.getElementById('consigne').textContent=C.co||"Le système glisse sur le support. Représente les trois forces qui s'exercent sur lui (sans souci d'échelle)."; }
 const Xh=C.sx==-1?U:[-U[0],-U[1]], Yh=C.sy==-1?[-N[0],-N[1]]:N;
 
 /* ===================== Vue : normale ou tournée (pente horizontale) ===================== */
@@ -163,19 +172,35 @@ function dessiner(){
   const gl=Math.abs(GX1[0]-GX0[0]), gs=Math.sign(GX1[0]-GX0[0]);
   for(let k=10;k<gl;k+=18){const q=[GX0[0]+gs*k,A0[1]];poly([q,[q[0]-10,q[1]+10]]);ctx.stroke();}
   // angle
+  if(C.a>0){
   ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.beginPath();
   const r=70, a1=C.mir?Math.PI:0, a2=C.mir?Math.PI+al:-al;
   ctx.arc(...S(A0),r*SC,Math.min(a1,a2)+TH,Math.max(a1,a2)+TH);ctx.stroke();
   ctx.font='italic 22px "Times New Roman",serif';ctx.fillStyle='#333';ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.fillText(C.an,...S([A0[0]+sg*(r+16)*Math.cos(al/2),A0[1]-(r+16)*Math.sin(al/2)]));
+  }
+  if(!FR){
   // butée + fil
   ctx.strokeStyle='#444';ctx.lineWidth=5;poly([add(B0,U,-14),add(add(B0,U,-14),N,bh/2+18)]);ctx.stroke();
   ctx.strokeStyle=PA.fil;ctx.lineWidth=2.2;poly([accroche,butee]);ctx.stroke();
+  }
   // solide
+  if(BALL){ const c=S(G), rr=bh/2*SC;
+    ctx.fillStyle='#d4e83a';ctx.strokeStyle='#6b7a10';ctx.lineWidth=2;ctx.beginPath();ctx.arc(...c,rr,0,7);ctx.fill();ctx.stroke();
+    ctx.strokeStyle='#ffffff';ctx.lineWidth=3;   // coutures de la balle
+    ctx.beginPath();ctx.arc(c[0]-rr*1.25,c[1],rr*0.95,-0.75,0.75);ctx.stroke();
+    ctx.beginPath();ctx.arc(c[0]+rr*1.25,c[1],rr*0.95,Math.PI-0.75,Math.PI+0.75);ctx.stroke();
+  } else {
   ctx.fillStyle=PA.bf;ctx.strokeStyle=PA.bs;ctx.lineWidth=2;
   poly([add(contact,U,-bw/2),add(contact,U,bw/2),add(add(contact,U,bw/2),N,bh),add(add(contact,U,-bw/2),N,bh)]);
   ctx.closePath();ctx.fill();ctx.stroke();
-  ctx.fillStyle=PA.fil;ctx.beginPath();ctx.arc(...S(accroche),3.5,0,7);ctx.fill();
+  }
+  if(!FR){ ctx.fillStyle=PA.fil;ctx.beginPath();ctx.arc(...S(accroche),3.5,0,7);ctx.fill(); }
+  if(C.vv){ // flèche v : sens du mouvement (donnée de l'énoncé)
+    const o=add(add(G,N,bh/2+62),U,-C.dv*90), b=add(o,U,C.dv*70), so=S(o), sb=S(b);
+    ctx.setLineDash([6,5]);fleche(so,sb,'#555',2.5);ctx.setLineDash([]);
+    const d=[sb[0]-so[0],sb[1]-so[1]], l=Math.hypot(...d)||1;
+    nomVect('v',add(add(sb,[d[0]/l,d[1]/l],14),[-d[1]/l,d[0]/l],-6),'#555',20); }
   // G
   const g=S(G);ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();
   ctx.moveTo(g[0]-6,g[1]-6);ctx.lineTo(g[0]+6,g[1]+6);ctx.moveTo(g[0]-6,g[1]+6);ctx.lineTo(g[0]+6,g[1]-6);ctx.stroke();
@@ -196,7 +221,7 @@ function dessiner(){
     const o=S(v.o), b=S(v.b);
     fleche(o,b,col);
     const d=[b[0]-o[0],b[1]-o[1]], l=Math.hypot(...d)||1;
-    nomVect(f,add(add(b,[d[0]/l,d[1]/l],16),[-d[1]/l,d[0]/l],16),col);
+    nomVect(LETTRE[f],add(add(b,[d[0]/l,d[1]/l],16),[-d[1]/l,d[0]/l],16),col);
     ctx.fillStyle=col;ctx.beginPath();ctx.arc(...o,4,0,7);ctx.fill();
   }
 }
