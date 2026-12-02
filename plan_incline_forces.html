@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plan incliné : représenter les forces</title>
+<style>
+  :root{--bleu:#1f5fa8;--bleu2:#e8f0fa;--txt:#1d2733;--bord:#c9d3df;--ok:#1d8a4a;--ko:#c0392b}
+  *{box-sizing:border-box}
+  html,body{margin:0;overflow-x:hidden;overflow-y:auto;background:#fff;color:var(--txt);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:900px;margin:0 auto;padding:10px}
+  .bandeau{background:var(--bleu);color:#fff;font-weight:600;padding:8px 12px;border-radius:8px 8px 0 0}
+  .consigne{background:var(--bleu2);padding:8px 12px;border-radius:0 0 8px 8px;font-size:.95em;margin-bottom:8px}
+  .barre{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+  .barre button{font:inherit;border:2px solid var(--bord);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
+  .barre button.f{font-weight:600;padding-top:9px}
+  .barre button.f.sel{background:var(--bleu2);border-color:var(--bleu);box-shadow:0 0 0 2px var(--bleu) inset}
+  .barre button.f .pastille{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+  .barre button.f.fait::after{content:" ✓";color:var(--ok)}
+  .barre .sep{flex:1}
+  .vec{position:relative;display:inline-block;font-family:"Times New Roman",serif;font-style:italic;font-size:1.1em;padding:0 2px}
+  .vec::after{content:"→";position:absolute;left:1px;top:-.72em;font-size:.72em;font-style:normal}
+  .barre button.go{background:var(--bleu);color:#fff;border-color:var(--bleu);font-weight:600}
+  canvas{display:block;width:100%;height:auto;border:1px solid var(--bord);border-radius:8px;background:#fbfcfe;touch-action:none;cursor:crosshair}
+  .aide{font-size:.85em;color:#556;margin:6px 0}
+  .fin{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px;min-height:40px}
+  .fin label{font-weight:600}
+  .fin input{font-family:Consolas,monospace;font-size:1.15em;border:2px dashed var(--bleu);border-radius:6px;padding:4px 10px;width:10em;background:#fff}
+  #bilan{font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bandeau" id="titre">Représenter les forces</div>
+  <div class="consigne" id="consigne">Le système est immobile sur le plan incliné, retenu par un fil.
+    Représente les trois forces qui s'exercent sur lui (sans souci d'échelle).</div>
+
+  <div class="barre" id="barre">
+    <button class="f" data-f="P"><span class="pastille"></span>Poids <span class="vec">P</span></button>
+    <button class="f" data-f="R"><span class="pastille"></span>Réaction du plan <span class="vec">R</span></button>
+    <button class="f" data-f="T"><span class="pastille"></span>Tension du fil <span class="vec">T</span></button>
+    <span class="sep"></span>
+    <button id="effacer">↺ Tout effacer</button>
+    <button class="go" id="valider">✔ Valider</button>
+  </div>
+  <canvas id="cv" width="900" height="540"></canvas>
+  <div class="aide">Choisis une force, puis trace sa flèche en partant de son point d'application (appuie, glisse, relâche).
+    Tu peux ensuite déplacer l'origine ou la pointe d'une flèche pour l'ajuster.</div>
+  <div class="fin">
+    <span id="bilan"></span>
+    <span id="zcode" style="display:none"><label for="code">Code à recopier :</label>
+      <input id="code" readonly></span>
+  </div>
+</div>
+
+<script>
+/* ===================== Paramètres URL (XOR + base64) ===================== */
+const KEY = "PBayle-PlanIncline#f3";
+function decodeP(p){
+  let b=p.replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
+  const bin=atob(b), k=new TextEncoder().encode(KEY), u=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i)^k[i%k.length];
+  return JSON.parse(new TextDecoder().decode(u));
+}
+/* a : angle (deg) · an : symbole de l'angle affiché (α, β, θ, φ…) · mir : 0 le plan monte vers la droite, 1 vers la gauche
+   sx : 1 axe x vers le bas de la pente, -1 vers le haut · sy : 1 axe y sortant du plan, -1 rentrant · ax : 1 repère affiché
+   pt : 0 toutes les forces en G, 1 points réels (R au centre du contact, T à l'accroche), 2 les deux acceptés
+   tol : tolérance sur la direction (deg) · fb : 1 flèches colorées juste/faux après validation · s : graine du code (-1 = pas de code)
+   pal : palette de couleurs (0 à 4) · pos : position du solide le long de la pente (0.3 à 0.6) · bw, bh : taille du solide
+   rot : 1 figure tournée pour que la pente (axe x) soit horizontale · ti / co : titre / consigne */
+let C={a:25,an:"α",mir:0,sx:1,sy:1,ax:1,pt:2,tol:10,fb:0,s:-1,pal:0,pos:0.47,bw:120,bh:74,rot:0};
+const Q=new URLSearchParams(location.search);
+if(Q.get('p')){try{Object.assign(C,decodeP(Q.get('p')));}catch(e){console.warn('p invalide',e);}}
+for(const k of ['a','mir','sx','sy','ax','pt','tol','fb','s','pal','pos','bw','bh','rot']) if(Q.get(k)!==null) C[k]=+Q.get(k);   // clair prioritaire (tests)
+if(Q.get('an')!==null) C.an=Q.get('an');
+if(C.ti) document.getElementById('titre').textContent=C.ti;
+if(C.co) document.getElementById('consigne').textContent=C.co;
+
+/* ===================== Palettes ===================== */
+const PALS=[
+  {P:'#c0392b',R:'#1f5fa8',T:'#1d8a4a',rf:'#e9e2d3',rs:'#5b4f3a',bf:'#cfd8e6',bs:'#34495e',fil:'#8a6d3b'},
+  {P:'#d35400',R:'#8e44ad',T:'#16a085',rf:'#dfe7dc',rs:'#4a5d43',bf:'#f3dfb8',bs:'#7a5a1e',fil:'#6d4c41'},
+  {P:'#b03a6b',R:'#2471a3',T:'#b7950b',rf:'#e3e6ee',rs:'#46506a',bf:'#d9f0e3',bs:'#2e6b4a',fil:'#555'},
+  {P:'#1f5fa8',R:'#c0392b',T:'#7d3c98',rf:'#f0e6dc',rs:'#6e4b33',bf:'#e8e8e8',bs:'#444',fil:'#8a6d3b'},
+  {P:'#117a65',R:'#d35400',T:'#2e4053',rf:'#e6eef5',rs:'#3b5068',bf:'#f6d6d6',bs:'#8e3b3b',fil:'#6d4c41'}
+];
+const PA=PALS[((C.pal|0)%PALS.length+PALS.length)%PALS.length];
+const COUL={P:PA.P,R:PA.R,T:PA.T};
+document.querySelectorAll('button.f').forEach(b=>b.querySelector('.pastille').style.background=COUL[b.dataset.f]);
+
+/* ===================== Géométrie (coordonnées logiques 900 x 540, y vers le bas) ===================== */
+const W=900,H=540, cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const al=C.a*Math.PI/180, sg=C.mir?-1:1;
+const U=[sg*Math.cos(al),-Math.sin(al)];            // vers le haut de la pente
+const N=[sg*-Math.sin(al),-Math.cos(al)];           // normale sortante du plan
+const add=(a,b,k=1)=>[a[0]+k*b[0],a[1]+k*b[1]];
+const L=Math.min(640/Math.cos(al),370/Math.sin(al));
+const A0=[W/2-sg*L*Math.cos(al)/2, 480];             // sommet de l'angle (bas de la pente)
+const B0=add(A0,U,L);                                // haut de la pente
+const C0=[B0[0],A0[1]];
+const bw=C.bw,bh=C.bh;                               // solide
+const contact=add(A0,U,C.pos*L);                     // centre de la surface de contact
+const G=add(contact,N,bh/2);
+const accroche=add(G,U,bw/2);                        // accroche du fil (face côté haut)
+const butee=add(add(B0,U,-14),N,bh/2);               // point fixe du fil
+const PTS={
+  P:[G],
+  R:C.pt==0?[G]:C.pt==1?[contact]:[G,contact],
+  T:C.pt==0?[G]:C.pt==1?[accroche]:[G,accroche]
+};
+const DIR={P:[0,1],R:N,T:U};
+const Xh=C.sx==-1?U:[-U[0],-U[1]], Yh=C.sy==-1?[-N[0],-N[1]]:N;
+/* rotation d'ensemble (rot=1 : pente horizontale) + mise à l'échelle pour tout faire tenir */
+const TH=C.rot?sg*al:0, cT=Math.cos(TH), sT=Math.sin(TH);
+const rotv=v=>[cT*v[0]-sT*v[1], sT*v[0]+cT*v[1]];
+const GX0=C.rot?[A0[0]-sg*60,A0[1]]:[20,A0[1]], GX1=C.rot?[C0[0]+sg*60,A0[1]]:[W-20,A0[1]];   // segment de sol
+const coins=[A0,B0,C0,GX0,add(GX1,[0,12]),add(add(B0,U,-14),N,bh/2+18),add(G,N,bh/2+40)].map(rotv);
+const bx0=Math.min(...coins.map(c=>c[0])), bx1=Math.max(...coins.map(c=>c[0])),
+      by0=Math.min(...coins.map(c=>c[1])), by1=Math.max(...coins.map(c=>c[1]));
+const SC=C.rot?Math.min(1,(W-60)/(bx1-bx0),(H-50)/(by1-by0)):1;
+const OFF=C.rot?[W/2-SC*(bx0+bx1)/2, H/2+10-SC*(by0+by1)/2]:[0,0];
+const S=p=>{const r=rotv(p);return[SC*r[0]+OFF[0],SC*r[1]+OFF[1]];};          // monde -> écran
+const Sinv=q=>{const x=(q[0]-OFF[0])/SC,y=(q[1]-OFF[1])/SC;return[cT*x+sT*y,-sT*x+cT*y];};
+const O=[C.mir?W-120:120,C.rot?(sg*TH>0?H-150:110):150];
+const OX=C.rot?[C.mir?W-110:110,rotv(C.sy==-1?[-N[0],-N[1]]:N)[1]>0?40:130]:O;
+
+/* ===================== État ===================== */
+const F={P:null,R:null,T:null};   // {o:[x,y], b:[x,y]}
+let sel='P', drag=null, verdict=null;
+
+/* ===================== Dessin ===================== */
+function fleche(o,b,col,lw=3.2){
+  const d=[b[0]-o[0],b[1]-o[1]], l=Math.hypot(...d); if(l<1) return;
+  const u=[d[0]/l,d[1]/l], n=[-u[1],u[0]], t=Math.min(16,l*0.45);
+  ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=lw;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(...o);ctx.lineTo(b[0]-u[0]*t*0.8,b[1]-u[1]*t*0.8);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(...b);ctx.lineTo(b[0]-u[0]*t+n[0]*t*0.45,b[1]-u[1]*t+n[1]*t*0.45);
+  ctx.lineTo(b[0]-u[0]*t-n[0]*t*0.45,b[1]-u[1]*t-n[1]*t*0.45);ctx.closePath();ctx.fill();
+}
+function nomVect(txt,p,col,size=22){   // lettre italique surmontée d'une flèche
+  ctx.font=`italic 600 ${size}px "Times New Roman",serif`;ctx.fillStyle=col;ctx.strokeStyle=col;
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,p[0],p[1]);
+  const w=ctx.measureText(txt).width, y=p[1]-size*0.62;
+  ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(p[0]-w/2-2,y);ctx.lineTo(p[0]+w/2+3,y);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(p[0]+w/2+3,y);ctx.lineTo(p[0]+w/2-2,y-3);ctx.moveTo(p[0]+w/2+3,y);ctx.lineTo(p[0]+w/2-2,y+3);ctx.stroke();
+}
+function poly(pts){ctx.beginPath();ctx.moveTo(...S(pts[0]));for(const q of pts.slice(1))ctx.lineTo(...S(q));}
+function dessiner(){
+  ctx.clearRect(0,0,W,H);
+  // sol + plan incliné
+  ctx.fillStyle=PA.rf;ctx.strokeStyle=PA.rs;ctx.lineWidth=2;
+  poly([A0,B0,C0]);ctx.closePath();ctx.fill();ctx.stroke();
+  poly([GX0,GX1]);ctx.stroke();
+  const gd=[GX1[0]-GX0[0],0], gl=Math.abs(gd[0]), gs=Math.sign(gd[0]);
+  for(let k=10;k<gl;k+=18){const q=[GX0[0]+gs*k,A0[1]];poly([q,[q[0]-10,q[1]+10]]);ctx.stroke();}
+  // angle
+  ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.beginPath();
+  const r=70, a1=C.mir?Math.PI:0, a2=C.mir?Math.PI+al:-al;
+  ctx.arc(...S(A0),r*SC,Math.min(a1,a2)+TH,Math.max(a1,a2)+TH);ctx.stroke();
+  ctx.font='italic 22px "Times New Roman",serif';ctx.fillStyle='#333';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(C.an,...S([A0[0]+sg*(r+16)*Math.cos(al/2),A0[1]-(r+16)*Math.sin(al/2)]));
+  // butée + fil
+  ctx.strokeStyle='#444';ctx.lineWidth=5;poly([add(B0,U,-14),add(add(B0,U,-14),N,bh/2+18)]);ctx.stroke();
+  ctx.strokeStyle=PA.fil;ctx.lineWidth=2.2;poly([accroche,butee]);ctx.stroke();
+  // solide
+  ctx.fillStyle=PA.bf;ctx.strokeStyle=PA.bs;ctx.lineWidth=2;
+  poly([add(contact,U,-bw/2),add(contact,U,bw/2),add(add(contact,U,bw/2),N,bh),add(add(contact,U,-bw/2),N,bh)]);
+  ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle=PA.fil;ctx.beginPath();ctx.arc(...S(accroche),3.5,0,7);ctx.fill();
+  // G
+  const g=S(G);ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();
+  ctx.moveTo(g[0]-6,g[1]-6);ctx.lineTo(g[0]+6,g[1]+6);ctx.moveTo(g[0]-6,g[1]+6);ctx.lineTo(g[0]+6,g[1]-6);ctx.stroke();
+  const gN=rotv([-U[0]-N[0],-U[1]-N[1]]);   // vers le bas du solide, côté bas de pente
+  ctx.font='italic 600 18px "Times New Roman",serif';ctx.fillStyle='#111';ctx.fillText('G',g[0]+gN[0]*13,g[1]+gN[1]*13);
+  // repère (dessiné à l'écran, directions tournées)
+  if(C.ax){
+    const xs=rotv(Xh), ys=rotv(Yh), lx=add(OX,xs,85), ly=add(OX,ys,85);
+    fleche(OX,lx,'#333',2);fleche(OX,ly,'#333',2);
+    ctx.font='italic 20px "Times New Roman",serif';ctx.fillStyle='#333';
+    ctx.fillText('x',...add(lx,xs,14));ctx.fillText('y',...add(ly,ys,14));ctx.fillText('O',...add(OX,add(xs,ys),-13));
+  }
+  // forces
+  for(const f of ['P','R','T']){
+    const v=F[f]; if(!v) continue;
+    let col=COUL[f];
+    if(verdict&&C.fb) col=verdict[f]?'#1d8a4a':'#c0392b';
+    const o=S(v.o), b=S(v.b);
+    fleche(o,b,col);
+    const d=[b[0]-o[0],b[1]-o[1]], l=Math.hypot(...d)||1;
+    nomVect(f,add(add(b,[d[0]/l,d[1]/l],16),[-d[1]/l,d[0]/l],16),col);
+    ctx.fillStyle=col;ctx.beginPath();ctx.arc(...o,4,0,7);ctx.fill();
+  }
+}
+
+/* ===================== Interaction ===================== */
+const barre=document.querySelectorAll('button.f');
+function majBarre(){barre.forEach(b=>{b.classList.toggle('sel',b.dataset.f===sel);b.classList.toggle('fait',!!F[b.dataset.f]);});}
+barre.forEach(b=>b.onclick=()=>{sel=b.dataset.f;majBarre();});
+function posE(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];}
+function pos(e){return Sinv(posE(e));}
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+function invalider(){verdict=null;document.getElementById('bilan').textContent='';document.getElementById('zcode').style.display='none';}
+cv.addEventListener('pointerdown',e=>{
+  const p=pos(e); cv.setPointerCapture(e.pointerId);
+  // poignées : pointes de toutes les flèches, origine seulement pour la force sélectionnée
+  let best=null;
+  for(const f of ['P','R','T']) if(F[f]) for(const k of (f===sel?['b','o']:['b'])){const d=dist(posE(e),S(F[f][k]));if(d<14&&(!best||d<best.d))best={f,k,d};}
+  if(best){drag={f:best.f,k:best.k};sel=best.f;majBarre();}
+  else if(sel){F[sel]={o:p,b:p.slice()};drag={f:sel,k:'b',neuf:true};}
+  invalider();dessiner();
+});
+cv.addEventListener('pointermove',e=>{
+  if(!drag) return; const p=pos(e);
+  const q=posE(e); q[0]=Math.max(4,Math.min(W-4,q[0]));q[1]=Math.max(4,Math.min(H-4,q[1]));
+  F[drag.f][drag.k]=Sinv(q);dessiner();
+});
+function fin(){
+  if(!drag) return; const v=F[drag.f];
+  if(dist(v.o,v.b)<20) F[drag.f]=null;
+  else if(drag.neuf){ const s=['P','R','T'].find(f=>!F[f]); if(s) sel=s; }
+  drag=null;majBarre();dessiner();
+}
+cv.addEventListener('pointerup',fin);cv.addEventListener('pointercancel',fin);
+document.getElementById('effacer').onclick=()=>{F.P=F.R=F.T=null;sel='P';invalider();majBarre();dessiner();};
+
+/* ===================== Validation + code ===================== */
+function juste(f){
+  const v=F[f]; if(!v) return false;
+  const tolP=f==='P'?16:18;
+  if(!PTS[f].some(q=>dist(q,v.o)<=tolP)) return false;
+  const d=[v.b[0]-v.o[0],v.b[1]-v.o[1]], l=Math.hypot(...d);
+  const c=(d[0]*DIR[f][0]+d[1]*DIR[f][1])/l;
+  return Math.acos(Math.max(-1,Math.min(1,c)))*180/Math.PI<=C.tol;
+}
+/* FNV-1a 32 bits de "PLAN|seed|masque" (P=1, R=2, T=4) -> XXXX-XXX */
+function codeFin(seed,m){
+  const s=`PLAN|${seed}|${m}`; let h=0x811c9dc5;
+  for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}
+  const A='23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; let c='';
+  for(let i=0;i<7;i++){c+=A[h%32];h=Math.floor(h/32);}
+  return c.slice(0,4)+'-'+c.slice(4);
+}
+document.getElementById('valider').onclick=()=>{
+  const manque=['P','R','T'].filter(f=>!F[f]);
+  verdict={P:juste('P'),R:juste('R'),T:juste('T')};
+  const m=(verdict.P?1:0)|(verdict.R?2:0)|(verdict.T?4:0);
+  const bil=document.getElementById('bilan');
+  if(C.fb){const n=[verdict.P,verdict.R,verdict.T].filter(Boolean).length;
+    bil.textContent=`${n} / 3 forces correctement représentées`;bil.style.color=n==3?'var(--ok)':'var(--txt)';}
+  else{bil.textContent=manque.length?`Attention : ${manque.length} force${manque.length>1?'s':''} non représentée${manque.length>1?'s':''}.`:'';bil.style.color='var(--ko)';}
+  if(C.s>=0){const ip=document.getElementById('code');ip.value=codeFin(C.s,m);document.getElementById('zcode').style.display='inline';}
+  dessiner();
+};
+document.getElementById('code').addEventListener('focus',e=>e.target.select());
+majBarre();dessiner();
+</script>
+</body>
+</html>
