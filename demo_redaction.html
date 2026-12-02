@@ -59,6 +59,9 @@
   .jal{padding:4px 10px;border-radius:14px;border:1.5px solid var(--bord);font-size:.88em;background:#fff}
   .jal.ok{border-color:var(--ok);color:var(--ok);background:#effaf3}
   .jal.ko{border-color:var(--ko);color:var(--ko);background:#fdf0f0}
+  .vecs{position:relative;display:inline-block;padding-top:.32em;line-height:1}
+  .vecs::before{content:"";position:absolute;left:.08em;right:.02em;top:.12em;border-top:1.3px solid currentColor}
+  .vecs::after{content:"";position:absolute;right:-.02em;top:-.06em;border:.2em solid transparent;border-left:.36em solid currentColor;border-right:0}
 </style>
 </head>
 <body>
@@ -227,7 +230,7 @@ const close=(a,b,tol)=>isFinite(a)&&isFinite(b)&&Math.abs(a-b)<=tol*Math.max(1,M
 /* ===================== Lecture d'une ligne ===================== */
 /* ===================== Connecteurs logiques (liste unique) ===================== */
 const CONNECTEURS=["on sait que","au sommet","on a","or","donc","soit","soit encore","d'où","et","ainsi","alors","par conséquent","comme","avec","car","puisque","puis","de plus","enfin","finalement",
-  "il vient","on en déduit que","on en déduit","on obtient","on trouve","ce qui donne","c'est-à-dire","de même","par intégration","en intégrant","après intégration","sachant que","on peut écrire","on remarque que"];
+  "il vient","on en déduit que","on en déduit","on obtient","on trouve","ce qui donne","c'est-à-dire","de même","par intégration","en intégrant","après intégration","sachant que","on peut écrire","on remarque que","selon x","selon y","suivant x","suivant y","sur l'axe x","sur l'axe y"];
 const CONN_ALT=CONNECTEURS.slice().sort((a,b)=>b.length-a.length).map(c=>c.replace(/['’]/g,"['’]\\s*").replace(/é/g,'[ée]').replace(/ù/g,'[uù]').replace(/-/g,'[\\s-]').replace(/\s+/g,'\\s+')).join('|');
 const MID_ALT=CONNECTEURS.filter(c=>!["comme","avec","car","puisque","on a","sachant que"].includes(c)).sort((a,b)=>b.length-a.length).map(c=>c.replace(/['’]/g,"['’]\\s*").replace(/é/g,'[ée]').replace(/ù/g,'[uù]').replace(/-/g,'[\\s-]').replace(/\s+/g,'\\s+')).join('|');
 const CONNECT=new RegExp("^\\s*("+CONN_ALT+")(?![A-Za-zÀ-ÿ])\\s*[,:]?\\s*","i");
@@ -370,6 +373,7 @@ function lexJoli(s){
     const r=s.slice(i);
     if(/^\s/.test(r)){i++;continue;}
     if((m=/^§([A-Za-z0-9]+)/.exec(r))){T.push({k:'der',v:m[1]});i+=m[0].length;continue;}
+    if((m=/^([A-Za-z0-9]+)\s*→/.exec(r))){T.push({k:'vec',v:m[1]});i+=m[0].length;continue;}   // P→, OG→, 0→ : vecteur
     if((m=/^\d+([.,]\d+)?/.exec(r))){T.push({k:'num',v:m[0].replace('.',',')});i+=m[0].length;continue;}
     if((m=/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9]*/.exec(r))){
       const w0=m[0]; i+=w0.length;
@@ -393,6 +397,10 @@ function grouper(T){ // parenthèses -> groupes imbriqués
   while(pile.length>1){const g=pile.pop();pile[pile.length-1].push({k:'grp',items:g,open:true});}
   return pile[0];
 }
+function vecH(v){ // vecteur : lettre(s) telles que tapées, flèche au-dessus
+  const c=/^\d+$/.test(v)?v:/^[A-Za-z]+$/.test(v)&&v.length<=3&&v===v.toUpperCase()?`<i>${v}</i>`:joli(v);
+  return `<span class="vecs">${c}</span>`;
+}
 const fracH=(a,b)=>`<span class="frac"><span>${a}</span><span>${b}</span></span>`;
 function idH(n,k){
   if(k==='f') return `<span class="rm">${n==='sqrt'?'√':n}</span>`;
@@ -412,6 +420,7 @@ function rendreItems(items){
     if(it.k==='num') A.push({atom:true,h:it.v,nu:it.v});
     else if(it.k==='id'){ const hh=(EX.aff&&EX.aff[it.s])||idH(it.v,it.t);   // aff : affichage d'un alias (tmax -> t_max)
       A.push({atom:true,h:hh,nu:hh,fn:it.t==='f'?it.v:null}); }
+    else if(it.k==='vec') A.push({atom:true,h:vecH(it.v)});
     else if(it.k==='der') A.push({atom:true,h:fracH('d'+joli(it.v),'d<i>t</i>')});
     else if(it.k==='txt') A.push({h:`<span class="bad" title="mot non reconnu">${esc(it.v)}</span>`});
     else A.push({op:it.v});
