@@ -181,7 +181,14 @@ VARS.forEach((v, i) => v.names.forEach(nm => ALIAS.set(nm, i)));
 const FUNCS = { sin: Math.sin, cos: Math.cos, tan: Math.tan, exp: Math.exp, ln: Math.log,
   log: Math.log10, sqrt: Math.sqrt, racine: Math.sqrt, abs: Math.abs,
   arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan, asin: Math.asin, acos: Math.acos, atan: Math.atan };
-const CONSTS = { pi: Math.PI, 'π': Math.PI, e: Math.E };   // e cede la place a une grandeur nommee e
+const CONSTS = { pi: Math.PI, 'π': Math.PI, e: Math.E };
+// P.dg = 1 : angles en degres (sin(32) ou sin(32°)), fonctions inverses en degres. Absent -> radians (inchange).
+if (P.dg) {
+  const D = Math.PI / 180;
+  Object.assign(FUNCS, { sin: x => Math.sin(x * D), cos: x => Math.cos(x * D), tan: x => Math.tan(x * D),
+    arcsin: x => Math.asin(x) / D, arccos: x => Math.acos(x) / D, arctan: x => Math.atan(x) / D,
+    asin: x => Math.asin(x) / D, acos: x => Math.acos(x) / D, atan: x => Math.atan(x) / D });
+}   // e cede la place a une grandeur nommee e
 
 /* ---------- normalisation de la saisie ---------- */
 const SUBDIG = "₀₁₂₃₄₅₆₇₈₉";
@@ -215,6 +222,7 @@ function tokenize(s) {
       let j = i; while (j < s.length && /[\p{L}\p{N}_]/u.test(s[j])) j++;
       T.push({ t: 'ID', v: s.slice(i, j) }); i = j; continue;
     }
+    if (c === '°' && P.dg) { i++; continue; }                                     // 32° (mode degres)
     if (c === '*' && s[i + 1] === '*') { T.push({ t: '^' }); i += 2; continue; }
     if (c === '.' || c === ',') { T.push({ t: '*', dot: true }); i++; continue; } // "." = multiplication
     if ('+-*/^()'.includes(c)) { T.push({ t: c }); i++; continue; }
