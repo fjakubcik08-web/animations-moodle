@@ -41,6 +41,7 @@
     <button class="f" data-f="R"><span class="pastille"></span>Réaction du plan <span class="vec">R</span></button>
     <button class="f" data-f="T"><span class="pastille"></span>Tension du fil <span class="vec">T</span></button>
     <span class="sep"></span>
+    <button id="tourner" style="display:none">⟲ Tourner la figure</button>
     <button id="effacer">↺ Tout effacer</button>
     <button class="go" id="valider">✔ Valider</button>
   </div>
@@ -68,11 +69,12 @@ function decodeP(p){
    pt : 0 toutes les forces en G, 1 points réels (R au centre du contact, T à l'accroche), 2 les deux acceptés
    tol : tolérance sur la direction (deg) · fb : 1 flèches colorées juste/faux après validation · s : graine du code (-1 = pas de code)
    pal : palette de couleurs (0 à 4) · pos : position du solide le long de la pente (0.3 à 0.6) · bw, bh : taille du solide
-   rot : 1 figure tournée pour que la pente (axe x) soit horizontale · ti / co : titre / consigne */
-let C={a:25,an:"α",mir:0,sx:1,sy:1,ax:1,pt:2,tol:10,fb:0,s:-1,pal:0,pos:0.47,bw:120,bh:74,rot:0};
+   rot : 1 figure affichée tournée au départ (pente et axe x horizontaux) · tb : 1 bouton « Tourner la figure » pour l'élève
+   ti / co : titre / consigne */
+let C={a:25,an:"α",mir:0,sx:1,sy:1,ax:1,pt:2,tol:10,fb:0,s:-1,pal:0,pos:0.47,bw:120,bh:74,rot:0,tb:0};
 const Q=new URLSearchParams(location.search);
 if(Q.get('p')){try{Object.assign(C,decodeP(Q.get('p')));}catch(e){console.warn('p invalide',e);}}
-for(const k of ['a','mir','sx','sy','ax','pt','tol','fb','s','pal','pos','bw','bh','rot']) if(Q.get(k)!==null) C[k]=+Q.get(k);   // clair prioritaire (tests)
+for(const k of ['a','mir','sx','sy','ax','pt','tol','fb','s','pal','pos','bw','bh','rot','tb']) if(Q.get(k)!==null) C[k]=+Q.get(k);   // clair prioritaire (tests)
 if(Q.get('an')!==null) C.an=Q.get('an');
 if(C.ti) document.getElementById('titre').textContent=C.ti;
 if(C.co) document.getElementById('consigne').textContent=C.co;
@@ -89,7 +91,7 @@ const PA=PALS[((C.pal|0)%PALS.length+PALS.length)%PALS.length];
 const COUL={P:PA.P,R:PA.R,T:PA.T};
 document.querySelectorAll('button.f').forEach(b=>b.querySelector('.pastille').style.background=COUL[b.dataset.f]);
 
-/* ===================== Géométrie (coordonnées logiques 900 x 540, y vers le bas) ===================== */
+/* ===================== Géométrie (coordonnées « monde » 900 x 540, y vers le bas) ===================== */
 const W=900,H=540, cv=document.getElementById('cv'), ctx=cv.getContext('2d');
 const al=C.a*Math.PI/180, sg=C.mir?-1:1;
 const U=[sg*Math.cos(al),-Math.sin(al)];            // vers le haut de la pente
@@ -111,22 +113,28 @@ const PTS={
 };
 const DIR={P:[0,1],R:N,T:U};
 const Xh=C.sx==-1?U:[-U[0],-U[1]], Yh=C.sy==-1?[-N[0],-N[1]]:N;
-/* rotation d'ensemble (rot=1 : pente horizontale) + mise à l'échelle pour tout faire tenir */
-const TH=C.rot?sg*al:0, cT=Math.cos(TH), sT=Math.sin(TH);
+
+/* ===================== Vue : normale ou tournée (pente horizontale) ===================== */
+let ROT=0, TH=0, cT=1, sT=0, SC=1, OFF=[0,0], GX0, GX1, OX;
 const rotv=v=>[cT*v[0]-sT*v[1], sT*v[0]+cT*v[1]];
-const GX0=C.rot?[A0[0]-sg*60,A0[1]]:[20,A0[1]], GX1=C.rot?[C0[0]+sg*60,A0[1]]:[W-20,A0[1]];   // segment de sol
-const coins=[A0,B0,C0,GX0,add(GX1,[0,12]),add(add(B0,U,-14),N,bh/2+18),add(G,N,bh/2+40)].map(rotv);
-const bx0=Math.min(...coins.map(c=>c[0])), bx1=Math.max(...coins.map(c=>c[0])),
-      by0=Math.min(...coins.map(c=>c[1])), by1=Math.max(...coins.map(c=>c[1]));
-const SC=C.rot?Math.min(1,(W-60)/(bx1-bx0),(H-50)/(by1-by0)):1;
-const OFF=C.rot?[W/2-SC*(bx0+bx1)/2, H/2+10-SC*(by0+by1)/2]:[0,0];
+function vue(r){
+  ROT=r?1:0; TH=ROT?sg*al:0; cT=Math.cos(TH); sT=Math.sin(TH);
+  GX0=ROT?[A0[0]-sg*60,A0[1]]:[20,A0[1]]; GX1=ROT?[C0[0]+sg*60,A0[1]]:[W-20,A0[1]];   // segment de sol
+  if(ROT){
+    const pts=[A0,B0,C0,GX0,add(GX1,[0,12]),add(add(B0,U,-14),N,bh/2+18),add(G,N,bh/2+40)].map(rotv);
+    const x0=Math.min(...pts.map(c=>c[0])), x1=Math.max(...pts.map(c=>c[0])),
+          y0=Math.min(...pts.map(c=>c[1])), y1=Math.max(...pts.map(c=>c[1]));
+    SC=Math.min(1,(W-60)/(x1-x0),(H-50)/(y1-y0));
+    OFF=[W/2-SC*(x0+x1)/2, H/2+10-SC*(y0+y1)/2];
+    OX=[C.mir?W-110:110, rotv(Yh)[1]>0?40:130];
+  } else { SC=1; OFF=[0,0]; OX=[C.mir?W-120:120,150]; }
+}
 const S=p=>{const r=rotv(p);return[SC*r[0]+OFF[0],SC*r[1]+OFF[1]];};          // monde -> écran
 const Sinv=q=>{const x=(q[0]-OFF[0])/SC,y=(q[1]-OFF[1])/SC;return[cT*x+sT*y,-sT*x+cT*y];};
-const O=[C.mir?W-120:120,C.rot?(sg*TH>0?H-150:110):150];
-const OX=C.rot?[C.mir?W-110:110,rotv(C.sy==-1?[-N[0],-N[1]]:N)[1]>0?40:130]:O;
+vue(C.rot);
 
 /* ===================== État ===================== */
-const F={P:null,R:null,T:null};   // {o:[x,y], b:[x,y]}
+const F={P:null,R:null,T:null};   // {o:[x,y], b:[x,y]} en coordonnées monde
 let sel='P', drag=null, verdict=null;
 
 /* ===================== Dessin ===================== */
@@ -152,7 +160,7 @@ function dessiner(){
   ctx.fillStyle=PA.rf;ctx.strokeStyle=PA.rs;ctx.lineWidth=2;
   poly([A0,B0,C0]);ctx.closePath();ctx.fill();ctx.stroke();
   poly([GX0,GX1]);ctx.stroke();
-  const gd=[GX1[0]-GX0[0],0], gl=Math.abs(gd[0]), gs=Math.sign(gd[0]);
+  const gl=Math.abs(GX1[0]-GX0[0]), gs=Math.sign(GX1[0]-GX0[0]);
   for(let k=10;k<gl;k+=18){const q=[GX0[0]+gs*k,A0[1]];poly([q,[q[0]-10,q[1]+10]]);ctx.stroke();}
   // angle
   ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.beginPath();
@@ -173,7 +181,7 @@ function dessiner(){
   ctx.moveTo(g[0]-6,g[1]-6);ctx.lineTo(g[0]+6,g[1]+6);ctx.moveTo(g[0]-6,g[1]+6);ctx.lineTo(g[0]+6,g[1]-6);ctx.stroke();
   const gN=rotv([-U[0]-N[0],-U[1]-N[1]]);   // vers le bas du solide, côté bas de pente
   ctx.font='italic 600 18px "Times New Roman",serif';ctx.fillStyle='#111';ctx.fillText('G',g[0]+gN[0]*13,g[1]+gN[1]*13);
-  // repère (dessiné à l'écran, directions tournées)
+  // repère (dessiné à l'écran, directions tournées avec la figure)
   if(C.ax){
     const xs=rotv(Xh), ys=rotv(Yh), lx=add(OX,xs,85), ly=add(OX,ys,85);
     fleche(OX,lx,'#333',2);fleche(OX,ly,'#333',2);
@@ -198,31 +206,32 @@ const barre=document.querySelectorAll('button.f');
 function majBarre(){barre.forEach(b=>{b.classList.toggle('sel',b.dataset.f===sel);b.classList.toggle('fait',!!F[b.dataset.f]);});}
 barre.forEach(b=>b.onclick=()=>{sel=b.dataset.f;majBarre();});
 function posE(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];}
-function pos(e){return Sinv(posE(e));}
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 function invalider(){verdict=null;document.getElementById('bilan').textContent='';document.getElementById('zcode').style.display='none';}
 cv.addEventListener('pointerdown',e=>{
-  const p=pos(e); cv.setPointerCapture(e.pointerId);
+  const q=posE(e), p=Sinv(q); cv.setPointerCapture(e.pointerId);
   // poignées : pointes de toutes les flèches, origine seulement pour la force sélectionnée
   let best=null;
-  for(const f of ['P','R','T']) if(F[f]) for(const k of (f===sel?['b','o']:['b'])){const d=dist(posE(e),S(F[f][k]));if(d<14&&(!best||d<best.d))best={f,k,d};}
+  for(const f of ['P','R','T']) if(F[f]) for(const k of (f===sel?['b','o']:['b'])){const d=dist(q,S(F[f][k]));if(d<14&&(!best||d<best.d))best={f,k,d};}
   if(best){drag={f:best.f,k:best.k};sel=best.f;majBarre();}
   else if(sel){F[sel]={o:p,b:p.slice()};drag={f:sel,k:'b',neuf:true};}
   invalider();dessiner();
 });
 cv.addEventListener('pointermove',e=>{
-  if(!drag) return; const p=pos(e);
+  if(!drag) return;
   const q=posE(e); q[0]=Math.max(4,Math.min(W-4,q[0]));q[1]=Math.max(4,Math.min(H-4,q[1]));
   F[drag.f][drag.k]=Sinv(q);dessiner();
 });
 function fin(){
   if(!drag) return; const v=F[drag.f];
-  if(dist(v.o,v.b)<20) F[drag.f]=null;
+  if(dist(S(v.o),S(v.b))<20) F[drag.f]=null;
   else if(drag.neuf){ const s=['P','R','T'].find(f=>!F[f]); if(s) sel=s; }
   drag=null;majBarre();dessiner();
 }
 cv.addEventListener('pointerup',fin);cv.addEventListener('pointercancel',fin);
 document.getElementById('effacer').onclick=()=>{F.P=F.R=F.T=null;sel='P';invalider();majBarre();dessiner();};
+const bt=document.getElementById('tourner');
+if(C.tb){bt.style.display='';bt.onclick=()=>{vue(!ROT);dessiner();};}
 
 /* ===================== Validation + code ===================== */
 function juste(f){
