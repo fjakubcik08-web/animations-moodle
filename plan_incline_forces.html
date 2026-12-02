@@ -73,11 +73,12 @@ function decodeP(p){
    f3 : "f" = 3e force = frottement f (opposé au mouvement), sans fil ni butée ; absent = tension T du fil (inchangé)
    sh : "b" = balle (diamètre bw) au lieu d'un bloc · vv : 1 = flèche v (sens du mouvement) au-dessus du solide
    dv : sens du mouvement le long du support (+1 vers le haut de la pente / la droite si a=0 et mir=0, -1 sinon)
+   nf : 2 = seulement P et R (pas de 3e force, pas de fil) ; sh : "l" = luge avec un enfant
    ti / co : titre / consigne */
-let C={a:25,an:"α",mir:0,sx:1,sy:1,ax:1,pt:2,tol:10,fb:0,s:-1,pal:0,pos:0.47,bw:120,bh:74,rot:0,tb:0,f3:'T',sh:'',vv:0,dv:1};
+let C={a:25,an:"α",mir:0,sx:1,sy:1,ax:1,pt:2,tol:10,fb:0,s:-1,pal:0,pos:0.47,bw:120,bh:74,rot:0,tb:0,f3:'T',sh:'',vv:0,dv:1,nf:3};
 const Q=new URLSearchParams(location.search);
 if(Q.get('p')){try{Object.assign(C,decodeP(Q.get('p')));}catch(e){console.warn('p invalide',e);}}
-for(const k of ['a','mir','sx','sy','ax','pt','tol','fb','s','pal','pos','bw','bh','rot','tb','vv','dv']) if(Q.get(k)!==null) C[k]=+Q.get(k);
+for(const k of ['a','mir','sx','sy','ax','pt','tol','fb','s','pal','pos','bw','bh','rot','tb','vv','dv','nf']) if(Q.get(k)!==null) C[k]=+Q.get(k);
 for(const k of ['f3','sh']) if(Q.get(k)!==null) C[k]=Q.get(k);   // clair prioritaire (tests)
 if(Q.get('an')!==null) C.an=Q.get('an');
 if(C.ti) document.getElementById('titre').textContent=C.ti;
@@ -105,7 +106,8 @@ const L=Math.min(640/Math.cos(al),370/Math.sin(al));
 const A0=[W/2-sg*L*Math.cos(al)/2, C.a>0?480:330];   // a = 0 : sol plus haut (place pour P sous le support)             // sommet de l'angle (bas de la pente)
 const B0=add(A0,U,L);                                // haut de la pente
 const C0=[B0[0],A0[1]];
-const FR=C.f3==='f', BALL=C.sh==='b';
+const FR=C.f3==='f', BALL=C.sh==='b', LUGE=C.sh==='l', NF2=+C.nf===2, SANSFIL=FR||NF2;
+const FORCES=NF2?['P','R']:['P','R','T'];
 const bw=C.bw,bh=BALL?C.bw:C.bh;                     // solide (balle : diamètre bw)
 const contact=add(A0,U,C.pos*L);                     // centre de la surface de contact
 const G=add(contact,N,bh/2);
@@ -118,6 +120,8 @@ const PTS={
 };
 const DIR={P:[0,1],R:N,T:FR?[-C.dv*U[0],-C.dv*U[1]]:U};
 const LETTRE={P:'P',R:'R',T:FR?'f':'T'};
+if(NF2){ document.querySelector('button.f[data-f="T"]').style.display='none';
+  document.getElementById('consigne').textContent=C.co||"Représente les forces qui s'exercent sur le système (sans souci d'échelle)."; }
 if(FR){ const b=document.querySelector('button.f[data-f="T"]'); b.innerHTML='<span class="pastille"></span>Frottement <span class="vec">f</span>';
   b.querySelector('.pastille').style.background=COUL.T;
   document.getElementById('consigne').textContent=C.co||"Le système glisse sur le support. Représente les trois forces qui s'exercent sur lui (sans souci d'échelle)."; }
@@ -163,6 +167,27 @@ function nomVect(txt,p,col,size=22){   // lettre italique surmontée d'une flèc
   ctx.beginPath();ctx.moveTo(p[0]+w/2+3,y);ctx.lineTo(p[0]+w/2-2,y-3);ctx.moveTo(p[0]+w/2+3,y);ctx.lineTo(p[0]+w/2-2,y+3);ctx.stroke();
 }
 function poly(pts){ctx.beginPath();ctx.moveTo(...S(pts[0]));for(const q of pts.slice(1))ctx.lineTo(...S(q));}
+function dessinLuge(){   // luge + enfant, dans le repère du support (U le long, N normal) ; avant du côté du mouvement
+  const av=C.dv<0?-1:1, P_=(u,n)=>add(add(contact,U,u*bw/2*av),N,n*bh);
+  ctx.lineCap='round';ctx.lineJoin='round';
+  // patins
+  ctx.strokeStyle='#5a3a1a';ctx.lineWidth=4;ctx.beginPath();
+  ctx.moveTo(...S(P_(-1,0.03)));ctx.lineTo(...S(P_(0.78,0.03)));
+  ctx.quadraticCurveTo(...S(P_(1.08,0.03)),...S(P_(1.0,0.30)));ctx.stroke();
+  for(const u of [-0.6,0.45]){ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(...S(P_(u,0.03)));ctx.lineTo(...S(P_(u,0.24)));ctx.stroke();}
+  // plateau
+  ctx.fillStyle='#c8102e';ctx.strokeStyle='#5a0a14';ctx.lineWidth=2;
+  poly([P_(-1,0.22),P_(0.9,0.22),P_(0.9,0.34),P_(-1,0.34)]);ctx.closePath();ctx.fill();ctx.stroke();
+  // enfant : jambes, corps, bras, tête, bonnet
+  ctx.strokeStyle='#1f3b73';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(...S(P_(-0.25,0.42)));ctx.lineTo(...S(P_(0.55,0.42)));ctx.stroke();
+  ctx.fillStyle='#2e86de';ctx.strokeStyle='#1b4f8a';ctx.lineWidth=2;
+  poly([P_(-0.55,0.34),P_(-0.1,0.34),P_(-0.15,0.80),P_(-0.5,0.80)]);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.strokeStyle='#2e86de';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(...S(P_(-0.25,0.70)));ctx.lineTo(...S(P_(0.25,0.55)));ctx.stroke();
+  const tc=S(P_(-0.33,0.95)), rh=0.15*bh*SC;
+  ctx.fillStyle='#f5cba7';ctx.strokeStyle='#8a5a3a';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(...tc,rh,0,7);ctx.fill();ctx.stroke();
+  const nn=rotv(N), an=Math.atan2(nn[1],nn[0]);   // bonnet du côté opposé au support
+  ctx.fillStyle='#f1c40f';ctx.beginPath();ctx.arc(tc[0],tc[1],rh*1.02,an-Math.PI*0.45,an+Math.PI*0.45);ctx.closePath();ctx.fill();
+}
 function dessiner(){
   ctx.clearRect(0,0,W,H);
   // sol + plan incliné
@@ -179,13 +204,14 @@ function dessiner(){
   ctx.font='italic 22px "Times New Roman",serif';ctx.fillStyle='#333';ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.fillText(C.an,...S([A0[0]+sg*(r+16)*Math.cos(al/2),A0[1]-(r+16)*Math.sin(al/2)]));
   }
-  if(!FR){
+  if(!SANSFIL){
   // butée + fil
   ctx.strokeStyle='#444';ctx.lineWidth=5;poly([add(B0,U,-14),add(add(B0,U,-14),N,bh/2+18)]);ctx.stroke();
   ctx.strokeStyle=PA.fil;ctx.lineWidth=2.2;poly([accroche,butee]);ctx.stroke();
   }
   // solide
-  if(BALL){ const c=S(G), rr=bh/2*SC;
+  if(LUGE){ dessinLuge(); }
+  else if(BALL){ const c=S(G), rr=bh/2*SC;
     ctx.fillStyle='#d4e83a';ctx.strokeStyle='#6b7a10';ctx.lineWidth=2;ctx.beginPath();ctx.arc(...c,rr,0,7);ctx.fill();ctx.stroke();
     ctx.strokeStyle='#ffffff';ctx.lineWidth=3;   // coutures de la balle
     ctx.beginPath();ctx.arc(c[0]-rr*1.25,c[1],rr*0.95,-0.75,0.75);ctx.stroke();
@@ -195,7 +221,7 @@ function dessiner(){
   poly([add(contact,U,-bw/2),add(contact,U,bw/2),add(add(contact,U,bw/2),N,bh),add(add(contact,U,-bw/2),N,bh)]);
   ctx.closePath();ctx.fill();ctx.stroke();
   }
-  if(!FR){ ctx.fillStyle=PA.fil;ctx.beginPath();ctx.arc(...S(accroche),3.5,0,7);ctx.fill(); }
+  if(!SANSFIL){ ctx.fillStyle=PA.fil;ctx.beginPath();ctx.arc(...S(accroche),3.5,0,7);ctx.fill(); }
   if(C.vv){ // flèche v : sens du mouvement (donnée de l'énoncé)
     const o=add(add(G,N,bh/2+62),U,-C.dv*90), b=add(o,U,C.dv*70), so=S(o), sb=S(b);
     ctx.setLineDash([6,5]);fleche(so,sb,'#555',2.5);ctx.setLineDash([]);
@@ -250,7 +276,7 @@ cv.addEventListener('pointermove',e=>{
 function fin(){
   if(!drag) return; const v=F[drag.f];
   if(dist(S(v.o),S(v.b))<20) F[drag.f]=null;
-  else if(drag.neuf){ const s=['P','R','T'].find(f=>!F[f]); if(s) sel=s; }
+  else if(drag.neuf){ const s=FORCES.find(f=>!F[f]); if(s) sel=s; }
   drag=null;majBarre();dessiner();
 }
 cv.addEventListener('pointerup',fin);cv.addEventListener('pointercancel',fin);
@@ -276,12 +302,12 @@ function codeFin(seed,m){
   return c.slice(0,4)+'-'+c.slice(4);
 }
 document.getElementById('valider').onclick=()=>{
-  const manque=['P','R','T'].filter(f=>!F[f]);
-  verdict={P:juste('P'),R:juste('R'),T:juste('T')};
+  const manque=FORCES.filter(f=>!F[f]);
+  verdict={P:juste('P'),R:juste('R'),T:NF2?false:juste('T')};
   const m=(verdict.P?1:0)|(verdict.R?2:0)|(verdict.T?4:0);
   const bil=document.getElementById('bilan');
-  if(C.fb){const n=[verdict.P,verdict.R,verdict.T].filter(Boolean).length;
-    bil.textContent=`${n} / 3 forces correctement représentées`;bil.style.color=n==3?'var(--ok)':'var(--txt)';}
+  if(C.fb){const n=FORCES.filter(f=>verdict[f]).length;
+    bil.textContent=`${n} / ${FORCES.length} forces correctement représentées`;bil.style.color=n==FORCES.length?'var(--ok)':'var(--txt)';}
   else{bil.textContent=manque.length?`Attention : ${manque.length} force${manque.length>1?'s':''} non représentée${manque.length>1?'s':''}.`:'';bil.style.color='var(--ko)';}
   if(C.s>=0){const ip=document.getElementById('code');ip.value=codeFin(C.s,m);document.getElementById('zcode').style.display='inline';}
   dessiner();
