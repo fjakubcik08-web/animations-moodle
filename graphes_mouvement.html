@@ -96,6 +96,19 @@ const CURVES = {
   ay: {f: ayf, d: t => 0, n: "a_y", u: "m/s²", fam: "a"}
 };
 const FAMNAME = {v: "v (m/s)", a: "a (m/s²)"};
+/* mv (optionnel) : mouvement a acceleration constante {vx, vy, ax, ay, T [, x0, y0]} a la place du tir parabolique.
+   vx(t) = vx + ax t ; vy(t) = vy + ay t ; x(t) = x0 + vx t + ax t²/2 ; y(t) idem. Absent -> tir parabolique inchange. */
+if (P.mv && typeof P.mv === "object") {
+  const M = Object.assign({vx: 0, vy: 0, ax: 0, ay: 0, T: 1, x0: 0, y0: 0}, P.mv);
+  PR = 0; T = M.T; TAU = P.tau > 0 ? P.tau : autoTau();
+  NK = Math.floor(T / TAU + 1e-9); TK = []; for (let k = 0; k <= NK; k++) TK.push(k * TAU);
+  Object.assign(CURVES.vx, {f: t => M.vx + M.ax * t, d: t => M.ax});
+  Object.assign(CURVES.vy, {f: t => M.vy + M.ay * t, d: t => M.ay});
+  Object.assign(CURVES.ax, {f: t => M.ax, d: t => 0});
+  Object.assign(CURVES.ay, {f: t => M.ay, d: t => 0});
+  Object.assign(CURVES.x,  {f: t => M.x0 + M.vx * t + M.ax * t * t / 2, d: t => M.vx + M.ax * t});
+  Object.assign(CURVES.y,  {f: t => M.y0 + M.vy * t + M.ay * t * t / 2, d: t => M.vy + M.ay * t});
+}
 
 /* ============ Outils ============ */
 const NS = []; for (let e = -4; e <= 4; e++) for (const m of [1, 2, 5]) NS.push(m * Math.pow(10, e));
