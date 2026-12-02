@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coordonnées de vecteurs</title>
+<style>
+  :root{--encre:#1b1b1b;--papier:#fffdf6}
+  *{box-sizing:border-box}
+  html,body{margin:0;overflow-x:hidden;overflow-y:auto;background:#fff;color:var(--encre);
+    font-family:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive}
+  .wrap{max-width:900px;margin:0 auto;padding:10px}
+  .bulle{position:relative;display:inline-block;background:#fff;border:3px solid var(--encre);border-radius:18px 22px 16px 24px;
+    padding:6px 16px;font-size:1.15em;font-weight:700;box-shadow:4px 4px 0 var(--encre);margin:4px 0 18px 6px}
+  .bulle::after{content:"";position:absolute;left:28px;bottom:-16px;border:9px solid transparent;border-top:12px solid var(--encre)}
+  canvas{display:block;width:100%;height:auto;border:3px solid var(--encre);border-radius:10px 14px 9px 12px;background:var(--papier);
+    box-shadow:5px 5px 0 var(--encre)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bulle" id="titre">Quatre forces, un repère…</div>
+  <canvas id="cv" width="900" height="600"></canvas>
+</div>
+<script>
+/* ===================== Paramètres URL (XOR + base64) ===================== */
+const KEY = "PBayle-Projections#x7";
+function decodeP(p){
+  let b=p.replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
+  const bin=atob(b), k=new TextEncoder().encode(KEY), u=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i)^k[i%k.length];
+  return JSON.parse(new TextDecoder().decode(u));
+}
+/* v : 4 vecteurs {L: longueur (carreaux), r: demi-axe de référence (0 +x, 90 +y, 180 -x, 270 -y),
+       s: sens (+1 trigo / -1 horaire ; absent = vecteur porté par le demi-axe r), a: angle (deg, < 90), n: symbole affiché}
+   pal : palette 0..3 · ti : titre de la bulle */
+let C={v:[{L:4,r:0},{L:3.5,r:0,s:1,a:32,n:"α"},{L:4,r:90,s:1,a:25,n:"β"},{L:3,r:270,s:-1,a:35,n:"θ"}],pal:0};
+const Q=new URLSearchParams(location.search);
+if(Q.get('p')){try{Object.assign(C,decodeP(Q.get('p')));}catch(e){console.warn('p invalide',e);}}
+if(Q.get('pal')!==null) C.pal=+Q.get('pal');
+if(C.ti) document.getElementById('titre').textContent=C.ti;
+
+const PALS=[['#e63946','#2a9d8f','#7b2cbf','#f77f00'],['#d62828','#0077b6','#2b9348','#9d4edd'],
+            ['#c1121f','#118ab2','#ef8a17','#06a77d'],['#7209b7','#e85d04','#0a9396','#d00000']];
+const COL=PALS[((C.pal|0)%4+4)%4];
+
+/* ===================== Géométrie ===================== */
+const W=900,H=600, cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const U=40, O=[W/2,H/2];                         // 1 grand carreau = 40 px
+const D=Math.PI/180;
+const phi=v=>(v.s===undefined? v.r : v.r+v.s*v.a)*D;   // direction (rad, sens trigo depuis +x)
+const T=(x,y)=>[O[0]+x, O[1]-y];                       // monde (y vers le haut) -> écran
+const pol=(a,l)=>[l*Math.cos(a),l*Math.sin(a)];
+
+/* bruit déterministe (traits tremblés stables) */
+function hash(x,y){ const s=Math.sin(x*12.9898+y*78.233)*43758.5453; return s-Math.floor(s); }
+function wline(p,q,w,col,amp=1.3){
+  const n=Math.max(2,Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/10));
+  const ux=(q[0]-p[0]), uy=(q[1]-p[1]), L=Math.hypot(ux,uy)||1, nx=-uy/L, ny=ux/L;
+  ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.beginPath();
+  for(let i=0;i<=n;i++){
+    const t=i/n, x=p[0]+ux*t, y=p[1]+uy*t, k=(i===0||i===n)?0:(hash(Math.round(x),Math.round(y))-0.5)*2*amp;
+    const s=T(x+nx*k,y+ny*k); i?ctx.lineTo(...s):ctx.moveTo(...s);
+  }
+  ctx.stroke();
+}
+function tete(q,a,col,taille){
+  const t1=[q[0]-taille*Math.cos(a-0.42),q[1]-taille*Math.sin(a-0.42)], t2=[q[0]-taille*Math.cos(a+0.42),q[1]-taille*Math.sin(a+0.42)];
+  ctx.beginPath();ctx.moveTo(...T(...q));ctx.lineTo(...T(...t1));ctx.lineTo(...T(...t2));ctx.closePath();
+  ctx.fillStyle=col;ctx.fill();ctx.strokeStyle='#1b1b1b';ctx.lineWidth=2.5;ctx.stroke();
+}
+function fleche(p,q,col,w=5,taille=16){
+  const a=Math.atan2(q[1]-p[1],q[0]-p[0]), b=[q[0]-Math.cos(a)*taille*0.8,q[1]-Math.sin(a)*taille*0.8];
+  wline(p,b,w+3.5,'#1b1b1b',1.1); wline(p,b,w,col,1.1); tete(q,a,col,taille);
+}
+const FONT="'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
+function texte(t,p,col='#1b1b1b',size=24){
+  ctx.font=`700 ${size}px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.lineWidth=5;ctx.strokeStyle='#fffdf6';ctx.strokeText(t,...T(...p));ctx.fillStyle=col;ctx.fillText(t,...T(...p));
+}
+function nomVect(i,p,col){ // F→ avec indice
+  const s=T(...p);ctx.font=`700 24px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.lineWidth=4;ctx.strokeStyle='#fffdf6';ctx.strokeText('F',s[0]-5,s[1]);ctx.fillStyle=col;ctx.fillText('F',s[0]-5,s[1]);
+  ctx.font=`700 15px ${FONT}`;ctx.strokeText(String(i),s[0]+7,s[1]+8);ctx.fillText(String(i),s[0]+7,s[1]+8);
+  ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(s[0]-13,s[1]-17);ctx.lineTo(s[0]+5,s[1]-17);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(s[0]+6,s[1]-17);ctx.lineTo(s[0]+1,s[1]-21);ctx.moveTo(s[0]+6,s[1]-17);ctx.lineTo(s[0]+1,s[1]-13);ctx.stroke();
+}
+function arc(a0,a1,R,col,lab){ // arc entre le demi-axe (a0) et le vecteur (a1), étiquette au milieu
+  const lo=Math.min(a0,a1), hi=Math.max(a0,a1), n=24;
+  ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.beginPath();
+  for(let i=0;i<=n;i++){const a=lo+(hi-lo)*i/n, rr=R+(hash(i,R)-0.5)*1.6; const s=T(...pol(a,rr)); i?ctx.lineTo(...s):ctx.moveTo(...s);}
+  ctx.stroke();
+  texte(lab,pol((lo+hi)/2,R+17),col,22);
+}
+
+/* quadrillage Seyès (grands carreaux) */
+function seyes(){
+  const nx=Math.ceil(W/2/U)+1, ny=Math.ceil(H/2/U)+1;
+  for(let j=-ny*4;j<=ny*4;j++){ const y=j*U/4, fort=j%4===0;
+    wline([-nx*U,y],[nx*U,y],fort?1.4:0.6,fort?'#8fb3d9':'#c9dcf0',0.4); }
+  for(let i=-nx;i<=nx;i++) wline([i*U,-ny*U],[i*U,ny*U],1.1,'#a9c4e3',0.4);
+  wline([-8.5*U,-ny*U],[-8.5*U,ny*U],2,'#e5737a',0.6);   // marge rouge
+}
+function axes(){
+  const Lx=7*U, Ly=5.6*U;
+  wline([-Lx,0],[Lx-12,0],3,'#1b1b1b',1); wline([0,-Ly],[0,Ly-12],3,'#1b1b1b',1);
+  tete([Lx,0],0,'#1b1b1b',16); tete([0,Ly],Math.PI/2,'#1b1b1b',16);
+  texte('x',[Lx+4,22]); texte('y',[-22,Ly+2]);
+}
+
+/* ===================== Dessin ===================== */
+function dessiner(){
+  ctx.clearRect(0,0,W,H); ctx.fillStyle='#fffdf6';ctx.fillRect(0,0,W,H);
+  seyes(); axes();
+  { // « O » dans la direction diagonale la plus éloignée des vecteurs
+    let best=null; for(const d of [45,135,225,315]){ const a=d*D;
+      const m=Math.min(...C.v.map(v=>{let x=Math.abs(((phi(v)-a)%(2*Math.PI)+2*Math.PI)%(2*Math.PI));return Math.min(x,2*Math.PI-x);}));
+      if(!best||m>best.m) best={a,m}; }
+    texte('O',pol(best.a,24),'#1b1b1b',22); }
+  C.v.forEach((v,i)=>{ if(v.s!==undefined) arc(v.r*D,phi(v),58+i*13,COL[i],v.n); });
+  C.v.forEach((v,i)=>{ fleche([0,0],pol(phi(v),v.L*U),COL[i]); nomVect(i+1,pol(phi(v),v.L*U+26),COL[i]); });
+  ctx.fillStyle='#1b1b1b';ctx.beginPath();ctx.arc(...T(0,0),5,0,7);ctx.fill();
+}
+dessiner();
+</script>
+</body>
+</html>
