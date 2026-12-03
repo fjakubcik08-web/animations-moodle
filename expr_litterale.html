@@ -551,6 +551,30 @@ P.it.forEach((item, idx) => {
             v: valeur attendue, tc: tolerance du calcul pose, tv: tolerance de la valeur, u:[unites acceptees] }
    Absent -> page inchangee. */
 const CH = P.ch || null;
+/* CH.r = { k: indice (dans P.v) de la grandeur cherchee } : redaction en 4 lignes (option, absente -> inchange)
+   1) relation litterale (ex. n1*sin(i1) = n2*sin(i2))   2) meme relation avec les valeurs numeriques
+   3) grandeur = calcul pose                               4) grandeur = resultat [unite ; aucune si CH.u vide]
+   Phrases de redaction acceptees en debut de ligne (« D'après la loi de la réfraction : », « On remplace : », « Donc »...).
+   P.p doit contenir des points COHERENTS (valeur de la grandeur cherchee = CH.e). */
+const REL = CH && CH.r ? CH.r : null;
+const CONN_CH = new RegExp("^\\s*(" + [
+  "d['’]\\s*apr[eè]s\\s+la\\s+(?:(?:2|deuxi[eè]me|seconde)\\s+)?loi\\s+de\\s+(?:la\\s+)?r[eé]fraction(?:\\s+de\\s+(?:snell[\\s-]*)?descartes)?",
+  "d['’]\\s*apr[eè]s\\s+la\\s+(?:(?:2|deuxi[eè]me|seconde)\\s+)?loi\\s+de\\s+(?:snell[\\s-]*)?descartes",
+  "on\\s+remplace(?:\\s+par\\s+les\\s+valeurs|\\s+les\\s+grandeurs\\s+par\\s+leurs\\s+valeurs)?",
+  "en\\s+rempla[cç]ant(?:\\s+par\\s+les\\s+valeurs)?", "avec\\s+les\\s+valeurs", "on\\s+isole\\s+\\S+",
+  "donc", "soit", "or", "d['’]\\s*o[uù]", "on\\s+a", "ainsi", "alors", "on\\s+obtient", "finalement", "enfin"
+].join("|") + ")\\s*(?:[,:]\\s*|\\s+|$)", "i");
+const NUM_SEUL = /^([-+]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][-+]?\d+)?)$/;
+function chPrefixe(l) {                       // retire les phrases de redaction, renvoie [phrase, reste]
+  let pre = '', m;
+  for (;;) {
+    if ((m = l.match(CONN_CH)) && m[0].length) { pre += m[0]; l = l.slice(m[0].length); continue; }
+    const c = l.indexOf(':');                   // « texte libre : relation »
+    if (c > 0 && !l.slice(0, c).includes('=')) { pre += l.slice(0, c + 1) + ' '; l = l.slice(c + 1).trim(); continue; }
+    break;
+  }
+  return [pre.trim(), l.trim()];
+}
 const SUPDIG = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 function normU(s) {
   return String(s || '').trim()
@@ -570,22 +594,37 @@ function chCount(t) {
 // Les regles de fond (litteral, calcul pose, valeur, unite) ne servent qu'a la validation -> code juste ou faux, sans indice.
 const NUM_UNIT = /^([-+]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][-+]?\d+)?)\s*([^\s\d.,+\-*/^()].*)$/;
 function chAnalyse(raw) {
-  const lines = raw.split(/\r?\n/).map(l => normalize(l.trim())).filter(l => l);
+  let lines = raw.split(/\r?\n/).map(l => normalize(l.trim())).filter(l => l);
   if (!lines.length) return { empty: true };
+  const pres = lines.map(() => '');
+  if (REL) lines = lines.map((l, i) => { const [a, b] = chPrefixe(l); pres[i] = a; return b; });
   const rows = lines.map((ln, i) => {
+    const row = chLigne(ln, i); row.pre = pres[i]; return row;
+  });
+  return { rows };
+}
+function chLigne(ln, i) {
+  {
     const p = ln.split('=');
     if (p.length !== 2) return { err: `ligne ${i + 1} : écris une égalité « ${CH.h[0]} = … »` };
     const lhs = p[0].replace(/\s+/g, '');
     if (!lhs) return { err: `ligne ${i + 1} : il manque la grandeur avant « = »` };
     const rhs = p[1].trim();
-    if (i >= 2) {                                   // ligne resultat : nombre suivi d'une unite
+    if (REL && i < 2) {                             // lignes relation : deux membres quelconques
+      try { return { lhs, rel: true, lt: parse(p[0].trim()), tree: parse(rhs) }; }
+      catch (e) { return { lhs, err: `ligne ${i + 1} : ${e.message}` }; }
+    }
+    if (REL && i >= 3) {                            // resultat sans unite accepte
+      const m0 = rhs.match(NUM_SEUL);
+      if (m0) return { lhs, nu: { val: parseFloat(m0[1].replace(',', '.')), raw: m0[1], unit: '' } };
+    }
+    if (i >= (REL ? 3 : 2)) {                                   // ligne resultat : nombre suivi d'une unite
       const m = rhs.match(NUM_UNIT);
       if (m) return { lhs, nu: { val: parseFloat(m[1].replace(',', '.')), raw: m[1], unit: m[2] } };
     }
     try { return { lhs, tree: parse(rhs) }; }
     catch (e) { return { lhs, err: `ligne ${i + 1} : ${e.message}` }; }
-  });
-  return { rows };
+  }
 }
 function numHtml(raw) {
   const mm = raw.match(/^([^eE]*)[eE]([+-]?)0*(\d+)$/);
@@ -597,12 +636,56 @@ function chUpd() {
   if (r.empty) { chPrev.innerHTML = '<span class="hint">l’aperçu de ta rédaction s’affiche ici</span>'; return; }
   chPrev.innerHTML = r.rows.map(row => {
     if (row.err) return `<div><span class="err">⚠ ${row.err}</span></div>`;
+    const PRE = row.pre ? `<span style="font-family:system-ui,sans-serif;font-style:normal;color:#555">${escH(row.pre)}</span>&nbsp;` : '';
+    if (row.rel) return `<div>${PRE}${render(row.lt)}&nbsp;=&nbsp;${render(row.tree)}</div>`;
     const L = CH.h.includes(row.lhs) && CH.l ? CH.l : lhsDisplay(row.lhs);
     const R = row.nu ? `${numHtml(row.nu.raw)}&nbsp;${unitHtml(row.nu.unit)}` : render(row.tree);
-    return `<div>${L}&nbsp;=&nbsp;${R}</div>`;
+    return `<div>${PRE}${L}&nbsp;=&nbsp;${R}</div>`;
   }).join('');
 }
+function chVars(t) { const s = new Set(); (function w(n) { if (!n) return; if (n.k === 'var') s.add(n.i); ['a', 'b'].forEach(k => n[k] && w(n[k])); })(t); return s; }
+function chRelValidate() {
+  const r = chAnalyse(chInp.value);
+  const K = REL.k, V = CH.v, TC = CH.tc || 0.02, TV = CH.tv || 0.02;
+  const egalRel = (a, b, tol) => isFinite(a) && isFinite(b) && Math.abs(a - b) <= tol * Math.max(Math.abs(a), Math.abs(b), 1e-12);
+  let rel = 0, sub = 0, iso = 0, val = 0;
+  if (!r.empty && r.rows.length === 4) {
+    const [l1, l2, l3, l4] = r.rows;
+    const ev = (t, x) => { try { return evalTree(t, x); } catch (e) { return NaN; } };
+    // 1) relation vraie aux points coherents, fausse si la grandeur cherchee est modifiee
+    if (l1 && l1.rel && !l1.err) {
+      const vrai = P.p.every(x => egalRel(ev(l1.lt, x), ev(l1.tree, x), 1e-6));
+      const faux = P.p.every(x => { const y = x.slice(); y[K] *= 1.1; return !egalRel(ev(l1.lt, y), ev(l1.tree, y), 1e-6); });
+      rel = +(vrai && faux);
+    }
+    // 2) relation numerique : seule inconnue = grandeur cherchee, au moins NC nombres, vraie pour sa valeur
+    if (l2 && l2.rel && !l2.err) {
+      const vs = new Set([...chVars(l2.lt), ...chVars(l2.tree)]);
+      const nb = chCount(l2.lt).n + chCount(l2.tree).n;
+      const x = P.p[0].slice(); x[K] = V; const y = P.p[0].slice(); y[K] = V * 1.1;
+      sub = +(vs.size === 1 && vs.has(K) && nb >= NC && egalRel(ev(l2.lt, x), ev(l2.tree, x), TC)
+              && !egalRel(ev(l2.lt, y), ev(l2.tree, y), TC));
+    }
+    // 3) grandeur = calcul pose (nombres seulement)
+    if (l3 && !l3.err && l3.tree && CH.h.includes(l3.lhs)) {
+      const st = chCount(l3.tree);
+      iso = +(!st.v && st.n >= NC && egalRel(ev(l3.tree, P.p[0]), V, TC));
+    }
+    // 4) resultat (+ unite si CH.u non vide, aucune sinon)
+    if (l4 && !l4.err && l4.nu && CH.h.includes(l4.lhs)) {
+      const U = (CH.u || []).map(normU);
+      val = +(Math.abs(l4.nu.val - V) <= TV * Math.abs(V) && (U.length ? U.includes(normU(l4.nu.unit)) : !normU(l4.nu.unit)));
+    }
+  }
+  const ok = rel && sub && iso && val;
+  const code = ok ? hash6(`${P.s}|0|OK`) : hash6(`${P.s}|0|R${rel}${sub}${iso}${val}`);
+  chCode.value = 'E1-' + code; chCz.style.display = '';
+  if (P.fb) { chInp.classList.remove('ok', 'ko'); if (!r.empty) chInp.classList.add(ok ? 'ok' : 'ko'); }
+  document.getElementById('statut').textContent = P.fb ? (ok ? 'Réponse correcte' : 'Réponse incorrecte')
+    : 'Code généré : recopie-le dans Moodle (clic dans le code puis Ctrl+C).';
+}
 function chValidate() {
+  if (REL) { chRelValidate(); return; }
   const r = chAnalyse(chInp.value);
   let ok = false;
   // 4 criteres notes separement : litteral, calcul pose, valeur, unite (bareme partiel cote Moodle)
@@ -653,9 +736,11 @@ if (CH) {
   }
   const box = document.createElement('div'); box.className = 'item';
   const line = document.createElement('div'); line.className = 'ligne';
-  chInp = document.createElement('textarea'); chInp.className = 'expr redac'; chInp.rows = 3;
+  chInp = document.createElement('textarea'); chInp.className = 'expr redac'; chInp.rows = REL ? 4 : 3;
   chInp.autocomplete = 'off'; chInp.spellcheck = false;
-  chInp.placeholder = `${CH.h[0]} = expression littérale\n${CH.h[0]} = calcul posé\n${CH.h[0]} = résultat unité`;
+  chInp.placeholder = REL
+    ? (REL.ph || `D'après la loi de la réfraction : …\nOn remplace : …\nDonc ${CH.h[0]} = …\n${CH.h[0]} = …`)
+    : `${CH.h[0]} = expression littérale\n${CH.h[0]} = calcul posé\n${CH.h[0]} = résultat unité`;
   line.appendChild(chInp); box.appendChild(line);
   chPrev = document.createElement('div'); chPrev.className = 'preview';
   chPrev.innerHTML = '<span class="hint">l’aperçu de ta rédaction s’affiche ici</span>';
