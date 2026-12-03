@@ -551,10 +551,12 @@ P.it.forEach((item, idx) => {
             v: valeur attendue, tc: tolerance du calcul pose, tv: tolerance de la valeur, u:[unites acceptees] }
    Absent -> page inchangee. */
 const CH = P.ch || null;
-/* CH.r = { k: indice (dans P.v) de la grandeur cherchee } : redaction en 4 lignes (option, absente -> inchange)
+/* CH.r = { k: indice (dans P.v) de la grandeur cherchee, ph: texte grise optionnel } : redaction en 4 lignes
+   (option, absente -> inchange)
    1) relation litterale (ex. n1*sin(i1) = n2*sin(i2))   2) meme relation avec les valeurs numeriques
    3) grandeur = calcul pose                               4) grandeur = resultat [unite ; aucune si CH.u vide]
-   Phrases de redaction acceptees en debut de ligne (« D'après la loi de la réfraction : », « On remplace : », « Donc »...).
+   Phrases de redaction acceptees en debut de ligne (« D'après la loi de la réfraction : », « On remplace : », « Donc »...)
+   mais jamais affichees comme modele (la methode n'est pas donnee).
    P.p doit contenir des points COHERENTS (valeur de la grandeur cherchee = CH.e). */
 const REL = CH && CH.r ? CH.r : null;
 const CONN_CH = new RegExp("^\\s*(" + [
@@ -652,13 +654,11 @@ function chRelValidate() {
   if (!r.empty && r.rows.length === 4) {
     const [l1, l2, l3, l4] = r.rows;
     const ev = (t, x) => { try { return evalTree(t, x); } catch (e) { return NaN; } };
-    // 1) relation vraie aux points coherents, fausse si la grandeur cherchee est modifiee
     if (l1 && l1.rel && !l1.err) {
       const vrai = P.p.every(x => egalRel(ev(l1.lt, x), ev(l1.tree, x), 1e-6));
       const faux = P.p.every(x => { const y = x.slice(); y[K] *= 1.1; return !egalRel(ev(l1.lt, y), ev(l1.tree, y), 1e-6); });
       rel = +(vrai && faux);
     }
-    // 2) relation numerique : seule inconnue = grandeur cherchee, au moins NC nombres, vraie pour sa valeur
     if (l2 && l2.rel && !l2.err) {
       const vs = new Set([...chVars(l2.lt), ...chVars(l2.tree)]);
       const nb = chCount(l2.lt).n + chCount(l2.tree).n;
@@ -666,12 +666,10 @@ function chRelValidate() {
       sub = +(vs.size === 1 && vs.has(K) && nb >= NC && egalRel(ev(l2.lt, x), ev(l2.tree, x), TC)
               && !egalRel(ev(l2.lt, y), ev(l2.tree, y), TC));
     }
-    // 3) grandeur = calcul pose (nombres seulement)
     if (l3 && !l3.err && l3.tree && CH.h.includes(l3.lhs)) {
       const st = chCount(l3.tree);
       iso = +(!st.v && st.n >= NC && egalRel(ev(l3.tree, P.p[0]), V, TC));
     }
-    // 4) resultat (+ unite si CH.u non vide, aucune sinon)
     if (l4 && !l4.err && l4.nu && CH.h.includes(l4.lhs)) {
       const U = (CH.u || []).map(normU);
       val = +(Math.abs(l4.nu.val - V) <= TV * Math.abs(V) && (U.length ? U.includes(normU(l4.nu.unit)) : !normU(l4.nu.unit)));
@@ -739,7 +737,7 @@ if (CH) {
   chInp = document.createElement('textarea'); chInp.className = 'expr redac'; chInp.rows = REL ? 4 : 3;
   chInp.autocomplete = 'off'; chInp.spellcheck = false;
   chInp.placeholder = REL
-    ? (REL.ph || `D'après la loi de la réfraction : …\nOn remplace : …\nDonc ${CH.h[0]} = …\n${CH.h[0]} = …`)
+    ? (REL.ph || 'Une étape par ligne')
     : `${CH.h[0]} = expression littérale\n${CH.h[0]} = calcul posé\n${CH.h[0]} = résultat unité`;
   line.appendChild(chInp); box.appendChild(line);
   chPrev = document.createElement('div'); chPrev.className = 'preview';
