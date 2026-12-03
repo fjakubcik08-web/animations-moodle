@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vitesse du son dans l'eau</title>
+<style>
+:root{--ink:#222;--paper:#fffdf6;--yellow:#ffd84d;--blue:#1d4ed8}
+html,body{margin:0;background:var(--paper);color:var(--ink);overflow-x:hidden;overflow-y:auto;
+  font-family:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive}
+#app{max-width:940px;margin:0 auto;padding:10px 10px 18px;box-sizing:border-box}
+.title{font-size:clamp(18px,3.2vw,27px);text-align:center;margin:2px 0 10px;font-weight:bold}
+.title span{display:inline-block;animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-4px) rotate(-3deg)}}
+.stage{position:relative;border:3px solid var(--ink);background:#fff;overflow:hidden;
+  border-radius:16px 7px 18px 6px/7px 18px 6px 16px;box-shadow:5px 6px 0 var(--ink)}
+.stage.shake{animation:shake .38s linear}
+@keyframes shake{0%,100%{transform:translate(0,0)}15%{transform:translate(-7px,3px) rotate(-.6deg)}
+  30%{transform:translate(6px,-4px) rotate(.5deg)}45%{transform:translate(-5px,-2px)}60%{transform:translate(4px,4px) rotate(-.3deg)}
+  75%{transform:translate(-3px,1px)}90%{transform:translate(2px,-1px)}}
+canvas{display:block;width:100%}
+.burst{position:absolute;transform:translate(-50%,-50%) scale(0);pointer-events:none;z-index:5;
+  padding:22px 26px;font-weight:bold;font-size:clamp(16px,3vw,28px);white-space:nowrap;
+  clip-path:polygon(50% 0,61% 22%,85% 8%,78% 34%,100% 40%,80% 56%,96% 80%,68% 72%,58% 100%,46% 76%,20% 94%,24% 66%,0 58%,20% 42%,6% 16%,34% 24%);
+  animation:pop 1.3s ease-out forwards}
+@keyframes pop{0%{transform:translate(-50%,-50%) scale(0) rotate(-25deg)}
+  18%{transform:translate(-50%,-50%) scale(1.25) rotate(8deg)}30%{transform:translate(-50%,-50%) scale(1) rotate(-4deg)}
+  75%{opacity:1;transform:translate(-50%,-50%) scale(1.05) rotate(2deg)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.5) rotate(6deg)}}
+.drop{position:absolute;top:-30px;pointer-events:none;z-index:4;font-size:20px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(var(--h)) rotate(var(--r));opacity:.2}}
+.panel{display:flex;flex-wrap:wrap;gap:14px 18px;align-items:center;justify-content:center;margin-top:16px}
+.btn{font:inherit;font-size:clamp(16px,2.6vw,21px);font-weight:bold;padding:10px 18px;color:var(--ink);cursor:pointer;
+  border:3px solid var(--ink);border-radius:13px 6px 15px 5px/6px 15px 5px 13px;background:var(--yellow);
+  box-shadow:3px 4px 0 var(--ink);transition:transform .12s}
+.btn:hover{transform:rotate(-2deg) scale(1.06)}
+.btn:active{transform:translate(3px,4px);box-shadow:0 0 0 var(--ink)}
+.btn[disabled]{opacity:.45;cursor:not-allowed;animation:none}
+#clap{animation:wiggle 2.6s ease-in-out infinite}
+@keyframes wiggle{0%,80%,100%{transform:rotate(0)}84%{transform:rotate(-6deg) scale(1.08)}88%{transform:rotate(5deg) scale(1.08)}92%{transform:rotate(-3deg)}}
+#reset{background:#e8f1ff}
+.chronobox{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#fff;
+  border:3px solid var(--ink);border-radius:8px 16px 6px 14px/16px 6px 14px 8px;box-shadow:3px 4px 0 var(--ink)}
+.chronobox .lab{font-size:clamp(15px,2.4vw,20px);font-weight:bold}
+#chrono{width:6.2ch;font-family:'Courier New',monospace;font-weight:bold;font-size:clamp(24px,4.4vw,38px);
+  text-align:right;color:#0b3d0b;background:#cfe9b8;border:2px solid var(--ink);border-radius:6px;padding:2px 8px;outline:none}
+#chrono.run{color:#7a0a0a;background:#ffe3c2}
+#chrono.boing{animation:boing .7s ease-out}
+@keyframes boing{0%{transform:scale(1)}25%{transform:scale(1.35) rotate(-4deg)}50%{transform:scale(.9) rotate(3deg)}75%{transform:scale(1.1)}100%{transform:scale(1)}}
+.hint{text-align:center;font-size:clamp(13px,2vw,16px);margin-top:10px;color:#444}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="title" id="title">Le son file sous l'eau !</div>
+  <div class="stage" id="stage"><canvas id="cv"></canvas></div>
+  <div class="panel">
+    <button class="btn" id="clap">🎬 CLAP !</button>
+    <div class="chronobox"><span class="lab">⏱ Δt =</span><input id="chrono" readonly value="0.000"><span class="lab">s</span></div>
+    <button class="btn" id="reset">↺ Recommencer</button>
+  </div>
+  <div class="hint">Le chrono démarre au clap et s'arrête quand l'hydrophone capte le son.</div>
+</div>
+<script>
+(function(){
+"use strict";
+/* ---------- paramètres (XOR + base64url) ---------- */
+const KEY = "PBayle-SonEau#clap7";
+function decodeP(s){
+  s = s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length % 4) s += '=';
+  const bin = atob(s), k = new TextEncoder().encode(KEY), b = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) b[i] = bin.charCodeAt(i) ^ k[i % k.length];
+  return JSON.parse(new TextDecoder().decode(b));
+}
+const P = {d:1500, t:1.012, sd:1};
+try{
+  const q = new URLSearchParams(location.search);
+  if(q.get('p')) Object.assign(P, decodeP(q.get('p')));
+  ['d','t','sd'].forEach(n => { if(q.get(n) !== null) P[n] = parseFloat(q.get(n)); });
+}catch(e){}
+P.t = Math.max(0.05, Number(P.t) || 1);
+
+/* ---------- titre qui ondule ---------- */
+const ti = document.getElementById('title');
+ti.innerHTML = [...ti.textContent].map((c,i)=>c===' ' ? ' ' : `<span style="animation-delay:${(i*0.08).toFixed(2)}s">${c}</span>`).join('');
+
+/* ---------- canvas ---------- */
+const W = 900, H = 440, SURF = 120, BOT = 392;
+const EMIT = {x:125, y:250}, HYD = {x:785, y:250};
+const DPX = HYD.x - EMIT.x;
+const FONT = "'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const stage = document.getElementById('stage');
+function resize(){
+  const w = stage.clientWidth, dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(w*dpr); cv.height = Math.round(w*H/W*dpr); cv.style.height = (w*H/W) + 'px';
+}
+window.addEventListener('resize', resize); resize();
+
+/* tremblé xkcd stable (pas de scintillement) */
+function J(a,b){ const x = Math.sin(a*12.9898 + b*78.233)*43758.5453; return x - Math.floor(x) - 0.5; }
+function wPath(pts, amp, close){
+  ctx.beginPath();
+  pts.forEach((p,i)=>{
+    if(i===0){ ctx.moveTo(p[0],p[1]); return; }
+    const q = pts[i-1], n = Math.max(1, Math.round(Math.hypot(p[0]-q[0],p[1]-q[1])/22));
+    for(let k=1;k<=n;k++){
+      let x = q[0]+(p[0]-q[0])*k/n, y = q[1]+(p[1]-q[1])*k/n;
+      if(k<n){ x += J(x,y)*amp*2; y += J(y,x)*amp*2; }
+      ctx.lineTo(x,y);
+    }
+  });
+  if(close) ctx.closePath();
+}
+function wLine(x1,y1,x2,y2,amp=1.3){ wPath([[x1,y1],[x2,y2]],amp,false); ctx.stroke(); }
+function wEll(cx,cy,rx,ry,amp=1.2,fill){
+  ctx.beginPath();
+  const n = Math.max(14, Math.round((rx+ry)/4));
+  for(let i=0;i<=n;i++){
+    const a = i/n*Math.PI*2, j = 1 + J(cx+i, cy-i)*amp*0.04;
+    const x = cx + Math.cos(a)*rx*j, y = cy + Math.sin(a)*ry*j;
+    i ? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+  }
+  if(fill){ ctx.fillStyle = fill; ctx.fill(); }
+  ctx.stroke();
+}
+function wRect(x,y,w,h,fill,amp=1.2){
+  wPath([[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]],amp,true);
+  if(fill){ ctx.fillStyle = fill; ctx.fill(); }
+  ctx.stroke();
+}
+function surfY(x,t){ return SURF + Math.sin(x/38 + t*1.6)*3 + Math.sin(x/17 - t*2.3)*1.5; }
+
+/* ---------- décor animé ---------- */
+const fish = [
+  {x:300, y:320, s:1.0, v:22, dir:1,  col:'#ff9f43', scare:-9},
+  {x:620, y:180, s:0.8, v:30, dir:-1, col:'#7bed9f', scare:-9},
+  {x:520, y:345, s:0.65,v:16, dir:-1, col:'#ff6b81', scare:-9}
+];
+const clouds = [{x:120,y:42,s:1},{x:560,y:30,s:0.8},{x:790,y:58,s:0.65}];
+let bubbles = [];
+function addBubbles(x,y,n){ for(let i=0;i<n;i++) bubbles.push({x:x+(Math.random()-.5)*30, y:y+(Math.random()-.5)*20, r:2+Math.random()*5, v:25+Math.random()*40, ph:Math.random()*6}); }
+
+/* ---------- état ---------- */
+let phase = 'idle', tStart = 0, tClap = -9, tHit = -9, rainDone = false;
+const chrono = document.getElementById('chrono');
+const btnClap = document.getElementById('clap'), btnReset = document.getElementById('reset');
+chrono.addEventListener('focus', ()=>chrono.select());
+
+/* ---------- effets DOM ---------- */
+function burst(text, x, y, bg, col){
+  const b = document.createElement('div');
+  b.className = 'burst'; b.textContent = text;
+  b.style.left = (x/W*100)+'%'; b.style.top = (y/H*100)+'%';
+  b.style.background = bg; b.style.color = col || '#222';
+  stage.appendChild(b); setTimeout(()=>b.remove(), 1400);
+}
+function shake(){ stage.classList.remove('shake'); void stage.offsetWidth; stage.classList.add('shake'); }
+function rain(){
+  const sym = ['★','✦','●','■','▲','♥','✸','💧'], cols = ['#ff4757','#ffa502','#2ed573','#1e90ff','#a55eea','#ff6b81','#eccc68'];
+  const h = stage.clientHeight + 40;
+  for(let i=0;i<46;i++){
+    const d = document.createElement('span');
+    d.className = 'drop'; d.textContent = sym[i % sym.length];
+    d.style.left = (Math.random()*100)+'%'; d.style.color = cols[i % cols.length];
+    d.style.fontSize = (12 + Math.random()*16)+'px';
+    d.style.setProperty('--h', h+'px'); d.style.setProperty('--r', ((Math.random()-.5)*900)+'deg');
+    const dur = 1.3 + Math.random()*1.4, del = Math.random()*0.6;
+    d.style.animationDuration = dur+'s'; d.style.animationDelay = del+'s';
+    stage.appendChild(d); setTimeout(()=>d.remove(), (dur+del)*1000 + 100);
+  }
+}
+
+/* ---------- actions ---------- */
+btnClap.addEventListener('click', ()=>{
+  const now = performance.now()/1000;
+  phase = 'run'; tStart = now; tClap = now; tHit = -9; rainDone = false;
+  chrono.classList.remove('boing'); chrono.classList.add('run'); chrono.value = '0.000';
+  btnClap.disabled = true;
+  shake(); burst('CLAP !', EMIT.x, EMIT.y-80, '#ffd84d');
+  addBubbles(EMIT.x, EMIT.y-10, 18);
+});
+btnReset.addEventListener('click', ()=>{
+  phase = 'idle'; tHit = -9; chrono.value = '0.000';
+  chrono.classList.remove('run','boing'); btnClap.disabled = false;
+});
+
+/* ---------- dessins ---------- */
+function drawSky(t){
+  ctx.fillStyle = '#fffdf6'; ctx.fillRect(0,0,W,SURF+10);
+  // soleil
+  ctx.save(); ctx.translate(845,40); ctx.rotate(t*0.4);
+  ctx.strokeStyle = '#e0a100'; ctx.lineWidth = 3;
+  for(let i=0;i<10;i++){ const a=i/10*Math.PI*2; wLine(Math.cos(a)*26,Math.sin(a)*26,Math.cos(a)*38,Math.sin(a)*38,0.8); }
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 2.5; wEll(0,0,20,20,1,'#ffe066');
+  ctx.restore();
+  // nuages
+  ctx.lineWidth = 2.3; ctx.strokeStyle = '#222';
+  clouds.forEach(c=>{
+    const x = ((c.x + t*8*c.s) % (W+160)) - 80;
+    ctx.save(); ctx.translate(x,c.y); ctx.scale(c.s,c.s);
+    ctx.beginPath(); ctx.fillStyle='#fff';
+    [[0,0,26],[28,-10,24],[54,0,22],[26,8,24]].forEach(b=>{ ctx.moveTo(b[0]+b[2],b[1]); ctx.arc(b[0],b[1],b[2],0,Math.PI*2); });
+    ctx.fill(); ctx.stroke(); ctx.restore();
+  });
+}
+function drawWater(t){
+  // eau
+  ctx.beginPath(); ctx.moveTo(0,surfY(0,t));
+  for(let x=0;x<=W;x+=10) ctx.lineTo(x,surfY(x,t));
+  ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath();
+  ctx.fillStyle = '#cfe8ff'; ctx.fill();
+  // hachures
+  ctx.save(); ctx.clip(); ctx.strokeStyle = 'rgba(29,78,216,.12)'; ctx.lineWidth = 2;
+  for(let x=-H;x<W;x+=34){ ctx.beginPath(); ctx.moveTo(x,SURF); ctx.lineTo(x+H*0.5,H); ctx.stroke(); }
+  ctx.restore();
+  // surface
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 2.8;
+  ctx.beginPath(); ctx.moveTo(0,surfY(0,t)); for(let x=0;x<=W;x+=10) ctx.lineTo(x,surfY(x,t)); ctx.stroke();
+  // fond sableux
+  const sand = []; for(let x=0;x<=W;x+=30) sand.push([x, BOT + Math.sin(x/70)*6]);
+  ctx.beginPath(); ctx.moveTo(0,H); sand.forEach(p=>ctx.lineTo(p[0],p[1])); ctx.lineTo(W,H); ctx.closePath();
+  ctx.fillStyle = '#f3dfae'; ctx.fill();
+  ctx.lineWidth = 2.5; wPath(sand,1.5,false); ctx.stroke();
+  ctx.fillStyle = '#c9a66b';
+  for(let i=0;i<18;i++){ const x = 25+i*49, y = BOT+18+J(i,3)*14; ctx.beginPath(); ctx.ellipse(x,y,4+J(i,7)*3,2.5,0,0,Math.PI*2); ctx.fill(); }
+  // algues
+  ctx.strokeStyle = '#2f9e44'; ctx.lineWidth = 4;
+  [40, 245, 405, 690, 870].forEach((x,i)=>{
+    ctx.beginPath(); ctx.moveTo(x,BOT+4);
+    for(let k=1;k<=6;k++) ctx.lineTo(x + Math.sin(t*1.5 + k*0.9 + i)*6, BOT+4 - k*11);
+    ctx.stroke();
+  });
+}
+function drawFish(f,t,dt){
+  f.x += f.v*f.dir*dt;
+  if(f.x > W+40) f.x = -40; if(f.x < -40) f.x = W+40;
+  const scared = t - f.scare < 0.9;
+  const jx = scared ? Math.sin(t*70)*3 : 0, jy = scared ? -8*Math.sin((t-f.scare)/0.9*Math.PI) : Math.sin(t*2+f.x/50)*3;
+  ctx.save(); ctx.translate(f.x+jx, f.y+jy); ctx.scale(f.dir*f.s, f.s);
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 2.4/f.s;
+  wPath([[-22,0],[-36,-12],[-34,12],[-22,0]],0.6,true); ctx.fillStyle = f.col; ctx.fill(); ctx.stroke();
+  wEll(0,0,24,13,0.8,f.col);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(12,-3,scared?6:4.5,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(13,-3,scared?2:2.2,0,Math.PI*2); ctx.fill();
+  if(scared){ ctx.beginPath(); ctx.arc(20,5,3,0,Math.PI*2); ctx.stroke(); }
+  ctx.restore();
+  if(scared){ ctx.fillStyle = '#d00'; ctx.font = `bold 26px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('!', f.x, f.y-24); }
+}
+function drawThermo(t){
+  const x = 455, y0 = 22, y1 = 205;
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 2.5;
+  wRect(x-9, y0, 18, y1-y0, '#fff');
+  // niveau détraqué, sans lien avec la vraie température
+  const lvl = y1 - 30 - (0.5 + 0.45*Math.sin(t*2.7)*Math.sin(t*1.13+1.7)) * (y1-y0-40);
+  ctx.fillStyle = '#e03131'; ctx.fillRect(x-5, lvl, 10, y1-lvl);
+  wEll(x, y1+10, 16, 16, 1, '#e03131');
+  for(let k=0;k<8;k++) wLine(x+9, y0+15+k*20, x+16, y0+15+k*20, 0.4);
+  const s = 1 + 0.18*Math.sin(t*5);
+  ctx.save(); ctx.translate(x+42, 70); ctx.scale(s,s); ctx.rotate(Math.sin(t*3)*0.15);
+  ctx.font = `bold 44px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 5; ctx.strokeStyle = '#fff'; ctx.strokeText('?',0,0); ctx.fillStyle = '#d00'; ctx.fillText('?',0,0);
+  ctx.restore();
+  ctx.fillStyle = '#222'; ctx.font = `15px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText('thermomètre', x+24, 108); ctx.fillText('détraqué', x+30, 126);
+}
+function drawClap(t){
+  const bx = EMIT.x-38, by = EMIT.y-14, bw = 76, bh = 50;
+  // angle du bâton : ouvert -> claque -> se rouvre
+  const e = t - tClap; let a = 0.5;
+  if(e >= 0 && e < 0.08) a = 0.5*(1 - e/0.08);
+  else if(e >= 0.08 && e < 1.2) a = 0;
+  else if(e >= 1.2 && e < 1.6) a = 0.5*(e-1.2)/0.4;
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 2.5;
+  wRect(bx, by, bw, bh, '#2b2b2b');
+  ctx.fillStyle = '#fff'; ctx.font = `bold 12px ${FONT}`; ctx.textAlign = 'left';
+  ctx.fillText('SCÈNE : son', bx+6, by+19); ctx.fillText('PRISE : 1', bx+6, by+38);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; wLine(bx+4, by+25, bx+bw-4, by+25, 0.5);
+  // bande fixe
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 2.5; drawStripes(bx, by-12, bw, 12);
+  // bâton mobile
+  ctx.save(); ctx.translate(bx, by-12); ctx.rotate(-a); drawStripes(0, -12, bw, 12); ctx.restore();
+  ctx.fillStyle = '#888'; ctx.beginPath(); ctx.arc(bx, by-12, 4, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+  // pied
+  ctx.lineWidth = 4; wLine(EMIT.x, by+bh, EMIT.x, BOT+4, 1);
+  ctx.fillStyle = '#222'; ctx.font = `15px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('clap', EMIT.x, by-34);
+}
+function drawStripes(x,y,w,h){
+  wRect(x,y,w,h,'#fff',0.5);
+  ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip(); ctx.fillStyle = '#222';
+  for(let k=-1;k<6;k++){ const sx = x + k*16; ctx.beginPath(); ctx.moveTo(sx,y+h); ctx.lineTo(sx+8,y); ctx.lineTo(sx+16,y); ctx.lineTo(sx+8,y+h); ctx.closePath(); ctx.fill(); }
+  ctx.restore(); ctx.strokeRect(x,y,w,h);
+}
+function drawHydro(t){
+  const e = t - tHit, sh = (e >= 0 && e < 0.9) ? Math.sin(t*80)*4*(1-e/0.9) : 0;
+  const by = surfY(HYD.x,t);
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 2;
+  // câble
+  ctx.beginPath(); ctx.moveTo(HYD.x, by+6);
+  ctx.quadraticCurveTo(HYD.x+10+sh, (by+HYD.y)/2, HYD.x+sh, HYD.y-26); ctx.stroke();
+  // bouée
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(HYD.x, by, 17, Math.PI, 0); ctx.closePath(); ctx.fillStyle = '#ff4757'; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.fillRect(HYD.x-5, by-16, 10, 15);
+  wLine(HYD.x, by-17, HYD.x, by-34, 0.5); ctx.fillStyle = '#ffd84d'; wPath([[HYD.x,by-34],[HYD.x+16,by-29],[HYD.x,by-24]],0.3,true); ctx.fill(); ctx.stroke();
+  // capsule
+  const x = HYD.x + sh;
+  wRect(x-11, HYD.y-26, 22, 44, '#adb5bd');
+  ctx.lineWidth = 1.5; for(let k=0;k<4;k++) wLine(x-7, HYD.y-16+k*9, x+7, HYD.y-16+k*9, 0.3);
+  ctx.fillStyle = '#222'; ctx.font = `15px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('hydrophone', HYD.x, HYD.y+40);
+  if(e >= 0 && e < 0.9){
+    ctx.strokeStyle = '#d00'; ctx.lineWidth = 3;
+    for(let k=0;k<3;k++){ const r = 26 + k*10 + e*30; ctx.beginPath(); ctx.arc(x, HYD.y-4, r, -0.6, 0.6); ctx.stroke(); ctx.beginPath(); ctx.arc(x, HYD.y-4, r, Math.PI-0.6, Math.PI+0.6); ctx.stroke(); }
+  }
+}
+function drawDist(){
+  if(!P.sd) return;
+  const y = 362;
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 1.6; ctx.setLineDash([6,5]);
+  wLine(EMIT.x, EMIT.y+40, EMIT.x, y+10, 0.5); wLine(HYD.x, HYD.y+48, HYD.x, y+10, 0.5);
+  ctx.setLineDash([]); ctx.lineWidth = 2.5;
+  wLine(EMIT.x, y, HYD.x, y, 1.2);
+  wPath([[EMIT.x+14,y-8],[EMIT.x,y],[EMIT.x+14,y+8]],0.4,false); ctx.stroke();
+  wPath([[HYD.x-14,y-8],[HYD.x,y],[HYD.x-14,y+8]],0.4,false); ctx.stroke();
+  const txt = 'd = ' + String(Math.round(P.d)).replace(/\B(?=(\d{3})+(?!\d))/g,' ') + ' m';
+  ctx.font = `bold 20px ${FONT}`; const tw = ctx.measureText(txt).width;
+  const cx = (EMIT.x+HYD.x)/2;
+  wRect(cx-tw/2-10, y-17, tw+20, 32, '#fffdf6');
+  ctx.fillStyle = '#222'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, cx, y);
+  ctx.textBaseline = 'alphabetic';
+}
+function drawWaves(t){
+  if(phase === 'idle') return;
+  const el = t - tStart, r = el/P.t*DPX;
+  const fade = phase === 'done' ? Math.max(0, 1 - (el - P.t)/0.9) : 1;
+  if(fade <= 0) return;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, SURF+4, W, BOT-SURF); ctx.clip();
+  [0, 20, 40].forEach((off,k)=>{
+    const rr = r - off; if(rr <= 2) return;
+    ctx.strokeStyle = `rgba(29,78,216,${(0.95 - k*0.28)*fade})`; ctx.lineWidth = 4 - k;
+    ctx.beginPath(); ctx.arc(EMIT.x, EMIT.y, rr, 0, Math.PI*2); ctx.stroke();
+  });
+  ctx.restore();
+  fish.forEach(f=>{ if(Math.abs(Math.hypot(f.x-EMIT.x, f.y-EMIT.y) - r) < 10 && t - f.scare > 1) f.scare = t; });
+}
+function drawBubbles(t,dt){
+  ctx.strokeStyle = '#1d4ed8'; ctx.lineWidth = 1.6;
+  bubbles = bubbles.filter(b=>{
+    b.y -= b.v*dt; const x = b.x + Math.sin(t*4 + b.ph)*3;
+    if(b.y < surfY(x,t)+b.r) return false;
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(x,b.y,b.r,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    return true;
+  });
+  if(Math.random() < 0.04) addBubbles(EMIT.x + 30, BOT-10, 1);
+  if(Math.random() < 0.03) addBubbles(250 + Math.random()*400, BOT-5, 1);
+}
+
+/* ---------- boucle ---------- */
+let last = performance.now()/1000;
+function frame(){
+  const t = performance.now()/1000, dt = Math.min(0.05, t - last); last = t;
+  if(phase === 'run'){
+    const el = t - tStart;
+    if(el >= P.t){
+      phase = 'done'; tHit = t;
+      chrono.value = P.t.toFixed(3); chrono.classList.remove('run'); chrono.classList.add('boing');
+      btnClap.disabled = false;
+      burst('BIP !', HYD.x - 20, HYD.y - 70, '#ff6b81', '#fff'); shake();
+      if(!rainDone){ rainDone = true; rain(); }
+    } else chrono.value = el.toFixed(3);
+  }
+  ctx.setTransform(cv.width/W, 0, 0, cv.height/H, 0, 0);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  drawSky(t); drawWater(t); drawThermo(t); drawDist();
+  fish.forEach(f=>drawFish(f,t,dt));
+  drawWaves(t); drawBubbles(t,dt); drawClap(t); drawHydro(t);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
