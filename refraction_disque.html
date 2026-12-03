@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Réfraction — disque optique</title>
 <style>
-  html,body{margin:0;padding:0;background:#f2f3f5;overflow:hidden;height:100%;font-family:Arial,Helvetica,sans-serif;}
-  #wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100vw;height:100vh;gap:10px;}
+  html,body{margin:0;padding:0;background:#f2f3f5;overflow-x:hidden;overflow-y:auto;min-height:100%;font-family:Arial,Helvetica,sans-serif;}
+  #wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:100vh;gap:10px;padding:6px 0;box-sizing:border-box;}
   canvas{touch-action:none;max-width:96vmin;max-height:88vmin;background:#fff;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,0.08);}
   #laserBtn{
     border:1px solid #b0b4ba;background:#fff;color:#222;padding:7px 18px;border-radius:20px;
@@ -37,8 +37,10 @@
               (pour faire chercher i2 aux élèves)
      orient : orientation du dioptre : D=droite, G=gauche, H=haut, B=bas
      hue    : teinte (0-360) du milieu 2, sinon tirée aléatoirement
+     col    : milieu coloré : 2 = milieu de réfraction (défaut), 1 = milieu incident
+              (laser dans le milieu inconnu, qui ressort dans l'air)
   ---------------------------------------------------------------------------------- */
-  const DEFAULTS = { n1: 1, n2: 1.5, i1: 40, upper: true, hue: null, move: 1, laser: 0, zoom: 1, see_i2: 1, orient: "D" };
+  const DEFAULTS = { n1: 1, n2: 1.5, i1: 40, upper: true, hue: null, move: 1, laser: 0, zoom: 1, see_i2: 1, orient: "D", col: 2 };
 
   const XOR_KEY = "FJ-refraction-disque";
   function xorCipher(str, key){
@@ -78,6 +80,8 @@
   if(qs.has("see_i2")) params.see_i2 = parseInt(qs.get("see_i2"),10);
   if(qs.has("upper")) params.upper = (qs.get("upper") === "1" || qs.get("upper") === "true");
   if(qs.has("orient")) params.orient = qs.get("orient");
+  if(qs.has("col")) params.col = parseInt(qs.get("col"),10);
+  const colSide = (Number(params.col) === 1) ? -1 : 1; // -1 = demi-disque du milieu incident
   const n1 = params.n1, n2 = params.n2;
   const hue = (params.hue === null || isNaN(params.hue)) ? Math.floor(Math.random()*360) : params.hue;
   const canMove = !(params.move === 0 || params.move === "0" || params.move === false);
@@ -170,20 +174,22 @@
   }
 
   function fillMedium2(){
+    const a0 = colSide === 1 ? -Math.PI/2 : Math.PI/2;
+    const a1 = colSide === 1 ?  Math.PI/2 : 3*Math.PI/2;
     ctx.save();
     ctx.beginPath();
-    ctx.arc(cx,cy,R,-Math.PI/2,Math.PI/2);
+    ctx.arc(cx,cy,R,a0,a1);
     ctx.closePath();
     ctx.clip();
-    const grad = ctx.createLinearGradient(cx,0,cx+R,0);
+    const grad = ctx.createLinearGradient(cx,0,cx+colSide*R,0);
     grad.addColorStop(0, `hsl(${hue},50%,88%)`);
     grad.addColorStop(1, `hsl(${hue},50%,70%)`);
     ctx.fillStyle = grad;
-    ctx.fillRect(cx,cy-R,R,2*R);
+    ctx.fillRect(colSide === 1 ? cx : cx-R,cy-R,R,2*R);
     ctx.restore();
 
     ctx.beginPath();
-    ctx.arc(cx,cy,R,-Math.PI/2,Math.PI/2);
+    ctx.arc(cx,cy,R,a0,a1);
     ctx.strokeStyle = `hsl(${hue},45%,55%)`;
     ctx.lineWidth = 1.2;
     ctx.stroke();
