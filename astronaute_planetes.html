@@ -333,15 +333,47 @@ function placeBulle(){
 }
 function majCompteur(){ cpt.textContent="Planète "+(idx+1)+" / "+PL.length; }
 
+/* ---------- bulles farceuses « clique ici » ---------- */
+const TXT_TROLL = ["non, clique ici !","raté ! c'est ici !","ah non, plutôt ici !","presque… ici !",
+  "toujours pas, ici !","hé hé, ici !","par là, voyons !","oups, ici !"];
+const TROLL = PL.map(()=>({k:0, n:2+Math.floor(Math.random()*2), x:0, y:0, txt:"clique ici !", t:-1, box:null}));
+function trollPos(tr){
+  let x,y,ok=false,essai=0;
+  while(!ok && essai++<40){ x=0.34+Math.random()*0.5; y=0.1+Math.random()*0.32;
+    ok = Math.hypot((x-tr.x)*W,(y-tr.y)*H) > 0.25*W; }
+  tr.x=x; tr.y=y; tr.t=now;
+}
+function trollDone(){ const tr=TROLL[idx]; return tr.k>tr.n; }
+function drawTroll(){
+  const tr=TROLL[idx]; if(tr.t<0) trollPos(tr);
+  const age=now-tr.t, pop=age<0.35 ? 1-Math.pow(1-age/0.35,3)*Math.cos(age*18) : 1;
+  const bob=Math.sin(now*3+tr.x*9)*3*S, fs=17*S;
+  ctx.save(); ctx.font="bold "+fs+"px "+FONT;
+  const tw=ctx.measureText(tr.txt).width, w=tw+30*S, h=fs+22*S;
+  const cx=Math.min(W-w/2-6, Math.max(w/2+6, tr.x*W)), cy=tr.y*H+bob;
+  tr.box=[cx-w/2, cy-h/2, cx+w/2, cy+h/2+14*S];
+  ctx.translate(cx,cy); ctx.scale(pop,pop); ctx.rotate(Math.sin(tr.x*20)*0.06);
+  wline([[-w/2,-h/2],[w/2,-h/2+2*S],[w/2-2*S,h/2],[-w*0.05,h/2],[-w*0.2,h/2+14*S],[-w*0.22,h/2],[-w/2+2*S,h/2-1*S]],1.2,70+tr.k,true);
+  ctx.fillStyle="#fff"; ctx.fill(); ctx.strokeStyle="#222"; ctx.lineWidth=2.6; ctx.stroke();
+  ctx.fillStyle="#222"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(tr.txt,0,1*S);
+  ctx.restore();
+}
+function trollHit(x,y){ const b=TROLL[idx].box; return !trollDone() && b && x>b[0] && x<b[2] && y>b[1] && y<b[3]; }
+function trollClick(){
+  const tr=TROLL[idx]; tr.k++; shakeAmp=3*S;
+  if(tr.k<=tr.n){ let t; do{ t=TXT_TROLL[Math.floor(Math.random()*TXT_TROLL.length)]; }while(t===tr.txt); tr.txt=t; trollPos(tr); }
+}
+
 cv.addEventListener("click", e=>{
   const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)*W/r.width, y=(e.clientY-r.top)*H/r.height;
   if(phase!=="idle" || vz>0) return;
-  if(astroHit(x,y)){ bulle.style.display==="block" ? closeBulle() : openBulle(); }
+  if(trollHit(x,y)){ trollClick(); return; }
+  if(trollDone() && astroHit(x,y)){ bulle.style.display==="block" ? closeBulle() : openBulle(); }
   else closeBulle();
 });
 cv.addEventListener("mousemove", e=>{
   const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)*W/r.width, y=(e.clientY-r.top)*H/r.height;
-  cv.style.cursor = (phase==="idle" && vz===0 && astroHit(x,y)) ? "pointer" : "default";
+  cv.style.cursor = (phase==="idle" && vz===0 && (trollHit(x,y) || (trollDone() && astroHit(x,y)))) ? "pointer" : "default";
 });
 document.getElementById("bClose").addEventListener("click", closeBulle);
 btn.addEventListener("click", ()=>{ if(phase!=="idle" || (vz>0 && vz<1)) return; closeBulle(); btn.disabled=true; btnVue.disabled=true; setPhase(vueOn ? "trip" : "launch"); });
@@ -414,8 +446,9 @@ function frame(ts){
     if(z>0){ const g=ovGeom(), k=1+2.5*(1-z); ctx.save(); ctx.globalAlpha=z;
       ctx.translate(g.cx,g.cy-g.r); ctx.scale(k,k); ctx.translate(-g.cx,-(g.cy-g.r)); drawOverview(sty,PL[idx].n); ctx.restore(); }
     const bob = Math.sin(now*2)*1.5*S;
-    if(!hinted[idx] && z===0){ const k=0.5+0.5*Math.sin(now*5);
-      bdText("clique-moi !", ax+70*S, gy-130*S+bob, 17+3*k, -0.12, "#fff");
+    if(!trollDone() && z===0) drawTroll();
+    if(trollDone() && !hinted[idx] && z===0){ const k=0.5+0.5*Math.sin(now*5);
+      bdText("clique ici !", ax+70*S, gy-130*S+bob, 17+3*k, -0.12, "#fff");
       ctx.strokeStyle="#fff"; ctx.lineWidth=2.2; wline([[ax+52*S,gy-116*S+bob],[ax+26*S,gy-96*S]],1,50); ctx.stroke(); }
   }
   else if(phase==="launch"){
