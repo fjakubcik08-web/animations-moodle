@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>L'astronaute catapulté</title>
+<style>
+html,body{margin:0;padding:0;background:#0b0e1a;overflow-x:hidden;overflow-y:auto;
+  font-family:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;color:#222}
+#wrap{position:relative;width:100%;max-width:940px;margin:0 auto}
+#cv{display:block;width:100%;touch-action:manipulation;cursor:default}
+#bulle{position:absolute;display:none;z-index:5;background:#fff;border:2.5px solid #222;
+  border-radius:20px 26px 18px 24px/22px 18px 26px 20px;padding:10px 16px 12px;
+  font-size:clamp(12px,1.85vw,16px);line-height:1.38;max-width:min(58%,430px);
+  box-shadow:3px 3px 0 rgba(0,0,0,.18)}
+#bulle b{font-size:1.06em}
+#bulle .data{margin:6px 0;padding:5px 9px;border:2px dashed #222;
+  border-radius:10px 14px 9px 12px;background:#fffbe3}
+#bulle .perso{color:#555;font-size:.94em}
+#bulle .close{position:absolute;top:2px;right:8px;cursor:pointer;font-size:1.1em;color:#888}
+#queue{position:absolute;display:none;z-index:6;width:34px;height:30px;pointer-events:none}
+#bar{display:flex;gap:14px;justify-content:center;align-items:center;flex-wrap:wrap;padding:10px 8px 14px}
+#bar button{font-family:inherit;font-size:clamp(16px,2.3vw,21px);border:2.5px solid #222;color:#222;
+  border-radius:12px 18px 10px 16px/16px 10px 18px 12px;background:#ffd94a;padding:8px 22px;
+  cursor:pointer;box-shadow:3px 3px 0 #222;transition:transform .05s}
+#btnVue{background:#a9d4fb !important}
+#bar button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #222}
+#bar button:disabled{opacity:.45;cursor:default}
+#compteur{font-size:clamp(13px,1.9vw,17px);padding:4px 12px;border:2px solid #222;
+  border-radius:14px 10px 16px 12px/10px 16px 12px 14px;background:#fff}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div id="bulle"><span class="close" id="bClose">✕</span><div id="bTxt"></div></div>
+  <svg id="queue" viewBox="0 0 34 30"><path d="M4 0 Q8 16 2 29 Q16 18 30 0" fill="#fff" stroke="#222" stroke-width="2.5" stroke-linejoin="round"/><rect x="5" y="-3" width="24" height="5" fill="#fff"/></svg>
+</div>
+<div id="bar">
+  <span id="compteur">Planète 1 / 3</span>
+  <button id="btnCat">🚀 CATAPULTE !</button>
+  <button id="btnVue">🔭 VUE D'ENSEMBLE</button>
+</div>
+<script>
+"use strict";
+/* ---------- paramètres (XOR + base64url) ---------- */
+const KEY = "PBayle-Astronaute#g26";
+function decodeP(s){
+  s = s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='=';
+  const bin = atob(s), k = new TextEncoder().encode(KEY), b = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) b[i] = bin.charCodeAt(i) ^ k[i%k.length];
+  return JSON.parse(new TextDecoder().decode(b));
+}
+let P = {pl:[{n:"Terre",R:6371,M:5.97e24},{n:"Mars",R:3390,M:6.42e23},{n:"Jupiter",R:69911,M:1.90e27}], s:1234};
+try{
+  const q = new URLSearchParams(location.search).get('p');
+  if(q){ const d = decodeP(q); if(d && d.pl && d.pl.length) P = Object.assign(P,d); }
+}catch(e){ console.warn("param invalide", e); }
+const PL = P.pl;
+
+/* ---------- hasard reproductible ---------- */
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const rnd = mulberry((P.s|0) || 1234);
+function pick(arr){ return arr[Math.floor(rnd()*arr.length)]; }
+function shuffle(arr){ const a=arr.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+
+const PERSO = shuffle([
+  "Je collectionne les bouchons de stylo mâchouillés. J'en ai 412.",
+  "Mon poisson rouge s'appelle Kevin. Il ne m'a jamais dit merci.",
+  "Je mets mes chaussettes avant mon slip. Toujours.",
+  "Ma tante Ginette tricote des pulls pour ses cactus.",
+  "J'ai éternué dans mon casque ce matin. Je vois encore un peu flou.",
+  "Je suis allergique aux lundis.",
+  "Mon plat préféré : coquillettes au ketchup, froides, au petit-déj.",
+  "Je n'ai jamais compris la règle du hors-jeu.",
+  "Mon gros orteil gauche s'appelle Bernard.",
+  "Je parle couramment le dauphin, mais avec l'accent du Nord.",
+  "Ma plante verte est en plastique et elle va mal quand même.",
+  "J'ai perdu une chaussette en 2019. Je la cherche encore.",
+  "Je dors avec une lampe frontale. Au cas où.",
+  "Je compte les moutons en binaire. 101, 110, 111…",
+  "Je suis persuadé que les pingouins nous cachent quelque chose.",
+  "Mon mot de passe, c'est « motdepasse ». Chut.",
+  "Je me suis inscrit au yoga par erreur. Je n'ose plus partir.",
+  "Pas de douche depuis le décollage. Désolé pour l'odeur.",
+  "Ma grand-mère fait du skate. Mieux que moi.",
+  "J'ai peur des boutons de chemise.",
+  "Je mange les biscuits fourrés en commençant par le milieu.",
+  "Vice-champion départemental de bâillement 2023.",
+  "J'ai un cousin qui s'appelle Cousin. On ne sait pas pourquoi.",
+  "Je range mes chaussettes par ordre alphabétique de couleur.",
+  "Mon chat a un compte en banque. Moi non."
+]);
+const NOM = "Gaston";
+const BONJOUR = ["Salut ! Moi c'est <b>"+NOM+"</b>, astronaute stagiaire.",
+  "Re-salut ! Toujours moi, <b>"+NOM+"</b>. J'ai mal au dos.",
+  "Encore moi ! <b>"+NOM+"</b>. Qui a construit cette catapulte ?!",
+  "Hé ! C'est <b>"+NOM+"</b>. J'ai encore du sable dans le casque.",
+  "<b>"+NOM+"</b>, au rapport. Plus jamais de catapulte, promis."];
+
+/* ---------- formats ---------- */
+function fmtR(R){ return String(Math.round(R)).replace(/\B(?=(\d{3})+(?!\d))/g," "); }
+function fmtM(M){
+  let e = Math.floor(Math.log10(M)), m = M/Math.pow(10,e), ms = m.toPrecision(3);
+  if(parseFloat(ms)>=10){ e++; ms = (M/Math.pow(10,e)).toPrecision(3); }
+  return ms.replace('.',',')+"&nbsp;×&nbsp;10<sup>"+e+"</sup>";
+}
+function norm(s){ return String(s).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim(); }
+
+/* ---------- apparence des planètes ---------- */
+const STY = {
+  mercure:{c:"#d2cbbf",t:"crat"}, venus:{c:"#f2d48a",t:"crat",sky:"#fff6df"},
+  terre:{c:"#a9db9c",t:"grass",moon:1}, lune:{c:"#e3e3e3",t:"crat",earth:1},
+  mars:{c:"#eba27c",t:"crat",moons:2}, jupiter:{c:"#ecc9a2",t:"stripes",spot:1},
+  saturne:{c:"#f2e2a8",t:"stripes",rings:1}, uranus:{c:"#b5e4e9",t:"stripes"},
+  neptune:{c:"#93b4f2",t:"stripes"}, pluton:{c:"#ead8c4",t:"crat",heart:1},
+  ceres:{c:"#cfcfcf",t:"crat"}, eris:{c:"#e9e9f0",t:"crat"}, titan:{c:"#f0c27a",t:"stripes"},
+  io:{c:"#f3e27b",t:"crat"}, europe:{c:"#e9e4d8",t:"crat"}, ganymede:{c:"#cdbfae",t:"crat"}
+};
+function styleOf(name){
+  const k = norm(name); if(STY[k]) return STY[k];
+  let h=0; for(const ch of k) h=(h*31+ch.charCodeAt(0))%360;
+  return {c:"hsl("+h+",55%,78%)", t:"crat"};
+}
+function shade(col, f){ // assombrit une couleur hex/hsl via canvas
+  const c = document.createElement("canvas").getContext("2d"); c.fillStyle=col;
+  const v = c.fillStyle; if(v[0]!=="#") return col;
+  const n=parseInt(v.slice(1),16); const r=(n>>16)*f|0, g=((n>>8)&255)*f|0, b=(n&255)*f|0;
+  return "rgb("+r+","+g+","+b+")";
+}
+
+/* ---------- canvas & géométrie ---------- */
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const wrap = document.getElementById("wrap");
+let W=800, H=500, DPR=1, S=1;
+const FONT = "'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
+const STARS = Array.from({length:70},()=>({x:rnd(),y:rnd()*0.75,r:0.6+rnd()*1.4}));
+function resize(){
+  W = wrap.clientWidth || 800; H = Math.round(Math.max(330, Math.min(560, W*0.62)));
+  DPR = window.devicePixelRatio || 1;
+  cv.width = W*DPR; cv.height = H*DPR; cv.style.height = H+"px";
+  S = H/420;
+  placeBulle();
+}
+function gY(){ return H*0.78; }
+function RB(){ return W*1.7; }
+function groundAt(x, off){ const cx=W/2, r=RB(), cy=gY()+r+(off||0); return cy - Math.sqrt(Math.max(0,r*r-(x-cx)*(x-cx))); }
+function astroX(){ return W*0.22; }
+
+/* ---------- traits tremblés (xkcd) ---------- */
+function nz(i,s){ const v=Math.sin(i*12.9898+s*78.233)*43758.5453; return v-Math.floor(v)-0.5; }
+function wline(pts, amp, seed, close){
+  ctx.beginPath(); let k=0;
+  const all = close ? pts.concat([pts[0]]) : pts;
+  for(let i=0;i<all.length-1;i++){
+    const [x1,y1]=all[i],[x2,y2]=all[i+1]; const L=Math.hypot(x2-x1,y2-y1), n=Math.max(1,Math.round(L/14));
+    const nx=-(y2-y1)/(L||1), ny=(x2-x1)/(L||1);
+    for(let j=0;j<=n;j++){ if(i>0&&j===0) continue; const t=j/n, o=(j===0||j===n)?0:nz(k++,seed)*amp;
+      const x=x1+(x2-x1)*t+nx*o, y=y1+(y2-y1)*t+ny*o; (i===0&&j===0)?ctx.moveTo(x,y):ctx.lineTo(x,y); }
+  }
+  if(close) ctx.closePath();
+}
+function wcircle(cx,cy,r,seed,amp){
+  amp = amp==null ? 1.2 : amp; ctx.beginPath();
+  for(let i=0;i<=36;i++){ const a=i/36*Math.PI*2, rr=r+amp*Math.sin(3*a+seed)+amp*0.6*Math.sin(7*a+2*seed);
+    const x=cx+rr*Math.cos(a), y=cy+rr*Math.sin(a); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
+  ctx.closePath();
+}
+
+/* ---------- décor ---------- */
+let FILANTES=[], nextFil=0;
+function drawSky(streak, sty){
+  ctx.fillStyle = "#0b0e1a"; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle="#fff"; ctx.fillStyle="#fff"; ctx.lineWidth=1.2;
+  for(const s of STARS){
+    const x=s.x*W, y=s.y*H;
+    if(streak>0){ ctx.globalAlpha=0.8; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x,y+streak*60*S*s.r); ctx.stroke(); }
+    else { ctx.globalAlpha=0.45+0.55*Math.abs(Math.sin(now*(0.7+s.r)+s.x*40));
+      if(s.r>1.6){ const r=2.6*s.r*S; ctx.beginPath(); ctx.moveTo(x-r,y); ctx.lineTo(x+r,y); ctx.moveTo(x,y-r); ctx.lineTo(x,y+r); ctx.stroke(); }
+      else { ctx.beginPath(); ctx.arc(x,y,s.r*S,0,7); ctx.fill(); } }
+  }
+  ctx.globalAlpha=1;
+  // étoiles filantes
+  if(streak===0){
+    if(now>nextFil){ const a=0.35+Math.random()*0.35, dir=Math.random()<0.5?1:-1;
+      FILANTES.push({x:Math.random()*W, y:Math.random()*H*0.3, vx:dir*Math.cos(a)*(520+Math.random()*300)*S, vy:Math.sin(a)*(520+Math.random()*300)*S, t:0, d:0.7+Math.random()*0.6});
+      nextFil=now+1.2+Math.random()*2.8; }
+    FILANTES.forEach(f=>{ f.t+=1/60; const k=f.t/f.d, x=f.x+f.vx*f.t, y=f.y+f.vy*f.t, L=0.16;
+      const g=ctx.createLinearGradient(x,y,x-f.vx*L,y-f.vy*L); const al=Math.sin(Math.PI*Math.min(1,k));
+      g.addColorStop(0,"rgba(255,255,255,"+al+")"); g.addColorStop(1,"rgba(255,255,255,0)");
+      ctx.strokeStyle=g; ctx.lineWidth=2.2*S; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-f.vx*L,y-f.vy*L); ctx.stroke();
+      ctx.fillStyle="rgba(255,255,240,"+al+")"; ctx.beginPath(); ctx.arc(x,y,2*S,0,7); ctx.fill(); });
+    FILANTES=FILANTES.filter(f=>f.t<f.d);
+  }
+}
+function drawSkyObjects(sty, off){
+  ctx.save(); ctx.translate(0, off*0.3); ctx.lineWidth=2.2; ctx.strokeStyle="#222";
+  if(sty.moon){ wcircle(W*0.82,H*0.17,22*S,1); ctx.fillStyle="#eee"; ctx.fill(); ctx.stroke(); wcircle(W*0.82-7*S,H*0.17-4*S,4*S,2,0.4); ctx.stroke(); }
+  if(sty.earth){ wcircle(W*0.8,H*0.18,26*S,3); ctx.fillStyle="#9cc8f0"; ctx.fill(); ctx.stroke();
+    wline([[W*0.8-14*S,H*0.18-6*S],[W*0.8-2*S,H*0.18-14*S],[W*0.8+6*S,H*0.18+2*S],[W*0.8-6*S,H*0.18+10*S]],1,4,true); ctx.fillStyle="#a9db9c"; ctx.fill(); ctx.stroke(); }
+  if(sty.moons){ wcircle(W*0.75,H*0.14,9*S,5); ctx.fillStyle="#ddd"; ctx.fill(); ctx.stroke(); wcircle(W*0.88,H*0.25,6*S,6); ctx.fill(); ctx.stroke(); }
+  if(sty.rings){ ctx.strokeStyle="#e8dca8"; for(let i=0;i<4;i++){ ctx.beginPath(); ctx.ellipse(W*0.5,H*0.62,W*0.75+i*9*S,H*0.42+i*5*S,-0.12,Math.PI*1.08,Math.PI*1.92); ctx.lineWidth=i%2?1.2:2.4; ctx.stroke(); } }
+  ctx.restore();
+}
+function drawGround(sty, off){
+  const r=RB(), cx=W/2, cy=gY()+r+off, top=gY()+off;
+  ctx.save();
+  // remplissage
+  ctx.beginPath(); ctx.arc(cx,cy,r,Math.PI,2*Math.PI); ctx.lineTo(W+10,H+10); ctx.lineTo(-10,H+10); ctx.closePath();
+  ctx.fillStyle=sty.c; ctx.fill(); ctx.clip();
+  ctx.strokeStyle=shade(sty.c,0.75); ctx.lineWidth=2;
+  if(sty.t==="stripes"){
+    for(let i=1;i<6;i++){ ctx.beginPath(); ctx.arc(cx,cy,r-i*22*S,Math.PI,2*Math.PI); ctx.lineWidth=(i%2?6:2)*S; ctx.stroke(); }
+    if(sty.spot){ ctx.beginPath(); ctx.ellipse(W*0.68,top+50*S,34*S,13*S,0,0,Math.PI*2); ctx.fillStyle="#d9826a"; ctx.fill(); ctx.strokeStyle="#222"; ctx.lineWidth=2; ctx.stroke(); }
+  } else if(sty.t==="grass"){
+    ctx.strokeStyle="#4b8a40"; ctx.lineWidth=1.6;
+    for(let i=0;i<28;i++){ const x=(i+0.5)/28*W+nz(i,9)*20, y=groundAt(x,off)+8*S+Math.abs(nz(i,3))*40*S;
+      ctx.beginPath(); ctx.moveTo(x-4*S,y); ctx.lineTo(x-2*S,y-7*S); ctx.moveTo(x,y); ctx.lineTo(x,y-9*S); ctx.moveTo(x+4*S,y); ctx.lineTo(x+3*S,y-6*S); ctx.stroke(); }
+  } else {
+    ctx.strokeStyle="#222"; ctx.lineWidth=1.6;
+    const cr=[[0.08,22,14],[0.38,30,10],[0.55,40,18],[0.9,26,12],[0.7,58,9],[0.25,55,8]];
+    cr.forEach((c,i)=>{ const x=c[0]*W, y=groundAt(x,off)+c[1]*S; ctx.beginPath(); ctx.ellipse(x,y,c[2]*1.8*S,c[2]*0.55*S,0,0,Math.PI*2);
+      ctx.fillStyle=shade(sty.c,0.85); ctx.fill(); ctx.stroke(); });
+    if(sty.heart){ const x=W*0.62,y=top+60*S; ctx.fillStyle="#f6efe6"; ctx.beginPath(); ctx.moveTo(x,y+14*S); ctx.bezierCurveTo(x-40*S,y-6*S,x-14*S,y-24*S,x,y-8*S); ctx.bezierCurveTo(x+14*S,y-24*S,x+40*S,y-6*S,x,y+14*S); ctx.fill(); ctx.stroke(); }
+  }
+  ctx.restore();
+  // contour tremblé
+  const pts=[]; for(let i=0;i<=40;i++){ const x=-10+i/40*(W+20); pts.push([x,groundAt(x,off)]); }
+  ctx.strokeStyle="#222"; ctx.lineWidth=2.6; wline(pts,1.4,7,false); ctx.stroke();
+}
+function drawSign(name, off){
+  const x=W*0.76, y=groundAt(x,off);
+  ctx.save(); ctx.strokeStyle="#222"; ctx.lineWidth=2.4;
+  wline([[x,y+4*S],[x,y-62*S]],0.8,11); ctx.stroke();
+  ctx.font=(15*S)+"px "+FONT; const txt="Bienvenue sur "+name; const tw=ctx.measureText(txt).width;
+  const w=tw+22*S, h=30*S, bx=x-w/2, by=y-92*S;
+  wline([[bx,by],[bx+w,by+2*S],[bx+w-2*S,by+h],[bx+2*S,by+h-1*S]],1,12,true);
+  ctx.fillStyle="#f4d9a8"; ctx.fill(); ctx.stroke();
+  ctx.fillStyle="#222"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(txt,x,by+h/2+1*S);
+  ctx.restore();
+}
+
+/* ---------- l'astronaute ---------- */
+// (x,y) = pieds, rot = rotation autour des pieds
+function drawAstro(x,y,rot,o){
+  o=o||{}; const s=S;
+  ctx.save(); ctx.translate(x,y); ctx.rotate(rot||0); ctx.scale(s*(o.sc||1),s*(o.sc||1));
+  ctx.strokeStyle="#222"; ctx.lineWidth=2.6/s*S; ctx.lineCap="round"; ctx.lineJoin="round";
+  const wig = o.wiggle||0;
+  // jambes
+  ctx.lineWidth=5;
+  if(o.sit){ wline([[-8,-30],[-22,-24],[-24,-8]],0.6,21); ctx.stroke(); wline([[8,-30],[-6,-24],[-8,-8]],0.6,22); ctx.stroke(); }
+  else { wline([[-8,-28],[-10+wig*8,-2]],0.6,21); ctx.stroke(); wline([[8,-28],[10-wig*8,-2]],0.6,22); ctx.stroke();
+    ctx.fillStyle="#444"; ctx.beginPath(); ctx.ellipse(-12+wig*8,-2,7,4,0,0,7); ctx.fill(); ctx.beginPath(); ctx.ellipse(12-wig*8,-2,7,4,0,0,7); ctx.fill(); }
+  ctx.lineWidth=2.6;
+  // sac à dos
+  wline([[-24,-62],[-14,-62],[-14,-32],[-24,-32]],0.8,23,true); ctx.fillStyle="#cfd6dd"; ctx.fill(); ctx.stroke();
+  // corps
+  wline([[-15,-64],[15,-64],[16,-27],[-16,-27]],0.9,24,true); ctx.fillStyle="#fff"; ctx.fill(); ctx.stroke();
+  ctx.fillStyle="#e8483f"; ctx.fillRect(3,-58,8,6); ctx.strokeRect(3,-58,8,6);
+  // bras
+  ctx.lineWidth=4.5;
+  const wave=o.wave||0;
+  if(o.armsUp){ wline([[-14,-58],[-26,-84]],0.6,25); ctx.stroke(); wline([[14,-58],[27,-82]],0.6,26); ctx.stroke(); }
+  else { wline([[-14,-58],[-24,-36]],0.6,25); ctx.stroke();
+    const a = -1.0 - 0.45*Math.sin(wave*9); const hx=14+26*Math.cos(a), hy=-58+26*Math.sin(a);
+    if(wave){ wline([[14,-58],[hx,hy]],0.6,26); } else { wline([[14,-58],[24,-36]],0.6,26); } ctx.stroke(); }
+  ctx.lineWidth=2.6;
+  // casque
+  wcircle(0,-82,20,4,0.8); ctx.fillStyle="#fff"; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(4,-82,13,10,0,0,7); ctx.fillStyle="#a9d4fb"; ctx.fill(); ctx.stroke();
+  ctx.strokeStyle="#fff"; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(8,-86,5,-2.2,-1.1); ctx.stroke();
+  ctx.strokeStyle="#222"; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(-10,-99); ctx.lineTo(-14,-110); ctx.stroke(); ctx.beginPath(); ctx.arc(-14,-112,2.5,0,7); ctx.fillStyle="#e8483f"; ctx.fill();
+  if(o.face){ ctx.fillStyle="#222"; ctx.font="bold 11px "+FONT; ctx.textAlign="center"; ctx.fillText(o.face,4,-78); }
+  ctx.restore();
+}
+function astroHit(px,py){
+  const x=astroX(), y=groundAt(x,0);
+  return px>x-32*S && px<x+34*S && py>y-118*S && py<y+6*S;
+}
+
+/* ---------- catapulte ---------- */
+function drawCatapult(x,y,k,armA){
+  ctx.save(); ctx.translate(x,y+(1-k)*70*S); ctx.scale(S,S); ctx.strokeStyle="#222"; ctx.lineWidth=2.6; ctx.lineJoin="round";
+  ctx.fillStyle="#c9955c";
+  wline([[-60,-6],[40,-6],[40,4],[-60,4]],0.8,31,true); ctx.fill(); ctx.stroke();
+  wline([[-18,-6],[0,-46],[18,-6]],0.8,32,false); ctx.lineWidth=5; ctx.strokeStyle="#8a5a2b"; ctx.stroke(); ctx.lineWidth=2.6; ctx.strokeStyle="#222"; ctx.stroke();
+  [[-50,6],[30,6]].forEach(([wx,wy],i)=>{ wcircle(wx,wy,9,40+i,0.6); ctx.fillStyle="#fff"; ctx.fill(); ctx.stroke(); });
+  // bras
+  ctx.save(); ctx.translate(0,-46); ctx.rotate(armA);
+  wline([[0,-4],[92,-4],[92,4],[0,4]],0.7,33,true); ctx.fillStyle="#c9955c"; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(100,-6,13,0.1,Math.PI-0.1); ctx.fillStyle="#b07a45"; ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(0,-46,4,0,7); ctx.fillStyle="#222"; ctx.fill();
+  ctx.restore();
+}
+function spoonPos(x,y,armA){ // position (canvas) du creux de la cuillère
+  const px=x, py=y-46*S, d=100*S;
+  return [px+d*Math.cos(armA)+6*S*Math.sin(armA), py+d*Math.sin(armA)-6*S*Math.cos(armA)];
+}
+
+/* ---------- texte BD ---------- */
+function bdText(txt,x,y,size,rot,fill){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(rot||0); ctx.font="bold "+(size*S)+"px "+FONT;
+  ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.lineJoin="round";
+  ctx.lineWidth=5*S; ctx.strokeStyle="#222"; ctx.strokeText(txt,0,0); ctx.fillStyle=fill||"#ffd94a"; ctx.fillText(txt,0,0); ctx.restore();
+}
+
+/* ---------- état ---------- */
+let idx=0, phase="idle", t0=0, now=0, shakeAmp=0, hinted=[], parts=[];
+let flyState=null;
+const bulle=document.getElementById("bulle"), bTxt=document.getElementById("bTxt"), queue=document.getElementById("queue");
+const btn=document.getElementById("btnCat"), cpt=document.getElementById("compteur");
+function setPhase(p){ phase=p; t0=now; }
+
+function openBulle(){
+  const p=PL[idx];
+  bTxt.innerHTML = "<div>"+BONJOUR[Math.min(idx,BONJOUR.length-1)]+"</div>"+
+    "<div class='data'>Planète : <b>"+p.n+"</b><br>Rayon : <b>"+fmtR(p.R)+"&nbsp;km</b><br>Masse : <b>"+fmtM(p.M)+"&nbsp;kg</b></div>"+
+    "<div class='perso'>"+PERSO[(2*idx)%PERSO.length]+"<br>"+PERSO[(2*idx+1)%PERSO.length]+"</div>";
+  bulle.style.display="block"; queue.style.display="block"; hinted[idx]=true; placeBulle();
+}
+function closeBulle(){ bulle.style.display="none"; queue.style.display="none"; }
+function placeBulle(){
+  if(bulle.style.display!=="block") return;
+  const ax=astroX(), headY=groundAt(ax,0)-108*S;
+  const left=Math.min(ax+18*S, W-bulle.offsetWidth-6);
+  const top=Math.max(4, headY-bulle.offsetHeight-22);
+  bulle.style.left=left+"px"; bulle.style.top=top+"px";
+  queue.style.left=(ax+22*S)+"px"; queue.style.top=(top+bulle.offsetHeight-3)+"px";
+  queue.style.display = (top+bulle.offsetHeight+24 < groundAt(ax,0)-60*S) ? "block":"none";
+}
+function majCompteur(){ cpt.textContent="Planète "+(idx+1)+" / "+PL.length; }
+
+cv.addEventListener("click", e=>{
+  const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)*W/r.width, y=(e.clientY-r.top)*H/r.height;
+  if(phase!=="idle" || vz>0) return;
+  if(astroHit(x,y)){ bulle.style.display==="block" ? closeBulle() : openBulle(); }
+  else closeBulle();
+});
+cv.addEventListener("mousemove", e=>{
+  const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)*W/r.width, y=(e.clientY-r.top)*H/r.height;
+  cv.style.cursor = (phase==="idle" && vz===0 && astroHit(x,y)) ? "pointer" : "default";
+});
+document.getElementById("bClose").addEventListener("click", closeBulle);
+btn.addEventListener("click", ()=>{ if(phase!=="idle" || (vz>0 && vz<1)) return; closeBulle(); btn.disabled=true; btnVue.disabled=true; setPhase(vueOn ? "trip" : "launch"); });
+const btnVue=document.getElementById("btnVue");
+let vueOn=false, vz=0;
+btnVue.addEventListener("click", ()=>{ if(phase!=="idle") return; vueOn=!vueOn; closeBulle();
+  btnVue.textContent = vueOn ? "🧑‍🚀 RETOUR AU SOL" : "🔭 VUE D'ENSEMBLE"; });
+
+/* ---------- vue d'ensemble ---------- */
+function arrowHead(x,y,a,L){ ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-L*Math.cos(a-0.4),y-L*Math.sin(a-0.4));
+  ctx.moveTo(x,y); ctx.lineTo(x-L*Math.cos(a+0.4),y-L*Math.sin(a+0.4)); ctx.stroke(); }
+function ovGeom(){ return {cx:W/2, cy:H*0.57, r:Math.min(W*0.27,H*0.33)}; }
+function drawBall(sty,name,cx,cy,r){
+  const terre = norm(name)==="terre";
+  const ring=(a0,a1)=>{ ctx.save(); ctx.strokeStyle="#e8dca8"; for(let i=0;i<4;i++){ ctx.beginPath();
+    ctx.ellipse(cx,cy,r*1.75+i*7*S,r*0.4+i*2.5*S,-0.2,a0,a1); ctx.lineWidth=(i%2?1.2:3.2)*S; ctx.stroke(); } ctx.restore(); };
+  if(sty.rings) ring(Math.PI,2*Math.PI);
+  // la planète
+  ctx.save(); wcircle(cx,cy,r,8,1.5); ctx.fillStyle = terre ? "#86bdf0" : sty.c; ctx.fill(); ctx.clip();
+  if(sty.t==="stripes"){ ctx.fillStyle=shade(sty.c,0.82);
+    for(let i=-6;i<=6;i++){ ctx.beginPath(); for(let j=0;j<=24;j++){ const x=cx-r+j/12*r, y=cy+i*r*0.19+Math.sin(j*0.9+i)*2*S; j?ctx.lineTo(x,y):ctx.moveTo(x,y); }
+      for(let j=24;j>=0;j--){ const x=cx-r+j/12*r, y=cy+i*r*0.19+r*0.07+Math.sin(j*0.9+i)*2*S; ctx.lineTo(x,y); } ctx.fill(); }
+    if(sty.spot){ ctx.beginPath(); ctx.ellipse(cx+r*0.3,cy+r*0.3,r*0.2,r*0.09,0,0,7); ctx.fillStyle="#d9826a"; ctx.fill(); ctx.strokeStyle="#222"; ctx.lineWidth=2; ctx.stroke(); }
+  } else if(terre){ ctx.fillStyle="#a9db9c"; ctx.strokeStyle="#222"; ctx.lineWidth=2;
+    [[-0.35,-0.3,0.32],[0.3,0.1,0.38],[-0.2,0.5,0.22],[0.5,-0.55,0.15]].forEach((c,i)=>{ wcircle(cx+c[0]*r,cy+c[1]*r,c[2]*r,10+i,3*S); ctx.fill(); ctx.stroke(); });
+  } else { ctx.strokeStyle="#222"; ctx.lineWidth=1.8; ctx.fillStyle=shade(sty.c,0.85);
+    [[-0.45,-0.25,0.14],[0.25,0.35,0.2],[0.5,-0.2,0.1],[-0.2,0.55,0.12],[-0.55,0.3,0.08],[0.05,-0.5,0.09]].forEach(c=>{
+      ctx.beginPath(); ctx.ellipse(cx+c[0]*r,cy+c[1]*r,c[2]*r,c[2]*r*0.8,0,0,7); ctx.fill(); ctx.stroke(); });
+    if(sty.heart){ const x=cx+r*0.15,y=cy+r*0.1,k=r/90; ctx.fillStyle="#f6efe6"; ctx.beginPath(); ctx.moveTo(x,y+25*k);
+      ctx.bezierCurveTo(x-55*k,y-5*k,x-20*k,y-40*k,x,y-14*k); ctx.bezierCurveTo(x+20*k,y-40*k,x+55*k,y-5*k,x,y+25*k); ctx.fill(); ctx.stroke(); }
+  }
+  ctx.restore();
+  wcircle(cx,cy,r,8,1.5); ctx.strokeStyle="#fff"; ctx.lineWidth=2.6; ctx.stroke();
+  if(sty.rings) ring(0,Math.PI);
+}
+function drawOverview(sty,name){
+  const {cx,cy,r}=ovGeom(); drawBall(sty,name,cx,cy,r);
+  // le rayon (sans valeur)
+  const a=-Math.PI*0.22, ex=cx+r*Math.cos(a), ey=cy+r*Math.sin(a);
+  ctx.save(); ctx.strokeStyle="#fff"; ctx.lineWidth=2.6*S; ctx.setLineDash([9*S,6*S]);
+  ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(ex,ey); ctx.stroke(); ctx.setLineDash([]);
+  arrowHead(ex,ey,a,12*S); arrowHead(cx,cy,a+Math.PI,12*S);
+  ctx.fillStyle="#fff"; ctx.beginPath(); ctx.arc(cx,cy,4*S,0,7); ctx.fill(); ctx.restore();
+  bdText("R", (cx+ex)/2 - 16*S*Math.sin(a)*-1 - 14*S, (cy+ey)/2 - 16*S, 26, 0, "#fff");
+  // Gaston minuscule au sommet
+  drawAstro(cx, cy-r+1, 0, {sc:0.2});
+  ctx.strokeStyle="#fff"; ctx.lineWidth=2; wline([[cx-12*S,cy-r-30*S],[cx-4*S,cy-r-12*S]],0.8,60); ctx.stroke();
+  bdText("Gaston", cx-40*S, cy-r-42*S, 17, -0.08, "#fff");
+  ctx.save(); ctx.fillStyle="#cfd6e6"; ctx.font=(12*S)+"px "+FONT; ctx.textAlign="left";
+  ctx.fillText("(pas à l'échelle, sinon on ne le verrait pas !)", 10*S, H-12*S); ctx.restore();
+  bdText(name, W/2, 26*S, 22, 0, "#fff");
+}
+
+/* ---------- boucle ---------- */
+const ARM0=-Math.PI+0.25, ARM1=-1.05;
+function ease(t){ return t<0?0:t>1?1:t*t*(3-2*t); }
+function frame(ts){
+  now=ts/1000; const dt=now-t0;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.save();
+  if(shakeAmp>0.2){ ctx.translate((Math.random()-0.5)*shakeAmp,(Math.random()-0.5)*shakeAmp); shakeAmp*=0.9; } else shakeAmp=0;
+  const sty=styleOf(PL[idx].n), ax=astroX(), gy=groundAt(ax,0);
+
+  if(phase==="idle"){
+    vz += (vueOn?1:-1)/(60*0.8); vz=Math.max(0,Math.min(1,vz)); const z=ease(vz);
+    drawSky(0,sty);
+    if(z<1){ ctx.save(); ctx.globalAlpha=1-z; ctx.translate(ax,gy); ctx.scale(1-0.85*z,1-0.85*z); ctx.translate(-ax,-gy);
+      drawSkyObjects(sty,0); drawGround(sty,0); drawSign(PL[idx].n,0);
+      drawAstro(ax,gy+0.01,0,{wave:bulle.style.display==="block"?now:0}); ctx.restore(); }
+    if(z>0){ const g=ovGeom(), k=1+2.5*(1-z); ctx.save(); ctx.globalAlpha=z;
+      ctx.translate(g.cx,g.cy-g.r); ctx.scale(k,k); ctx.translate(-g.cx,-(g.cy-g.r)); drawOverview(sty,PL[idx].n); ctx.restore(); }
+    const bob = Math.sin(now*2)*1.5*S;
+    if(!hinted[idx] && z===0){ const k=0.5+0.5*Math.sin(now*5);
+      bdText("clique-moi !", ax+70*S, gy-130*S+bob, 17+3*k, -0.12, "#fff");
+      ctx.strokeStyle="#fff"; ctx.lineWidth=2.2; wline([[ax+52*S,gy-116*S+bob],[ax+26*S,gy-96*S]],1,50); ctx.stroke(); }
+  }
+  else if(phase==="launch"){
+    drawSky(0,sty); drawSkyObjects(sty,0); drawGround(sty,0); drawSign(PL[idx].n,0);
+    const cx=ax+70*S, k=Math.min(1,dt/0.45), kk=k<1?1-Math.pow(1-k,3)*Math.cos(k*9):1;
+    let arm=ARM0;
+    if(dt>1.0) arm = ARM0+(ARM1-ARM0)*Math.min(1,Math.pow((dt-1.0)/0.22,2));
+    drawCatapult(cx,groundAt(cx,0),kk,arm);
+    const [sx,sy]=spoonPos(cx,groundAt(cx,0),arm);
+    if(dt<0.55){ drawAstro(ax,gy,0,{face:"?"}); bdText("hein ?",ax+40*S,gy-130*S,16,0.1,"#fff"); }
+    else if(dt<0.95){ const u=(dt-0.55)/0.4; const x=ax+(sx-ax)*u, y=gy+(sy-gy)*u-70*S*Math.sin(Math.PI*u); drawAstro(x,y,-u*0.4,{sit:u>0.6,face:"!"}); }
+    else if(dt<1.22){ drawAstro(sx,sy,arm+Math.PI/2-0.4,{sit:true,face:"O"}); if(dt>1.0) bdText("TCHAC !",cx+10*S,groundAt(cx,0)-110*S,22,-0.2); }
+    else {
+      if(!flyState){ flyState={x:sx,y:sy,vx:420*S,vy:-720*S,a:0}; shakeAmp=8*S; }
+      const f=flyState, step=1/60; f.vy+=380*S*step; f.x+=f.vx*step; f.y+=f.vy*step; f.a+=0.35;
+      // lignes de vitesse
+      ctx.strokeStyle="#fff"; ctx.lineWidth=1.5;
+      for(let i=0;i<5;i++){ const o=(i-2)*9*S; ctx.beginPath(); ctx.moveTo(f.x-f.vx*0.05+o,f.y-f.vy*0.05-o); ctx.lineTo(f.x-f.vx*0.14+o,f.y-f.vy*0.14-o); ctx.stroke(); }
+      drawAstro(f.x,f.y,f.a,{armsUp:true,face:"O"});
+      bdText("AAAAAAAH !", Math.min(W-90*S,f.x-60*S), Math.max(40*S,f.y+40*S), 26, -0.25);
+      drawCatapult(cx,groundAt(cx,0),1,ARM1);
+      if(f.y<-140*S || f.x>W+140*S){ flyState=null; setPhase("trip"); }
+    }
+  }
+  else if(phase==="trip"){
+    const T=3.4, u=Math.min(1,dt/T), nxt=(idx+1)%PL.length, sty2=styleOf(PL[nxt].n), ov=ovGeom();
+    drawSky(0,sty);
+    const r=Math.min(W*0.13,H*0.2), y=H*0.62, x1=W*0.2, x2=W*0.8;
+    const A=[x1,y-r], B=[x2,y-r], C=[W/2,H*0.02];
+    const bz=t=>[(1-t)*(1-t)*A[0]+2*(1-t)*t*C[0]+t*t*B[0], (1-t)*(1-t)*A[1]+2*(1-t)*t*C[1]+t*t*B[1]];
+    const st = vueOn ? [[x1,y],[ov.cx,ov.cy],ov.r/r] : [A,A,3.5];
+    const en = vueOn ? [[x2,y],[ov.cx,ov.cy],ov.r/r] : [B,B,3.5];
+    let fz=0, tg=null; if(u<0.18){ fz=1-ease(u/0.18); tg=st; } else if(u>0.82){ fz=ease((u-0.82)/0.18); tg=en; }
+    ctx.save();
+    if(tg){ const kk=1+(tg[2]-1)*fz, Px=tg[0][0], Py=tg[0][1];
+      ctx.translate(Px+(tg[1][0]-Px)*fz, Py+(tg[1][1]-Py)*fz); ctx.scale(kk,kk); ctx.translate(-Px,-Py); }
+    drawBall(sty,PL[idx].n,x1,y,r); drawBall(sty2,PL[nxt].n,x2,y,r);
+    bdText(PL[idx].n,x1,y+r+24*S,17,0,"#fff"); bdText(PL[nxt].n,x2,y+r+24*S,17,0,"#fff");
+    const v=Math.max(0,Math.min(1,(u-0.14)/0.66)), vol=v>0&&v<1;
+    ctx.save(); ctx.strokeStyle="#fff"; ctx.lineWidth=2*S; ctx.setLineDash([6*S,6*S]); ctx.beginPath();
+    for(let i=0;i<=50;i++){ const p=bz(v*i/50); i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]); } if(v>0) ctx.stroke(); ctx.restore();
+    const p=bz(v), sc=0.2*r/ov.r;
+    drawAstro(p[0],p[1]+1, vol ? (now*7)%(2*Math.PI) : 0, {sc:sc, armsUp:vol});
+    if(vol) bdText("aaaaah !", p[0]+34*S, p[1]-22*S, 13, -0.2);
+    if(v>=1) bdText("pouf", B[0]+30*S, B[1]-16*S, 13, 0.2, "#fff");
+    ctx.restore();
+    if(u>0.16 && u<0.84){ bdText(PL[idx].n+"  →  "+PL[nxt].n, W/2, 26*S, 20, 0, "#fff");
+      ctx.save(); ctx.fillStyle="#cfd6e6"; ctx.font=(12*S)+"px "+FONT; ctx.fillText("(Gaston et les distances ne sont pas à l'échelle !)", 10*S, H-12*S); ctx.restore(); }
+    if(u>=1){ idx=nxt; majCompteur();
+      if(vueOn){ vz=1; setPhase("idle"); btn.disabled=false; btnVue.disabled=false; } else setPhase("fall"); }
+  }
+  else if(phase==="transit"){
+    const T=1.5, u=Math.min(1,dt/T), nxt=(idx+1)%PL.length, sty2=styleOf(PL[nxt].n);
+    const streak = Math.sin(Math.PI*u)*3;
+    if(u<0.5){ const off=ease(u*2)*H*0.6; drawSky(streak,sty); drawSkyObjects(sty,off); drawGround(sty,off); drawSign(PL[idx].n,off); }
+    else { const off=(1-ease((u-0.5)*2))*H*0.6; drawSky(streak,sty2); drawSkyObjects(sty2,off); drawGround(sty2,off); drawSign(PL[nxt].n,off); }
+    bdText("… vers la planète suivante …", W/2, H*0.3, 20, 0, "#fff");
+    if(u>=1){ idx=nxt; majCompteur(); setPhase("fall"); }
+  }
+  else if(phase==="fall"){
+    drawSky(0,sty); drawSkyObjects(sty,0); drawGround(sty,0); drawSign(PL[idx].n,0);
+    const T=0.75, u=Math.min(1,dt/T);
+    const y0=-120*S, y1=gy-55*S, y=y0+(y1-y0)*u*u, x=ax+(1-u)*120*S;
+    drawAstro(x,y,Math.PI*u*1.0+0.0,{armsUp:true,face:"O"});
+    bdText("…AAAAH", Math.min(W-80*S,x+90*S), Math.max(30*S,y+40*S), 22, 0.15);
+    if(u>=1){ shakeAmp=16*S; for(let i=0;i<26;i++) parts.push({x:ax,y:gy,vx:(Math.random()-0.5)*320*S,vy:-Math.random()*260*S,r:(3+Math.random()*6)*S,l:1}); setPhase("stuck"); }
+  }
+  else if(phase==="stuck"){
+    drawSky(0,sty); drawSkyObjects(sty,0);
+    const T=1.6, popping = dt>T, u=popping?Math.min(1,(dt-T)/0.5):0;
+    if(!popping){
+      drawAstro(ax,gy-55*S,Math.PI,{wiggle:Math.sin(dt*22)*0.6});
+      drawGround(sty,0); drawSign(PL[idx].n,0);
+      bdText("BOUM !", ax+60*S, gy-100*S, 32*(dt<0.25?0.6+dt*1.6:1), -0.15);
+      if(dt>0.7) bdText("mmmfff !", ax-10*S, gy-140*S, 15, 0.1, "#fff");
+    } else {
+      drawGround(sty,0); drawSign(PL[idx].n,0);
+      const y = gy-55*S*(1-u) - Math.sin(Math.PI*u)*70*S, rot=Math.PI*(1-u)+(u<1?0:0);
+      drawAstro(ax,y+ (u<1?0:0), rot*(1) , {face:u>0.7?"@":""});
+      if(u>=1){ setPhase("idle"); btn.disabled=false; btnVue.disabled=false; }
+    }
+    // cratère de poussière
+    ctx.save(); ctx.strokeStyle="#222"; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(ax,gy+3*S,34*S,7*S,0,Math.PI,2*Math.PI); ctx.stroke(); ctx.restore();
+  }
+  // particules
+  if(parts.length){ const step=1/60; ctx.strokeStyle="#222"; ctx.lineWidth=1.5;
+    parts.forEach(p=>{ p.vy+=500*S*step; p.x+=p.vx*step; p.y+=p.vy*step; p.l-=step*0.8;
+      ctx.globalAlpha=Math.max(0,p.l); wcircle(p.x,p.y,p.r,p.r,0.5); ctx.fillStyle="#eee"; ctx.fill(); ctx.stroke(); });
+    ctx.globalAlpha=1; parts=parts.filter(p=>p.l>0); }
+  ctx.restore();
+  requestAnimationFrame(frame);
+}
+window.addEventListener("resize", resize);
+resize(); majCompteur(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
