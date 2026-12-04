@@ -42,7 +42,7 @@ function decodeP(s){
   return JSON.parse(new TextDecoder().decode(b));
 }
 // m : [[x,y,M], ...] lourde, moyenne, légère (x,y en fraction de la carte, M masse relative) ; n : noms ; f : formes ; nl : lignes par planète
-let P = {m:[[0.3,0.4,24],[0.68,0.3,12],[0.55,0.72,6]], n:["Donutia","Chocobarre","Pizzaroïde"], f:["donut","choco","pizza"], s:1234, tol:40, nl:16, fb:0};
+let P = {m:[[0.3,0.4,120],[0.68,0.3,30],[0.55,0.72,6]], n:["Donutia","Chocobarre","Pizzaroïde"], f:["donut","choco","pizza"], s:1234, tol:40, nl:16, fb:0};
 try{ const q=new URLSearchParams(location.search).get('p'); if(q) P=Object.assign(P,decodeP(q)); }catch(e){ console.warn(e); }
 
 /* ---------- code de fin (miroir Python champg_code) ---------- */
@@ -97,11 +97,86 @@ function arrow(pts,i){ // flèche au point i, orientée vers le début de la lig
   const [x,y]=pts[i], [x2,y2]=pts[Math.max(0,i-3)], a=Math.atan2(y2-y,x2-x), L=9;
   ctx.beginPath(); ctx.moveTo(x+L*0.6*Math.cos(a),y+L*0.6*Math.sin(a));
   ctx.lineTo(x-L*Math.cos(a-0.45),y-L*Math.sin(a-0.45)); ctx.lineTo(x-L*Math.cos(a+0.45),y-L*Math.sin(a+0.45)); ctx.closePath(); ctx.fill(); }
+/* ---------- fond cosmique animé ---------- */
+const NEBS=[{x:0.2,y:0.25,r:220,c:"120,80,200"},{x:0.78,y:0.7,r:260,c:"40,110,200"},{x:0.55,y:0.15,r:160,c:"200,70,140"}];
+let FIL=[], nextFil=1.5, PASSANT=null, nextPass=6;
+let CHAT=null, nextChat=8;
+const MIAOU=["miaou","miaou ?","MIAOU !","mrrrraou","miaou…","prrrt miaou"];
+function drawChat(){
+  if(!CHAT && now>nextChat){ CHAT={x:80+Math.random()*(LW-160), y:70+Math.random()*(MH-160), t0:now, txt:MIAOU[Math.floor(Math.random()*MIAOU.length)], rot:(Math.random()-0.5)*0.6}; }
+  if(!CHAT) return;
+  const t=now-CHAT.t0, T=4.2;
+  if(t>T){ CHAT=null; nextChat=now+12+Math.random()*14; return; }
+  const al=Math.min(1,t/0.5,(T-t)/0.6)*0.85, x=CHAT.x+6*Math.sin(t*1.5), y=CHAT.y+5*Math.cos(t*1.2);
+  ctx.save(); ctx.globalAlpha=Math.max(0,al); ctx.translate(x,y); ctx.rotate(CHAT.rot+0.15*Math.sin(t*1.1));
+  ctx.strokeStyle="#222"; ctx.lineWidth=1.8; ctx.lineJoin="round";
+  // queue
+  ctx.strokeStyle="#f0a050"; ctx.lineWidth=4; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(10,14);
+  ctx.quadraticCurveTo(28,18+6*Math.sin(t*4),26,0+6*Math.sin(t*4)); ctx.stroke();
+  ctx.strokeStyle="#222"; ctx.lineWidth=1.8;
+  // corps
+  ctx.beginPath(); ctx.ellipse(0,14,13,10,0,0,7); ctx.fillStyle="#f0a050"; ctx.fill(); ctx.stroke();
+  // tête + oreilles
+  ctx.beginPath(); ctx.moveTo(-11,-6); ctx.lineTo(-9,-19); ctx.lineTo(-2,-11); ctx.lineTo(2,-11); ctx.lineTo(9,-19); ctx.lineTo(11,-6);
+  ctx.arc(0,-3,11.5,-0.25,Math.PI+0.25); ctx.closePath(); ctx.fillStyle="#f0a050"; ctx.fill(); ctx.stroke();
+  // yeux (clignent)
+  const cl=(Math.floor(t*10)%25===0);
+  ctx.fillStyle="#222"; if(cl){ ctx.beginPath(); ctx.moveTo(-6,-4); ctx.lineTo(-2,-4); ctx.moveTo(2,-4); ctx.lineTo(6,-4); ctx.stroke(); }
+  else { ctx.beginPath(); ctx.ellipse(-4,-4,1.8,2.6,0,0,7); ctx.ellipse(4,-4,1.8,2.6,0,0,7); ctx.fill(); }
+  ctx.beginPath(); ctx.moveTo(-1.5,0); ctx.lineTo(1.5,0); ctx.lineTo(0,1.8); ctx.closePath(); ctx.fillStyle="#f59ac0"; ctx.fill();
+  ctx.lineWidth=1; ctx.beginPath(); [[-1,0],[1,0]].forEach(([d])=>{ ctx.moveTo(d*3,1); ctx.lineTo(d*15,-1); ctx.moveTo(d*3,2); ctx.lineTo(d*15,4); }); ctx.stroke();
+  // casque de verre
+  ctx.lineWidth=1.6; ctx.strokeStyle="rgba(200,230,255,.9)"; ctx.beginPath(); ctx.arc(0,-5,19,0,7); ctx.stroke();
+  ctx.beginPath(); ctx.arc(-6,-13,6,3.6,4.4); ctx.stroke();
+  ctx.restore();
+  // bulle "miaou"
+  if(t>0.6 && t<T-0.5){ const k=Math.min(1,(t-0.6)/0.2);
+    ctx.save(); ctx.globalAlpha=Math.max(0,al); ctx.translate(x+22,y-40); ctx.scale(k,k);
+    ctx.font="bold 15px "+FONT; const w=ctx.measureText(CHAT.txt).width+18, h=26;
+    ctx.beginPath(); ctx.moveTo(-4,h/2-2); ctx.lineTo(-14,h/2+12); ctx.lineTo(6,h/2-1); ctx.closePath();
+    ctx.fillStyle="#fff"; ctx.fill(); ctx.strokeStyle="#222"; ctx.lineWidth=2; ctx.stroke();
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-6,-h/2,w,h,10) : ctx.rect(-6,-h/2,w,h); ctx.fill(); ctx.stroke();
+    ctx.fillStyle="#222"; ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.fillText(CHAT.txt,3,1); ctx.restore(); }
+}
+function drawFond(){
+  // nébuleuses qui respirent
+  NEBS.forEach((n,i)=>{ const a=0.07+0.03*Math.sin(now*0.5+i*2), x=n.x*LW+18*Math.sin(now*0.07+i), y=n.y*MH+12*Math.cos(now*0.06+i);
+    const g=ctx.createRadialGradient(x,y,0,x,y,n.r); g.addColorStop(0,"rgba("+n.c+","+a+")"); g.addColorStop(1,"rgba("+n.c+",0)");
+    ctx.fillStyle=g; ctx.fillRect(x-n.r,y-n.r,2*n.r,2*n.r); });
+  // étoiles qui scintillent
+  ctx.fillStyle="#fff";
+  for(const s of STARS){ ctx.globalAlpha=0.25+0.5*Math.abs(Math.sin(now*(0.6+s.r)+s.x*0.07)); ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,7); ctx.fill(); }
+  ctx.globalAlpha=1;
+  // étoiles filantes
+  if(now>nextFil){ const a=0.3+Math.random()*0.4, d=Math.random()<0.5?1:-1, v=500+Math.random()*350;
+    FIL.push({x:Math.random()*LW,y:Math.random()*MH*0.4,vx:d*v*Math.cos(a),vy:v*Math.sin(a),t0:now,T:0.6+Math.random()*0.5}); nextFil=now+2+Math.random()*4; }
+  FIL=FIL.filter(f=>now-f.t0<f.T);
+  FIL.forEach(f=>{ const t=now-f.t0, k=Math.sin(Math.PI*t/f.T), x=f.x+f.vx*t, y=f.y+f.vy*t;
+    const g=ctx.createLinearGradient(x,y,x-f.vx*0.15,y-f.vy*0.15); g.addColorStop(0,"rgba(255,255,230,"+0.9*k+")"); g.addColorStop(1,"rgba(255,255,230,0)");
+    ctx.strokeStyle=g; ctx.lineWidth=2; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-f.vx*0.15,y-f.vy*0.15); ctx.stroke(); });
+  // passants : soucoupe ou petit astronaute qui dérive
+  if(!PASSANT && now>nextPass){ const d=Math.random()<0.5?1:-1;
+    PASSANT={type:Math.random()<0.5?"ovni":"astro",d:d,x:d>0?-40:LW+40,y:60+Math.random()*(MH-120),t0:now,v:28+Math.random()*22}; }
+  if(PASSANT){ const p=PASSANT, t=now-p.t0, x=p.x+p.d*p.v*t, y=p.y+10*Math.sin(t*1.3);
+    ctx.save(); ctx.globalAlpha=0.55; ctx.translate(x,y); ctx.strokeStyle="#222"; ctx.lineWidth=1.5;
+    if(p.type==="ovni"){ ctx.rotate(0.12*Math.sin(t*2));
+      ctx.beginPath(); ctx.ellipse(0,-5,8,7,0,Math.PI,0); ctx.fillStyle="#a9e8ff"; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0,0,20,6,0,0,7); ctx.fillStyle="#cfd6e6"; ctx.fill(); ctx.stroke();
+      ["#ffd94a","#f59ac0","#8be37a"].forEach((c,i)=>{ if(Math.floor(now*4+i)%3===0){ ctx.beginPath(); ctx.arc(-10+i*10,1,2.2,0,7); ctx.fillStyle=c; ctx.fill(); } }); }
+    else { ctx.rotate(t*0.6);
+      ctx.fillStyle="#fff"; ctx.fillRect(-5,-4,10,11); ctx.strokeRect(-5,-4,10,11);
+      ctx.beginPath(); ctx.arc(0,-9,6,0,7); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.ellipse(1,-9,4,3,0,0,7); ctx.fillStyle="#a9d4fb"; ctx.fill();
+      ctx.strokeStyle="#fff"; ctx.lineWidth=2.4; ctx.beginPath(); ctx.moveTo(-5,-1); ctx.lineTo(-10,-6); ctx.moveTo(5,-1); ctx.lineTo(10,-6);
+      ctx.moveTo(-3,7); ctx.lineTo(-5,13); ctx.moveTo(3,7); ctx.lineTo(5,13); ctx.stroke(); }
+    ctx.restore();
+    if(x<-60||x>LW+60){ PASSANT=null; nextPass=now+10+Math.random()*12; } }
+  drawChat();
+}
 function draw(){
   ctx.setTransform(DPR*K,0,0,DPR*K,0,0);
   ctx.fillStyle="#0b0e1a"; ctx.fillRect(0,0,LW,LH);
   ctx.save(); ctx.beginPath(); ctx.rect(0,0,LW,MH); ctx.clip();
-  ctx.fillStyle="rgba(255,255,255,.55)"; for(const s of STARS){ ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,7); ctx.fill(); }
+  drawFond();
   ctx.strokeStyle="rgba(255,255,255,.85)"; ctx.fillStyle="#fff"; ctx.lineWidth=1.4; ctx.lineJoin="round";
   const wv=WAVES.filter(w=>now-w.t<1.3);
   for(const pts0 of LINES){ const pts = wv.length ? pts0.map(p=>ripple(p[0],p[1],wv)) : pts0;
