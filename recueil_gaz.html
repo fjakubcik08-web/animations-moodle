@@ -71,7 +71,9 @@ const DEF = {
   M: 24.3,                      // masse molaire du solide (g/mol)
   k: 1,                         // mol de gaz formées par mol de solide
   g: "H2",                      // gaz (formule, pour les étiquettes)
-  liq: "acide chlorhydrique",   // solution (en excès)
+  liq: "acide chlorhydrique",   // solution
+  C: 1.00, Vs: 20,              // concentration (mol/L) et volume (mL) de la solution
+  ks: 2,                        // mol d'espèce de la solution consommées par mol de solide (0 = non limitante, ex. eau)
   lc: "#cfe6f5",                // couleur de la solution
   as: "ruban",                  // aspect du solide : ruban | poudre | granule | morceau
   c: "#9a9a9a",                 // couleur du solide
@@ -83,7 +85,7 @@ const DEF = {
   V0: 100, gr: 0,               // capacité éprouvette (mL), pas de graduation (0 = auto)
   tau: 4                        // constante de temps de la réaction (s)
 };
-const NUMK = ["M","k","m","ch","mmin","mmax","Vm","T","P","tp","V0","gr","tau"];
+const NUMK = ["C","Vs","ks","M","k","m","ch","mmin","mmax","Vm","T","P","tp","V0","gr","tau"];
 
 function decodeP(s){
   try{
@@ -123,6 +125,11 @@ function plainChem(s){ // formule pour le canvas avec indices unicode
 const R = 8.314462618;
 function calcVm(){ return PR.Vm>0 ? PR.Vm*1000 : R*(PR.T+273.15)/(PR.P*100)*1e6; }
 let Vm = calcVm();     // mL/mol (jamais affiché, sauf mode expert)
+
+function xmax(){ // avancement max (mol) : réactif limitant réel
+  const ns = st.m/PR.M;
+  return PR.ks>0 ? Math.min(ns, PR.C*PR.Vs/1000/PR.ks) : ns;
+}
 
 /* ============ Géométrie (repère logique 1000 x 560) ============ */
 const W=1000, H=560, FLOOR=520;
@@ -216,7 +223,7 @@ function drawErlen(){
   wf([[ER.xl+3,ER.yb-2],[ER.xr-3,ER.yb-2],[erlenX(y,1)-2,y],[erlenX(y,-1)+2,y]],11,PR.lc);
   wl([[erlenX(y,-1)+2,y],[erlenX(y,1)-2,y]],12,false,"#5b8db8",1.5,0.6);
   // solide dans l'erlen
-  if(st.phase!=="ready" && st.phase!=="drop" && st.phase!=="drag") drawSolid(330,ER.yb-8,1-st.frac,3);
+  if(st.phase!=="ready" && st.phase!=="drop" && st.phase!=="drag") drawSolid(330,ER.yb-8,1-st.frac*xmax()/(st.m/PR.M),3);
   // bulles
   ctx.strokeStyle="#4a7aa8"; ctx.lineWidth=1.2;
   for(const b of st.bubE){ ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,6.3); ctx.stroke(); }
@@ -357,6 +364,8 @@ function drawZoom(){
 /* ---- étiquettes ---- */
 function drawLabels(){
   txt(PR.liq,ER.xr+8,ER.yb-50,12,"#555");
+  if(PR.ks>0){ txt("C = "+fmt(PR.C,2)+" mol/L",ER.xr+8,ER.yb-34,11,"#555");
+               txt("V = "+fmt(PR.Vs,1)+" mL",ER.xr+8,ER.yb-20,11,"#555"); }
   wl([[ER.xr+6,ER.yb-50],[ER.xr-28,ER.yb-36]],111,false,"#999",1,0.5);
   txt("éprouvette graduée",TT.xl-8,TT.top+50,12,"#555","right");
   txt("(retournée, pleine d'eau au départ)",TT.xl-8,TT.top+66,11,"#777","right");
@@ -398,7 +407,7 @@ function draw(){
 /* ============ Animation ============ */
 function rate(){ // mL/s de gaz produit
   if(st.phase!=="react") return 0;
-  const Vt=PR.k*st.m/PR.M*Vm; return Vt/PR.tau*Math.exp(-st.ta/PR.tau);
+  const Vt=PR.k*xmax()*Vm; return Vt/PR.tau*Math.exp(-st.ta/PR.tau);
 }
 function step(dt){
   if(st.phase==="drop"){
@@ -421,7 +430,7 @@ function step(dt){
     st.ta+=dt*speed;
     st.frac=1-Math.exp(-st.ta/PR.tau);
     if(st.frac>0.9995){ st.frac=1; st.phase="done"; setMsg("La réaction est terminée."); }
-    const Vt=PR.k*st.m/PR.M*Vm;
+    const Vt=PR.k*xmax()*Vm;
     st.V=Vt*st.frac;
     const r=rate()*speed;
     st.accE+=Math.min(40,r*0.6)*dt+ (st.phase==="react"?dt*2:0);
@@ -500,15 +509,15 @@ for(const id of ["inT","inP"]){ const e=document.getElementById(id); e.addEventL
 /* ============ Mode expert (uniquement sans aucun paramètre dans l'URL) ============ */
 const EXPERT = location.search.length<=1;
 const PRESETS = {
-  "Mg + H⁺ → H₂": {eq:"Mg + 2H^+ -> Mg^2+ + H2", r:"magnésium", M:24.3, k:1, g:"H2", liq:"acide chlorhydrique", as:"ruban", c:"#9a9a9a", m:0.060, tau:4},
-  "Zn + H⁺ → H₂": {eq:"Zn + 2H^+ -> Zn^2+ + H2", r:"zinc", M:65.4, k:1, g:"H2", liq:"acide chlorhydrique", as:"granule", c:"#8c96a0", m:0.200, tau:10},
-  "Fe + H⁺ → H₂": {eq:"Fe + 2H^+ -> Fe^2+ + H2", r:"fer", M:55.8, k:1, g:"H2", liq:"acide chlorhydrique", as:"poudre", c:"#55575a", m:0.150, tau:14},
-  "Al + H⁺ → H₂": {eq:"2Al + 6H^+ -> 2Al^3+ + 3H2", r:"aluminium", M:27.0, k:1.5, g:"H2", liq:"acide chlorhydrique", as:"poudre", c:"#c8c8c8", m:0.050, tau:6},
-  "Al + HO⁻ → H₂": {eq:"2Al + 2HO^- + 6H2O -> 2[Al(OH)4]^- + 3H2", r:"aluminium", M:27.0, k:1.5, g:"H2", liq:"solution de soude", as:"poudre", c:"#c8c8c8", m:0.050, tau:6},
-  "Ca + H₂O → H₂": {eq:"Ca + 2H2O -> Ca^2+ + 2HO^- + H2", r:"calcium", M:40.1, k:1, g:"H2", liq:"eau", as:"granule", c:"#e6e2d6", m:0.080, tau:5},
-  "CaCO₃ + H⁺ → CO₂": {eq:"CaCO3 + 2H^+ -> Ca^2+ + CO2 + H2O", r:"carbonate de calcium", M:100.1, k:1, g:"CO2", liq:"acide chlorhydrique", as:"morceau", c:"#f2efe6", m:0.250, tau:6},
-  "NaHCO₃ + H⁺ → CO₂": {eq:"NaHCO3 + H^+ -> Na^+ + CO2 + H2O", r:"hydrogénocarbonate de sodium", M:84.0, k:1, g:"CO2", liq:"acide chlorhydrique", as:"poudre", c:"#ffffff", m:0.200, tau:3},
-  "Na₂CO₃ + H⁺ → CO₂": {eq:"Na2CO3 + 2H^+ -> 2Na^+ + CO2 + H2O", r:"carbonate de sodium", M:106.0, k:1, g:"CO2", liq:"acide chlorhydrique", as:"poudre", c:"#ffffff", m:0.250, tau:3}
+  "Mg + H⁺ → H₂": {eq:"Mg + 2H^+ -> Mg^2+ + H2", r:"magnésium", M:24.3, k:1, g:"H2", liq:"acide chlorhydrique", as:"ruban", c:"#9a9a9a", m:0.060, ks:2, C:1.00, Vs:20, tau:4},
+  "Zn + H⁺ → H₂": {eq:"Zn + 2H^+ -> Zn^2+ + H2", r:"zinc", M:65.4, k:1, g:"H2", liq:"acide chlorhydrique", as:"granule", c:"#8c96a0", m:0.200, ks:2, C:1.00, Vs:20, tau:10},
+  "Fe + H⁺ → H₂": {eq:"Fe + 2H^+ -> Fe^2+ + H2", r:"fer", M:55.8, k:1, g:"H2", liq:"acide chlorhydrique", as:"poudre", c:"#55575a", m:0.150, ks:2, C:1.00, Vs:20, tau:14},
+  "Al + H⁺ → H₂": {eq:"2Al + 6H^+ -> 2Al^3+ + 3H2", r:"aluminium", M:27.0, k:1.5, g:"H2", liq:"acide chlorhydrique", as:"poudre", c:"#c8c8c8", m:0.050, ks:3, C:1.00, Vs:20, tau:6},
+  "Al + HO⁻ → H₂": {eq:"2Al + 2HO^- + 6H2O -> 2[Al(OH)4]^- + 3H2", r:"aluminium", M:27.0, k:1.5, g:"H2", liq:"solution de soude", as:"poudre", c:"#c8c8c8", m:0.050, ks:1, C:1.00, Vs:20, tau:6},
+  "Ca + H₂O → H₂": {eq:"Ca + 2H2O -> Ca^2+ + 2HO^- + H2", r:"calcium", M:40.1, k:1, g:"H2", liq:"eau", as:"granule", c:"#e6e2d6", m:0.080, ks:0, C:1.00, Vs:20, tau:5},
+  "CaCO₃ + H⁺ → CO₂": {eq:"CaCO3 + 2H^+ -> Ca^2+ + CO2 + H2O", r:"carbonate de calcium", M:100.1, k:1, g:"CO2", liq:"acide chlorhydrique", as:"morceau", c:"#f2efe6", m:0.250, ks:2, C:1.00, Vs:20, tau:6},
+  "NaHCO₃ + H⁺ → CO₂": {eq:"NaHCO3 + H^+ -> Na^+ + CO2 + H2O", r:"hydrogénocarbonate de sodium", M:84.0, k:1, g:"CO2", liq:"acide chlorhydrique", as:"poudre", c:"#ffffff", m:0.200, ks:1, C:1.00, Vs:20, tau:3},
+  "Na₂CO₃ + H⁺ → CO₂": {eq:"Na2CO3 + 2H^+ -> 2Na^+ + CO2 + H2O", r:"carbonate de sodium", M:106.0, k:1, g:"CO2", liq:"acide chlorhydrique", as:"poudre", c:"#ffffff", m:0.250, ks:2, C:1.00, Vs:20, tau:3}
 };
 function encodeP(obj){
   const b=new TextEncoder().encode(JSON.stringify(obj)), kb=new TextEncoder().encode(KEY);
@@ -517,15 +526,15 @@ function encodeP(obj){
 }
 const FIELDS = [ // [clé, libellé, type]
   ["eq","Équation","wide"],["r","Solide (nom)","text"],["M","M solide (g/mol)","num"],["k","mol gaz / mol solide","num"],
-  ["g","Gaz","text"],["liq","Solution","text"],["lc","Couleur solution","color"],["as","Aspect solide","asp"],["c","Couleur solide","color"],
+  ["g","Gaz","text"],["liq","Solution","text"],["C","C solution (mol/L)","num"],["Vs","V solution (mL)","num"],["ks","mol sol. / mol solide (0 = ignoré)","num"],["lc","Couleur solution","color"],["as","Aspect solide","asp"],["c","Couleur solide","color"],
   ["m","Masse m (g)","num"],["ch","Élève choisit m","chk"],["mmin","m min (g)","num"],["mmax","m max (g)","num"],
   ["Vm","Vm (L/mol, 0 = via θ et P)","num"],["T","θ (°C)","num"],["P","P (hPa)","num"],["tp","Afficher θ et P","chk"],
   ["V0","Capacité éprouvette (mL)","num"],["gr","Pas graduation (0=auto)","num"],["tau","τ réaction (s)","num"]
 ];
 function expInfo(){
-  const n=st.m/PR.M, V=PR.k*n*Vm;
+  const n=st.m/PR.M, V=PR.k*xmax()*Vm;
   document.getElementById("xInfo").textContent =
-    "Vm = "+(Vm/1000).toFixed(2)+" L/mol · n(solide) = "+n.toExponential(3)+" mol · V attendu = "+V.toFixed(1)+" mL"
+    "Vm = "+(Vm/1000).toFixed(2)+" L/mol · n(solide) = "+n.toExponential(3)+" mol"+(PR.ks>0?" · n(sol.) = "+(PR.C*PR.Vs/1000).toExponential(3)+" mol":"")+" · limitant : "+(xmax()<n-1e-12?"la solution ⚠":"le solide")+" · V attendu = "+V.toFixed(1)+" mL"
     +(V>Vmax?"  ⚠ dépasse l'éprouvette ("+Vmax.toFixed(0)+" mL max)":"");
 }
 function expLink(){
