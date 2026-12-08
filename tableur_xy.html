@@ -239,6 +239,13 @@ tbody tr.row-sel td { background: #eef3fc; }
   font-size: 13px; font-weight: bold; flex-shrink: 0;
 }
 #trace-btn:hover { background: #1a72c2; }
+#wide-btn {
+  padding: 5px 10px; background: #fff; color: #185FA5;
+  border: 1px solid #185FA5; border-radius: 4px; cursor: pointer;
+  font-size: 13px; font-weight: bold; flex-shrink: 0; white-space: nowrap;
+}
+#wide-btn:hover { background: #e8f1fa; }
+#wide-btn.on { background: #185FA5; color: #fff; }
 #trace-btn:active { transform: scale(0.97); }
 
 .chart-wrap {
@@ -642,6 +649,7 @@ tbody tr.row-sel td { background: #eef3fc; }
       <div class="axis-info" id="axis-info">
         <span class="hint">Cliquez sur les en-têtes pour sélectionner les colonnes à tracer</span>
       </div>
+      <button id="wide-btn" onclick="toggleWideChart()" title="Élargir la courbe (le tableur reste visible, réduit à ses colonnes tracées)">⟷ Élargir</button>
       <button id="trace-btn" onclick="trace()">▶ Tracer</button>
     </div>
     <!-- Barre de styles par série (visible après tracé) -->
@@ -723,6 +731,8 @@ const MAX_Y = (() => {
   const v = parseInt(_p.get('maxcourbes') || _p.get('max_courbes') || '', 10);
   return Number.isFinite(v) ? Math.min(8, Math.max(1, v)) : 3;
 })();
+// Style XKCD du graphique (param ?xkcd=1, désactivé par défaut)
+const XKCD = ['1','true','oui','on'].includes((_p.get('xkcd') || '').toLowerCase());
 let chartDrawn = false;
 let chartScale = null;
 let chartSeries = null;   // série de points pour trendlines
@@ -2569,6 +2579,7 @@ function trace() {
   canvas.width  = overlay.width  = wrap.clientWidth  || 500;
   canvas.height = overlay.height = wrap.clientHeight || 320;
   const ctx = canvas.getContext('2d');
+  if (XKCD) xkcdify(ctx);
 
   const M = { top: 18, right: 100, bottom: 46, left: 60 };
   const W = canvas.width  - M.left - M.right;
@@ -2694,6 +2705,69 @@ function trace() {
 
   // Courbes de tendance
   drawTrendlines(ctx, series, chartScale, yCols);
+}
+
+// ══════════════════════════════════════════
+//  STYLE XKCD (?xkcd=1) : traits tremblés, fond papier, police manuscrite
+//  Les extrémités de chaque segment restent exactes (points de mesure,
+//  graduations) : seul le trait entre deux extrémités ondule. Sur la courbe
+//  (trait épais) l'écart reste < 1 px pour ne pas fausser la lecture.
+// ══════════════════════════════════════════
+const XKCD_FONT = "'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
+const XKCD_PAPER = '#fdfbf3';
+function xkcdify(ctx) {
+  if (ctx._xkcd) return;
+  ctx._xkcd = true;
+  const P = CanvasRenderingContext2D.prototype;
+  const fontDesc = Object.getOwnPropertyDescriptor(P, 'font');
+  let cx = 0, cy = 0;
+  // bruit déterministe (même dessin à chaque redessin)
+  const hash = (a, b, c, d) => {
+    let h = 2166136261 >>> 0;
+    for (const v of [a, b, c, d]) { h ^= Math.round(v * 10) | 0; h = Math.imul(h, 16777619) >>> 0; }
+    return h;
+  };
+  ctx.moveTo = function(x, y) { cx = x; cy = y; P.moveTo.call(this, x, y); };
+  ctx.lineTo = function(x, y) {
+    const dx = x - cx, dy = y - cy, len = Math.hypot(dx, dy);
+    if (len < 6) { P.lineTo.call(this, x, y); cx = x; cy = y; return; }
+    const amp = (this.lineWidth >= 2 ? 0.8 : 3) * Math.min(1, len / 40);
+    const h = hash(cx, cy, x, y);
+    const ph1 = (h % 628) / 100, ph2 = ((h >>> 10) % 628) / 100;
+    const f1 = 1 + (h >>> 20) % 2, f2 = 3 + (h >>> 24) % 3;
+    const nx = -dy / len, ny = dx / len;
+    const n = Math.max(4, Math.round(len / 10));
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      const off = amp * Math.sin(Math.PI * t) *
+        (0.7 * Math.sin(f1 * Math.PI * t + ph1) + 0.3 * Math.sin(f2 * Math.PI * t + ph2));
+      P.lineTo.call(this, cx + dx * t + nx * off, cy + dy * t + ny * off);
+    }
+    cx = x; cy = y;
+  };
+  // Axes (gris foncé) plus épais, comme tracés au feutre
+  ctx.stroke = function(...args) {
+    if (String(this.strokeStyle).toLowerCase() === '#555555' && this.lineWidth < 2) {
+      const lw = this.lineWidth; this.lineWidth = 2.2;
+      P.stroke.apply(this, args); this.lineWidth = lw; return;
+    }
+    P.stroke.apply(this, args);
+  };
+  // Fond blanc plein cadre → papier
+  ctx.fillRect = function(x, y, w, h) {
+    const full = x <= 0 && y <= 0 && w >= this.canvas.width && h >= this.canvas.height;
+    if (full && /^#?(fff|ffffff)$/i.test(String(this.fillStyle).replace('#', ''))) {
+      const old = this.fillStyle; this.fillStyle = XKCD_PAPER;
+      P.fillRect.call(this, x, y, w, h); this.fillStyle = old; return;
+    }
+    P.fillRect.call(this, x, y, w, h);
+  };
+  // Police manuscrite (avec vraies minuscules)
+  Object.defineProperty(ctx, 'font', {
+    configurable: true,
+    get() { return fontDesc.get.call(this); },
+    set(v) { fontDesc.set.call(this, String(v).replace(/(\d+(?:\.\d+)?px)\s.*$/, '$1 ' + XKCD_FONT)); }
+  });
 }
 
 // ══════════════════════════════════════════
@@ -3140,11 +3214,43 @@ function fmtRes(v, perPx) {
     if (!dragging) return;
     dragging = false;
     handle.classList.remove('dragging');
+    if (typeof _wideSavedW !== 'undefined' && _wideSavedW !== null) {
+      _wideSavedW = null;
+      const b = document.getElementById('wide-btn');
+      b.classList.remove('on'); b.textContent = '⟷ Élargir';
+    }
     document.body.style.cursor = '';
     document.body.style.userSelect = '';
     if (chartDrawn) trace();
   });
 })();
+
+// ══════════════════════════════════════════
+//  BOUTON ⟷ ÉLARGIR LA COURBE (le tableur reste visible)
+// ══════════════════════════════════════════
+let _wideSavedW = null;
+function toggleWideChart() {
+  const left = document.querySelector('.left');
+  const btn  = document.getElementById('wide-btn');
+  if (_wideSavedW === null) {
+    _wideSavedW = left.offsetWidth;
+    // Largeur juste suffisante pour voir les colonnes jusqu'à la dernière cochée (au moins 2)
+    const lastC = Math.max(1, ...selectedCols);
+    const ths = document.querySelectorAll('#sheet thead tr:first-child th');
+    let w = 0;
+    for (let i = 0; i <= lastC + 1 && i < ths.length; i++) w += ths[i].offsetWidth; // +1 : colonne des n° de ligne
+    w = Math.max(180, Math.min(w + 22, _wideSavedW));                        // + ascenseur
+    left.style.width = w + 'px';
+    btn.classList.add('on'); btn.textContent = '⟵ Réduire';
+    btn.title = 'Revenir à la largeur précédente du tableur';
+  } else {
+    left.style.width = _wideSavedW + 'px';
+    _wideSavedW = null;
+    btn.classList.remove('on'); btn.textContent = '⟷ Élargir';
+    btn.title = 'Élargir la courbe (le tableur reste visible, réduit à ses colonnes tracées)';
+  }
+  if (chartDrawn) trace();
+}
 
 // ══════════════════════════════════════════
 //  RESIZE FENÊTRE
