@@ -89,7 +89,10 @@
   button:disabled{opacity:.4;cursor:default;transform:none;}
   .carte{margin-bottom:22px;}
   .fn{font-style:normal;padding-right:.05em;}
-  .titreq{font-weight:700;font-size:clamp(15px,2.2vw,18px);margin:4px 4px 6px;color:#3b7dd8;}
+  .titreq{display:inline-block;font-weight:700;font-size:clamp(16px,2.4vw,20px);margin:6px 6px 10px;
+    padding:4px 16px;color:var(--encre);transform:rotate(var(--rot,-2deg));}
+  .titreq::before{background:var(--tc,#ffe27a);border:2.5px solid var(--encre);border-radius:12px;
+    box-shadow:3px 4px 0 rgba(0,0,0,.18);}
   .symb{display:flex;justify-content:center;padding-bottom:6px;margin-bottom:6px;position:relative;}
   .symb::after{content:"";position:absolute;left:8%;right:8%;bottom:0;border-bottom:2.5px dashed #c9c2ae;filter:url(#wob);}
   .symb .eq{font-size:calc(var(--fs)*0.72);color:#555;}
@@ -114,7 +117,7 @@
 </div>
 <template id="tpl">
   <div class="carte">
-    <div class="titreq"></div>
+    <div class="titreq sk"></div>
     <div class="tableau sk">
       <div class="symb"><div class="eq eqs"></div></div>
       <div class="eq eqm"></div>
@@ -264,6 +267,9 @@ function Fenetre(cfg, n, total){
   const q=c=>root.querySelector(c);
   q(".titreq").textContent = total>1 ? "Équation "+(n+1) : "";
   if(total<2) q(".titreq").remove();
+  else { const TC=["#ffd8a8","#b2f2bb","#fcc2d7","#a5d8ff","#d0bfff","#ffec99","#99e9f2"];
+    q(".titreq").style.setProperty("--tc",TC[n%TC.length]);
+    q(".titreq").style.setProperty("--rot",(n%2?2:-2)+"deg"); }
   if(cfg.sym && cfg.sym.includes("=")) renderStatic(q(".eqs"), cfg.sym); else q(".symb").remove();
   const tab=q(".tableau"), eqEl=q(".eqm"), codeBox=q(".codebox"), codeIn=q(".code"), bUndo=q(".bUndo");
   if(!MOVE){ tab.classList.add("locked"); q(".boutons").style.display="none"; }
