@@ -2705,6 +2705,13 @@ function trace() {
 
   // Courbes de tendance
   drawTrendlines(ctx, series, chartScale, yCols);
+
+  // La barre de styles apparaît au 1er tracé et réduit la zone : le canvas est alors
+  // plus haut que la zone visible (graduations x coupées) → on redessine une fois.
+  if (!trace._resizing && wrap.clientHeight && wrap.clientHeight !== canvas.height) {
+    trace._resizing = true;
+    try { trace(); } finally { trace._resizing = false; }
+  }
 }
 
 // ══════════════════════════════════════════
@@ -2715,6 +2722,11 @@ function trace() {
 // ══════════════════════════════════════════
 const XKCD_FONT = "'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
 const XKCD_PAPER = '#fdfbf3';
+// Zone du graphique en papier dès le chargement (avant même le premier tracé)
+if (XKCD) document.addEventListener('DOMContentLoaded', () => {
+  const w = document.getElementById('chart-wrap');
+  if (w) w.style.background = XKCD_PAPER;
+});
 function xkcdify(ctx) {
   if (ctx._xkcd) return;
   ctx._xkcd = true;
@@ -2731,7 +2743,10 @@ function xkcdify(ctx) {
   ctx.lineTo = function(x, y) {
     const dx = x - cx, dy = y - cy, len = Math.hypot(dx, dy);
     if (len < 6) { P.lineTo.call(this, x, y); cx = x; cy = y; return; }
-    const amp = (this.lineWidth >= 2 ? 0.8 : 3) * Math.min(1, len / 40);
+    // Amplitude proportionnelle à la longueur du trait (bien visible sur grand écran).
+    // La bulle de l'aimant lit la vraie droite : le tremblé du dessin ne fausse pas la mesure.
+    const amp = this.lineWidth >= 2 ? Math.min(3, 0.4 + len * 0.008)
+                                    : Math.min(7, 0.8 + len * 0.012);
     const h = hash(cx, cy, x, y);
     const ph1 = (h % 628) / 100, ph2 = ((h >>> 10) % 628) / 100;
     const f1 = 1 + (h >>> 20) % 2, f2 = 3 + (h >>> 24) % 3;
@@ -2745,13 +2760,29 @@ function xkcdify(ctx) {
     }
     cx = x; cy = y;
   };
-  // Axes (gris foncé) plus épais, comme tracés au feutre
+  // Traits façon feutre : axes noirs épais, courbes épaissies, sous-grille supprimée
   ctx.stroke = function(...args) {
-    if (String(this.strokeStyle).toLowerCase() === '#555555' && this.lineWidth < 2) {
-      const lw = this.lineWidth; this.lineWidth = 2.2;
-      P.stroke.apply(this, args); this.lineWidth = lw; return;
-    }
+    const ss = String(this.strokeStyle).toLowerCase().replace(/\s/g, '');
+    if (ss === 'rgba(0,0,0,0.055)') return;                         // grille fine : supprimée
+    const lw = this.lineWidth, col = this.strokeStyle;
+    if (ss === '#555555') { this.lineWidth = 2.8; this.strokeStyle = '#1a1a1a'; }   // axes
+    else if (this._xkArc) { this.lineWidth = lw * 1.15; }                          // marqueurs
+    else if (lw >= 2)     { this.lineWidth = lw * 1.6; }                           // courbes
+    else if (ss === 'rgba(0,0,0,0.13)') { this.lineWidth = 1; this.strokeStyle = 'rgba(0,0,0,0.16)'; } // grille
     P.stroke.apply(this, args);
+    this.lineWidth = lw; this.strokeStyle = col; this._xkArc = false;
+  };
+  // Marqueurs ronds dessinés à main levée (cercle légèrement irrégulier)
+  ctx.arc = function(x, y, r, a0, a1, ccw) {
+    if (r > 8 || ccw) return P.arc.call(this, x, y, r, a0, a1, ccw);
+    this._xkArc = true;
+    const h = hash(x, y, r, 7), n = 14, ph = (h % 628) / 100;
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + (a1 - a0) * i / n;
+      const rr = r * (1 + 0.07 * Math.sin(2 * a + ph) + 0.04 * Math.sin(3 * a + ph * 2));
+      const X = x + rr * Math.cos(a), Y = y + rr * Math.sin(a);
+      i === 0 ? P.lineTo.call(this, X, Y) : P.lineTo.call(this, X, Y);
+    }
   };
   // Fond blanc plein cadre → papier
   ctx.fillRect = function(x, y, w, h) {
@@ -2766,7 +2797,7 @@ function xkcdify(ctx) {
   Object.defineProperty(ctx, 'font', {
     configurable: true,
     get() { return fontDesc.get.call(this); },
-    set(v) { fontDesc.set.call(this, String(v).replace(/(\d+(?:\.\d+)?px)\s.*$/, '$1 ' + XKCD_FONT)); }
+    set(v) { fontDesc.set.call(this, String(v).replace(/(\d+(?:\.\d+)?)px\s.*$/, (m, n) => n + 'px ' + XKCD_FONT)); }
   });
 }
 
