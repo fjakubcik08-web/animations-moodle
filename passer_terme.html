@@ -66,6 +66,17 @@
   button.b3::before{background:#b2f2bb;}
   button.b3{font-weight:700;}
   button.b4::before{background:#a5d8ff;}
+  [hidden]{display:none!important;}
+  .boum{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
+    pointer-events:none;animation:boumIn .45s cubic-bezier(.2,1.6,.4,1);}
+  .boum svg{height:96%;max-width:96%;filter:drop-shadow(0 0 0 transparent);}
+  .boum.ko{animation:boumIn .45s cubic-bezier(.2,1.6,.4,1), secoue .4s .45s;}
+  .boum.fin{animation:boumOut .45s ease-in forwards;}
+  .boum .rayons{animation:tourne 1.7s linear;transform-origin:200px 130px;}
+  @keyframes boumIn{0%{transform:scale(0) rotate(-25deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+  @keyframes boumOut{to{transform:scale(1.4);opacity:0}}
+  @keyframes secoue{0%,100%{transform:translateX(0)}20%{transform:translateX(-10px) rotate(-2deg)}40%{transform:translateX(9px) rotate(2deg)}60%{transform:translateX(-6px)}80%{transform:translateX(4px)}}
+  @keyframes tourne{to{transform:rotate(25deg)}}
   .verdict{margin-top:10px;font-size:17px;font-weight:700;}
   .verdict.ok{color:#2f9e44;} .verdict.ko{color:#d6336c;}
   button:hover{transform:rotate(-1.5deg);}
@@ -127,7 +138,8 @@
 "use strict";
 /* ---------- Paramètres URL ----------
    ?p=<base64(xor(json))>  clé propre à cette animation
-   json : {"eqs":[{"sym":"C_m*V_m=C_f*V_f","eq":"7*V_m=2*150","inc":"V_m"}, ...],"move":1}
+   json : {"eqs":[{"sym":"C_m*V_m=C_f*V_f","eq":"7*V_m=2*150","inc":"V_m","fb":1}, ...],"move":1,"fb":0}
+          fb global = bouton Vérifier partout ; fb dans une équation = seulement pour celle-ci
           (ancien format accepté : {"eq":"...","inc":"...","sym":"...","move":1})
    En clair (prioritaires, répétables dans l'ordre) : ?sym=...&eq=...&inc=...&move=0|1
    Syntaxe : facteurs séparés par * ; dénominateur après / ; indice avec _
@@ -206,6 +218,39 @@ function renderStatic(host, eq){
     host.appendChild(side);
     if(si===0) host.appendChild(el("span","egal","="));
   });
+}
+
+/* ---------- Bulle BD (bouton Vérifier) ---------- */
+function etoile(n, r1, r2, cx, cy, ky){
+  const pts=[];
+  for(let k=0;k<2*n;k++){
+    const r=(k%2?r2:r1)*(0.88+Math.random()*0.24), a=Math.PI*k/n - Math.PI/2;
+    pts.push((cx+r*Math.cos(a)).toFixed(1)+","+(cy+ky*r*Math.sin(a)).toFixed(1));
+  }
+  return pts.join(" ");
+}
+function boum(host, ok){
+  host.querySelectorAll(".boum").forEach(b=>b.remove());
+  const c1 = ok ? "#ffd43b" : "#ff6b6b", c2 = ok ? "#ff922b" : "#c92a2a";
+  const mot = ok ? "Bravo !" : "Oups !";
+  const sous = ok ? "équation résolue" : "pas encore résolue";
+  const d=document.createElement("div"); d.className="boum "+(ok?"ok":"ko");
+  d.innerHTML=`<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid meet">
+    <defs><pattern id="dots${ok?1:0}" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="5" cy="5" r="2.2" fill="${c2}" opacity=".55"/></pattern></defs>
+    <g class="rayons">${Array.from({length:18},(_,k)=>{const a=k*20*Math.PI/180;
+      return `<line x1="${200+150*Math.cos(a)}" y1="${130+105*Math.sin(a)}" x2="${200+205*Math.cos(a)}" y2="${130+140*Math.sin(a)}" stroke="#2b2b2b" stroke-width="4" stroke-linecap="round"/>`;}).join("")}</g>
+    <polygon points="${etoile(14,180,118,200,128,0.66)}" fill="#2b2b2b" transform="translate(7,8)"/>
+    <polygon points="${etoile(14,180,118,200,128,0.66)}" fill="${c1}" stroke="#2b2b2b" stroke-width="6" stroke-linejoin="round"/>
+    <ellipse cx="200" cy="130" rx="125" ry="78" fill="url(#dots${ok?1:0})"/>
+    <g transform="rotate(${ok?-8:6} 200 125)">
+      <text x="200" y="138" text-anchor="middle" font-size="70" font-weight="900" fill="#fff"
+        stroke="#2b2b2b" stroke-width="7" paint-order="stroke" style="font-family:var(--FONT)">${mot}</text>
+      <text x="200" y="178" text-anchor="middle" font-size="22" font-weight="700" fill="#2b2b2b"
+        style="font-family:var(--FONT)">${sous}</text>
+    </g></svg>`;
+  host.appendChild(d);
+  setTimeout(()=>{ d.classList.add("fin"); setTimeout(()=>d.remove(),450); }, 1700);
 }
 
 /* ---------- Une fenêtre = une équation ---------- */
@@ -322,10 +367,11 @@ function Fenetre(cfg, n, total){
   const codeEtat=st=>fnvCode("PT|"+EQ+"|"+INC+"|"+(estResolu(st)?"OK":canon(st)));
   window.__codes[n]=()=>codeEtat(state);
   const verdict=q(".verdict");
-  if(FB){ const bv=q(".bVerif"); bv.hidden=false;
+  if(FB || cfg.fb==1 || cfg.fb==="1"){ const bv=q(".bVerif"); bv.hidden=false;
     bv.onclick=()=>{ const ok=estResolu(state); verdict.hidden=false;
       verdict.className="verdict "+(ok?"ok":"ko");
-      verdict.textContent= ok ? "✔ Bravo, l'équation est résolue !" : "✘ Pas encore : l'inconnue doit être seule et l'égalité doit rester vraie."; }; }
+      verdict.textContent= ok ? "✔ Bravo, l'équation est résolue !" : "✘ Pas encore : l'inconnue doit être seule et l'égalité doit rester vraie.";
+      boum(tab, ok); }; }
   const cacher=()=>{ codeBox.hidden=true; verdict.hidden=true; };
 
   bUndo.onclick=()=>{ if(history.length){ state=history.pop(); cacher(); render(); } };
