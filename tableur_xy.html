@@ -288,6 +288,7 @@ tbody tr.row-sel td { background: #eef3fc; }
 }
 .tl-remove:hover { background: #fff0f0; border-color: #e08080; color: #c0392b; }
 
+#sheet td.cell-bad, #sheet td.cell-bad input { background: #ffd6d6 !important; }
 .msg { font-size: 12px; padding: 4px 8px; border-radius: 3px; display: none; flex-shrink: 0; }
 .msg.err { background: #fff0f0; color: #c0392b; border: 1px solid #f5c6cb; display: block; }
 
@@ -1644,6 +1645,7 @@ function buildTable() {
       });
       inp.addEventListener('input', function() {
         if (this.readOnly) return;
+        this.closest('td').classList.remove('cell-bad');
         pushUndo();
         data[+this.dataset.r][+this.dataset.c] = this.value;
         recomputeFormulas();
@@ -2241,10 +2243,55 @@ function pasteBlock(r0, c0, rows, headers = []) {
 // ══════════════════════════════════════════
 //  MESSAGE
 // ══════════════════════════════════════════
-function showMsg(txt, type) {
+let _msgTimer = null;
+function showMsg(txt, type, ms) {
   const el = document.getElementById('msg');
   el.textContent = txt; el.className = 'msg ' + type;
-  setTimeout(() => { el.className = 'msg'; }, 3500);
+  clearTimeout(_msgTimer);
+  _msgTimer = setTimeout(() => { el.className = 'msg'; }, ms || 3500);
+}
+
+// ══════════════════════════════════════════
+//  DIAGNOSTIC DES VALEURS NON NUMÉRIQUES
+// ══════════════════════════════════════════
+// Rend visibles les caractères invisibles ou trompeurs d'une cellule
+function describeCell(v) {
+  let out = '';
+  for (const ch of String(v)) {
+    const cp = ch.codePointAt(0);
+    const visible = (cp >= 0x20 && cp < 0x7F) || (cp >= 0xA1 && cp <= 0x24F && cp !== 0xAD);
+    out += visible ? ch : '\u27E8U+' + cp.toString(16).toUpperCase().padStart(4, '0') + '\u27E9';
+  }
+  return out;
+}
+// Liste les cellules non vides mais illisibles comme nombre dans les colonnes tracées
+function findBadCells(cols) {
+  const bad = [];
+  for (const c of cols) {
+    for (let r = 0; r < nRows; r++) {
+      const v = data[r][c];
+      if (v === undefined || v === null || String(v).trim() === '') continue;
+      if (isNaN(parseNum(v))) { bad.push({ r, c, v }); continue; }
+      // Lu partiellement : il reste d'autres chiffres après le nombre (ex. « 0 1,333 » collé dans une seule cellule)
+      const m = String(v).trim().replace(',', '.').match(/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/);
+      if (m && /\d/.test(String(v).trim().slice(m[0].length))) bad.push({ r, c, v });
+    }
+  }
+  return bad;
+}
+function badCellsText(bad, max) {
+  const list = bad.slice(0, max).map(b =>
+    'ligne ' + (b.r + 1) + ', colonne ' + (colNames[b.c] || ('col' + (b.c + 1))) +
+    ' : « ' + describeCell(b.v) + ' »');
+  return list.join(' ; ') + (bad.length > max ? ' ; … (+' + (bad.length - max) + ')' : '');
+}
+// Surligne en rouge les cellules non numériques des colonnes tracées
+function markBadCells(bad) {
+  document.querySelectorAll('#sheet tbody td.cell-bad').forEach(td => td.classList.remove('cell-bad'));
+  bad.forEach(b => {
+    const inp = document.querySelector(`#sheet tbody input[data-r="${b.r}"][data-c="${b.c}"]`);
+    if (inp) inp.closest('td').classList.add('cell-bad');
+  });
 }
 
 // ══════════════════════════════════════════
@@ -2503,8 +2550,18 @@ function trace() {
     return pts;
   }).filter(pts => pts.length >= 2);
 
-  if (series.length === 0)
-    return showMsg('Il faut au moins 2 points valides par série.', 'err');
+  const badCells = findBadCells([xCol, ...yCols]);
+  markBadCells(badCells);
+
+  if (series.length === 0) {
+    if (badCells.length)
+      return showMsg('Valeur(s) mal écrite(s) — ' + badCellsText(badCells, 4) +
+        '. Efface la cellule et retape le nombre au clavier.', 'err', 12000);
+    return showMsg('Il faut au moins 2 points valides par série : vérifie que les colonnes cochées contiennent bien tes valeurs, sur les mêmes lignes.', 'err', 8000);
+  }
+  if (badCells.length)
+    showMsg('Attention, valeur(s) mal écrite(s), ignorée(s) ou mal lue(s) — ' + badCellsText(badCells, 4) +
+      '. Efface la cellule et retape le nombre au clavier.', 'err', 12000);
 
   const wrap = document.getElementById('chart-wrap');
   const canvas = document.getElementById('chart-canvas');
