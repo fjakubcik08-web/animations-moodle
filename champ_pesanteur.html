@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Champ de pesanteur</title>
+<style>
+  :root{ --ink:#2b2b2b; --paper:#fbf8ef; --blue:#2f6fb3; --red:#d62728; }
+  html,body{ margin:0; padding:0; background:var(--paper); color:var(--ink);
+    font-family:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;
+    overflow-x:hidden; overflow-y:auto; }
+  #wrap{ max-width:1000px; margin:0 auto; padding:6px; box-sizing:border-box; position:relative; }
+  #cv{ display:block; width:100%; aspect-ratio:3/2; border:2px solid var(--ink);
+    border-radius:6px 9px 7px 8px; background:var(--paper); touch-action:none; cursor:crosshair; }
+  #bar{ display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin-top:8px; }
+  .grp{ display:flex; align-items:center; gap:6px; flex-wrap:nowrap; }
+  #zoom{ width:clamp(140px,30vw,300px); accent-color:var(--blue); }
+  button{ font:inherit; font-size:15px; background:#fff; color:var(--ink); border:2px solid var(--ink);
+    border-radius:8px 5px 9px 6px; padding:3px 10px; cursor:pointer; box-shadow:2px 2px 0 var(--ink); }
+  button:active{ transform:translate(1px,1px); box-shadow:1px 1px 0 var(--ink); }
+  button.on{ background:#ffe9a8; }
+  input.ro{ font:inherit; font-size:15px; width:7.5em; border:2px solid var(--ink); border-radius:6px 4px 7px 5px;
+    background:#fff; padding:2px 5px; color:var(--ink); }
+  #help{ position:absolute; left:4%; right:4%; top:8%; background:#fff; border:2px solid var(--ink);
+    border-radius:10px 7px 12px 8px; box-shadow:4px 4px 0 var(--ink); padding:12px 18px; display:none;
+    max-height:80%; overflow:auto; font-size:15px; line-height:1.45; z-index:5; }
+  #help h2{ color:var(--red); text-align:center; margin:4px 0 10px; font-size:20px; font-weight:normal; }
+  #help .key{ color:var(--red); }
+  #help button{ float:right; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div id="help">
+    <button id="hclose">✕</button>
+    <h2>Le champ de pesanteur</h2>
+    <p>Le champ de pesanteur est radial (orienté vers le centre de la Terre) et son intensité g dépend de l'altitude.
+      La valeur de g varie très peu d'un point à un autre de la surface du globe (elle est un peu plus faible à l'équateur,
+      en partie à cause de l'aplatissement aux pôles).</p>
+    <p class="key">On peut cependant considérer que le champ de pesanteur est uniforme (même sens, même direction, même norme)
+      dans une région de l'espace de dimensions petites par rapport à celles de la Terre (par exemple un volume de 1 km de côté).</p>
+    <p>Utilise le zoom (curseur, molette ou boutons) pour observer l'évolution du champ de pesanteur.
+      Clique ou fais glisser la cible ⌖ : l'altitude h et l'intensité g de la pesanteur en ce point sont indiquées sous l'animation.
+      Les vecteurs rouges représentent le vecteur champ de pesanteur au point considéré.</p>
+  </div>
+  <div id="bar">
+    <div class="grp" id="gzoom">
+      <button id="zout" title="Dézoomer">−</button>
+      <span>zoom</span>
+      <input type="range" id="zoom" min="0" max="1000" value="0">
+      <button id="zin" title="Zoomer">+</button>
+      <button id="auto" title="Plongée automatique">▶ plongée</button>
+    </div>
+    <div class="grp" id="gval">
+      <span>g =</span><input class="ro" id="gout" readonly><span>m/s²</span>
+      <span>&nbsp;h =</span><input class="ro" id="hout" readonly><span>km</span>
+    </div>
+    <div class="grp"><button id="hbtn">?</button></div>
+  </div>
+</div>
+<script>
+"use strict";
+/* ================== Paramètres (URL) ==================
+   ?p=... : JSON {z,lab,val,dec,move} XOR clé "PesanteurG2026" puis base64url.
+   Les paramètres en clair (?z=30&lab=0...) l'emportent sur p.
+   z   : zoom initial 0..100 (0 = Terre entière, 100 = ~0,2 km)  [0]
+   lab : valeurs de g écrites à côté des vecteurs (1/0)           [1]
+   val : affichage g et h de la cible (1/0)                       [1]
+   dec : décor animé (ISS, satellite, avion) (1/0)                [1]
+   move: 1 = zoom manipulable, 0 = image figée au zoom z          [1]
+*/
+const KEY = "PesanteurG2026";
+function decodeP(s){
+  try{
+    s = s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='=';
+    const bin = atob(s); const k = new TextEncoder().encode(KEY);
+    const b = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) b[i] = bin.charCodeAt(i) ^ k[i%k.length];
+    return JSON.parse(new TextDecoder().decode(b));
+  }catch(e){ return {}; }
+}
+const Q = new URLSearchParams(location.search);
+const P = Object.assign({z:0,lab:1,val:1,dec:1,move:1}, Q.get('p') ? decodeP(Q.get('p')) : {});
+for(const k of ['z','lab','val','dec','move']) if(Q.has(k)) P[k] = Number(Q.get(k));
+window.__P = P;
+
+/* ================== Physique ================== */
+const R = 6371;                 // km
+const G0 = 9.81;                // m/s² à la surface
+const gOf = r => r >= R ? G0*(R/r)*(R/r) : G0*r/R;
+const WMAX = 60000, WMIN = 0.2; // largeur de vue (km)
+const widthOf = z => Math.exp(Math.log(WMAX) + (Math.log(WMIN)-Math.log(WMAX))*z);
+
+/* ================== Canvas ================== */
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const FONT = "'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
+let CW=600, CH=400, DPR=1;
+function resize(){
+  DPR = window.devicePixelRatio||1;
+  CW = cv.clientWidth; CH = cv.clientHeight || CW*2/3;
+  cv.width = Math.round(CW*DPR); cv.height = Math.round(CH*DPR);
+}
+new ResizeObserver(resize).observe(cv); resize();
+
+/* ---- trait XKCD : bruit lisse perpendiculaire, qui « bout » lentement ---- */
+let boil = 0;
+function hash(a,b){ let h = Math.sin(a*127.1 + b*311.7 + boil*74.7)*43758.5453; return h - Math.floor(h); }
+function wobblyPath(pts, amp, seed){
+  // pts : points écran ; on subdivise tous les ~14 px
+  const out=[]; let u=0;
+  const p1=hash(seed,1)*6.28, p2=hash(seed,2)*6.28, f1=0.045+0.02*hash(seed,3), f2=0.11+0.04*hash(seed,4);
+  for(let i=0;i<pts.length-1;i++){
+    const [x0,y0]=pts[i],[x1,y1]=pts[i+1];
+    const L=Math.hypot(x1-x0,y1-y0); if(L<1e-9) continue;
+    const nx=-(y1-y0)/L, ny=(x1-x0)/L;
+    const n=Math.max(1,Math.ceil(L/14));
+    for(let j=0;j<=n;j++){
+      if(j===0 && i>0) continue;
+      const t=j/n, uu=u+t*L;
+      const o=amp*(Math.sin(uu*f1+p1)+0.5*Math.sin(uu*f2+p2));
+      out.push([x0+(x1-x0)*t+nx*o, y0+(y1-y0)*t+ny*o]);
+    }
+    u+=L;
+  }
+  return out;
+}
+function strokePts(pts, amp, seed, close){
+  const w = wobblyPath(close? pts.concat([pts[0]]) : pts, amp, seed);
+  if(!w.length) return;
+  ctx.beginPath(); ctx.moveTo(w[0][0],w[0][1]);
+  for(let i=1;i<w.length;i++) ctx.lineTo(w[i][0],w[i][1]);
+  if(close) ctx.closePath();
+}
+function line(x0,y0,x1,y1,amp,seed){ strokePts([[x0,y0],[x1,y1]],amp,seed,false); ctx.stroke(); }
+
+function arrow(x0,y0,x1,y1,color,seed){
+  const L=Math.hypot(x1-x0,y1-y0); if(L<2) return;
+  const ux=(x1-x0)/L, uy=(y1-y0)/L, hs=Math.min(11, 4+L*0.25);
+  ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=2.4; ctx.lineCap='round'; ctx.lineJoin='round';
+  line(x0,y0,x1-ux*hs*0.6,y1-uy*hs*0.6,0.9,seed);
+  const j=(hash(seed,9)-0.5)*1.5;
+  ctx.beginPath();
+  ctx.moveTo(x1+j,y1);
+  ctx.lineTo(x1-ux*hs-uy*hs*0.45, y1-uy*hs+ux*hs*0.45+j);
+  ctx.lineTo(x1-ux*hs*0.7+(hash(seed,8)-0.5), y1-uy*hs*0.7);
+  ctx.lineTo(x1-ux*hs+uy*hs*0.45, y1-uy*hs-ux*hs*0.45-j);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+}
+
+/* ================== Vue ================== */
+let zoom = Math.min(1,Math.max(0,(P.z||0)/100));
+let view = {};
+function computeView(){
+  const Wk = widthOf(zoom), s = CW/Wk, Hk = CH/s;
+  const k = 1/(1+Math.pow(Wk/(3*R),2));       // 0 : Terre centrée ; 1 : surface en bas de l'écran
+  const cy = R*k + 0.12*Hk*k;
+  view = {Wk,Hk,s,cx:0,cy};
+}
+const toS = (x,y)=>[CW/2+(x-view.cx)*view.s, CH/2-(y-view.cy)*view.s];
+const toW = (sx,sy)=>[view.cx+(sx-CW/2)/view.s, view.cy-(sy-CH/2)/view.s];
+
+function niceStep(v){ const e=Math.pow(10,Math.floor(Math.log10(v))); const m=v/e;
+  return (m<=1?1:m<=2?2:m<=5?5:10)*e; }
+function fmtNum(v,sig){ // virgule française
+  let s=Number(v.toPrecision(sig)); return String(s).replace('.',',');
+}
+function fmtLen(km){ return km>=1 ? fmtNum(km,4)+' km' : fmtNum(km*1000,4)+' m'; }
+
+/* ---- contour de la Terre (continents fixes en coordonnées angulaires) ---- */
+const CONT = [ // [angle centre, demi-largeur angulaire, rayon relatif du blob, décalage radial]
+  [0.6,0.35,0.30,0.45],[2.2,0.4,0.28,0.35],[3.6,0.25,0.22,0.55],[4.8,0.45,0.25,0.3],[1.4,0.2,0.15,0.75]];
+function viewAngles(){
+  const {Wk,Hk,cx,cy}=view;
+  const x0=cx-Wk/2,x1=cx+Wk/2,y0=cy-Hk/2,y1=cy+Hk/2;
+  const inside = x0<=0&&x1>=0&&y0<=0&&y1>=0;
+  const dx=Math.max(x0,0,-x1)===0?0:Math.min(Math.abs(x0),Math.abs(x1));
+  const ddx = (x0<=0&&x1>=0)?0:Math.min(Math.abs(x0),Math.abs(x1));
+  const ddy = (y0<=0&&y1>=0)?0:Math.min(Math.abs(y0),Math.abs(y1));
+  const rmin = inside?0:Math.hypot(ddx,ddy);
+  const corners=[[x0,y0],[x1,y0],[x0,y1],[x1,y1]];
+  const rmax=Math.max(...corners.map(c=>Math.hypot(c[0],c[1])));
+  if(inside) return {full:true,a0:-Math.PI,a1:Math.PI,rmin,rmax};
+  const as=corners.map(c=>Math.atan2(c[1],c[0]));
+  return {full:false,a0:Math.min(...as),a1:Math.max(...as),rmin,rmax};
+}
+
+function drawEarth(va){
+  const {s}=view, Rpx=R*s;
+  const close = Rpx > 3*CW;
+  // contour : points tous les ~16 px sur l'arc visible
+  const a0 = va.full?-Math.PI:va.a0-0.02*(va.a1-va.a0), a1 = va.full?Math.PI:va.a1+0.02*(va.a1-va.a0);
+  const n = Math.min(4000, Math.max(96, Math.ceil((a1-a0)*Rpx/16)));
+  const pts=[];
+  for(let i=0;i<=n;i++){ const a=a0+(a1-a0)*i/n; pts.push(toS(R*Math.cos(a),R*Math.sin(a))); }
+  if(va.full) pts.pop();
+  const w = wobblyPath(va.full?pts.concat([pts[0]]):pts, 0.9, 11);
+  ctx.beginPath(); ctx.moveTo(w[0][0],w[0][1]); for(const p of w) ctx.lineTo(p[0],p[1]);
+  if(!va.full){ const lastX=w[w.length-1][0]; if(lastX<w[0][0]){ ctx.lineTo(-40,CH+40); ctx.lineTo(CW+40,CH+40);} else { ctx.lineTo(CW+40,CH+40); ctx.lineTo(-40,CH+40);} }
+  ctx.closePath();
+  ctx.fillStyle = '#bcd8f0'; ctx.fill();
+  // hachures de sol en vue rapprochée
+  if(close){
+    ctx.save(); ctx.clip();
+    // vagues (mer) qui défilent
+    ctx.strokeStyle='rgba(47,111,179,0.45)'; ctx.lineWidth=1.4;
+    const ySurf = toS(0,R)[1];
+    for(let k=1;k*20+ySurf<CH+20;k++){
+      const yy=ySurf+k*20, off=((tAnim*(k%2?14:-10))%60+60)%60 - 60 + (k%2)*30;
+      for(let x=off; x<CW+60; x+=60){
+        ctx.beginPath(); ctx.moveTo(x,yy);
+        ctx.quadraticCurveTo(x+7,yy-5,x+14,yy); ctx.quadraticCurveTo(x+21,yy+5,x+28,yy); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  } else {
+    // continents
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(w[0][0],w[0][1]); for(const p of w) ctx.lineTo(p[0],p[1]); ctx.closePath(); ctx.clip();
+    ctx.fillStyle='#bfe0a2'; ctx.strokeStyle='#5c7d43'; ctx.lineWidth=1.3;
+    CONT.forEach((c,ci)=>{
+      const [ac,da,rb,rr]=c; const cpts=[];
+      const ccx=R*rr*Math.cos(ac), ccy=R*rr*Math.sin(ac);
+      for(let i=0;i<14;i++){ const t=i/14*6.283; const rad=R*rb*(1+0.35*Math.sin(3*t+ci)+0.15*Math.cos(5*t+2*ci));
+        pts.length=0; cpts.push(toS(ccx+rad*Math.cos(t)*(1+da), ccy+rad*Math.sin(t))); }
+      strokePts(cpts,1,30+ci,true); ctx.fill(); ctx.stroke();
+    });
+    ctx.restore();
+  }
+  ctx.strokeStyle='#2b2b2b'; ctx.lineWidth=2.2;
+  ctx.beginPath(); ctx.moveTo(w[0][0],w[0][1]); for(const p of w) ctx.lineTo(p[0],p[1]); if(va.full) ctx.closePath(); ctx.stroke();
+  if(!close && Rpx>25){
+    ctx.fillStyle='#2b2b2b'; ctx.font=`${Math.max(12,Math.min(18,Rpx*0.22))}px ${FONT}`; ctx.textAlign='center';
+    const [ex,ey]=toS(0,0); ctx.fillText('Terre', ex, ey+5);
+  }
+}
+
+/* ---- lignes de champ + vecteurs ---- */
+function drawField(va){
+  const {s}=view;
+  const rref = Math.max(R, va.rmin, view.cy - view.Hk/2 > R ? view.cy - view.Hk/2 : R);
+  const rc = Math.max(R, Math.hypot(view.cx,view.cy));
+  const dIdeal = (Math.min(130, CW/4.5))/s/rc;       // espacement angulaire voulu
+  let N=16; while(2*Math.PI/N > dIdeal) N*=2;
+  const da=2*Math.PI/N;
+  const i0=Math.floor((va.a0)/da)-1, i1=Math.ceil((va.a1)/da)+1;
+  const rLineMin = Math.max(va.rmin, 0), rLineMax = va.rmax;
+  // pas radial des vecteurs
+  const dr = niceStep(Math.max(90, CH/5.5)/s);
+  // référence de longueur : g au point visible le plus proche (au-dessus du sol)
+  const rnear = Math.max(R, va.rmin);
+  const Lmax = Math.min(85, Math.max(30, dr*s*0.55));
+  const items=[];
+  for(let i=i0;i<=i1;i++){
+    const a=i*da, c=Math.cos(a), sn=Math.sin(a);
+    // ligne de champ
+    const r0 = Math.max(rLineMin, R), r1 = rLineMax;
+    const pA=toS(r0*c,r0*sn), pB=toS(r1*c,r1*sn);
+    ctx.strokeStyle='rgba(60,60,60,0.55)'; ctx.lineWidth=1.3;
+    line(pA[0],pA[1],pB[0],pB[1],0.8, (i%100000)+0.5);
+    // vecteurs
+    const n0=Math.max(1,Math.ceil((Math.max(rLineMin,R)-R)/dr)), n1=Math.floor((r1-R)/dr);
+    for(let n=n0;n<=n1 && n-n0<60;n++){
+      const r=R+n*dr, g=gOf(r);
+      const [tx,ty]=toS(r*c,r*sn);
+      if(tx<-60||tx>CW+60||ty<-60||ty>CH+60) continue;
+      items.push([tx,ty,c,sn,g,i*1000+n]);
+    }
+  }
+  const gm = Math.max(1e-9,...items.map(it=>it[4]));
+  for(const it of items){ const Lpx=Math.max(5, Lmax*it[4]/gm);
+    arrow(it[0],it[1],it[0]-it[2]*Lpx,it[1]+it[3]*Lpx,'#d62728',it[5]); }
+  if(P.lab){
+    ctx.fillStyle='#555'; ctx.font=`11px ${FONT}`; ctx.textAlign='left';
+    for(const it of items) ctx.fillText(fmtNum(it[4],3)+' m/s²', it[0]+5, it[1]+3);
+  }
+}
+
+/* ---- décor animé ---- */
+let tAnim=0;
+function sat(x,y,ang,scale,label){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(ang);
+  ctx.strokeStyle='#2b2b2b'; ctx.fillStyle='#fff'; ctx.lineWidth=1.6;
+  strokePts([[-4*scale,-3*scale],[4*scale,-3*scale],[4*scale,3*scale],[-4*scale,3*scale]],0.5,77,true); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='#9ec3e6';
+  for(const sx of [-1,1]){ strokePts([[sx*5*scale,-2*scale],[sx*14*scale,-2*scale],[sx*14*scale,2*scale],[sx*5*scale,2*scale]],0.5,78+sx,true); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+  if(label){ ctx.fillStyle='#2b2b2b'; ctx.font=`13px ${FONT}`; ctx.textAlign='left'; ctx.fillText(label,x+12*scale+4,y-6); }
+}
+function plane(x,y,ang){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(ang);
+  ctx.strokeStyle='#2b2b2b'; ctx.fillStyle='#fff'; ctx.lineWidth=1.6;
+  strokePts([[-16,0],[-12,-3],[12,-3],[17,0],[12,3],[-12,3]],0.5,91,true); ctx.fill(); ctx.stroke();
+  strokePts([[-2,-3],[-8,-12],[-4,-12],[4,-3]],0.4,92,true); ctx.fill(); ctx.stroke();
+  strokePts([[-12,-3],[-16,-9],[-13,-9],[-9,-3]],0.4,93,true); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle='#2b2b2b'; ctx.font=`13px ${FONT}`; ctx.textAlign='left'; ctx.fillText('avion',x+16,y-10);
+}
+/* ---- le Belem (trois-mâts, ~58 m) à l'échelle, sur la mer ---- */
+function drawBelem(){
+  const s=view.s; if(58/1000*s < 8) return;
+  const u0 = 40*Math.sin(tAnim/18);             // dérive lente (m)
+  const bob = 0.4*Math.sin(tAnim*1.7);          // tangage léger
+  const P2 = (u,v)=>{ const a=Math.PI/2-(u0+u)/1000/R, r=R+(v+bob)/1000; return toS(r*Math.cos(a),r*Math.sin(a)); };
+  ctx.lineJoin='round'; ctx.lineCap='round';
+  const lw=Math.max(1.2,Math.min(2.4,s*0.004));
+  // voiles
+  ctx.fillStyle='#fffdf6'; ctx.strokeStyle='#2b2b2b'; ctx.lineWidth=lw*0.8;
+  for(const [m,hm] of [[-17,30],[-1,34],[15,31]]){
+    for(const [v0,v1,w0,w1] of [[10,16,8,7],[17,23,7,6],[24,hm-3,6,4]]){
+      strokePts([P2(m-w0,v0),P2(m+w0,v0),P2(m+w1,v1),P2(m-w1,v1)],0.4,m*10+v0,true); ctx.fill(); ctx.stroke();
+    }
+  }
+  // foc
+  strokePts([P2(29,7),P2(40,6),P2(15,28)],0.4,333,true); ctx.fill(); ctx.stroke();
+  // mâts + beaupré
+  ctx.lineWidth=lw;
+  for(const [m,hm] of [[-17,30],[-1,34],[15,31]]){ const a=P2(m,4),b=P2(m,hm); line(a[0],a[1],b[0],b[1],0.3,m); }
+  { const a=P2(26,6),b=P2(40,9); line(a[0],a[1],b[0],b[1],0.3,77); }
+  // coque
+  ctx.fillStyle='#e9e3d4'; ctx.lineWidth=lw;
+  strokePts([P2(-29,6),P2(28,6),P2(30,7),P2(24,-3),P2(-25,-3),P2(-30,2)],0.5,444,true); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle='#d62728'; ctx.lineWidth=lw*0.8;
+  { const a=P2(-27,1),b=P2(26,1); line(a[0],a[1],b[0],b[1],0.3,445); }
+  if(58/1000*s > 40){
+    const t=P2(0,38); ctx.fillStyle='#2b2b2b'; ctx.font=`13px ${FONT}`; ctx.textAlign='center';
+    ctx.fillText('le Belem (58 m)', t[0], t[1]-4);
+  }
+}
+function onScreen(p,m){ return p[0]>-m&&p[0]<CW+m&&p[1]>-m&&p[1]<CH+m; }
+function drawDecor(){
+  if(!P.dec) return;
+  // satellite GPS (20 200 km), tour en 90 s
+  const rg=R+20200, ag=Math.PI/2+0.9 + tAnim*2*Math.PI/90;
+  const pg=toS(rg*Math.cos(ag),rg*Math.sin(ag));
+  if(onScreen(pg,40)) sat(pg[0],pg[1],-ag,1,'satellite GPS');
+  // ISS (408 km), tour en 30 s
+  const ri=R+408, ai=Math.PI/2+2.2 - tAnim*2*Math.PI/30;
+  const pi=toS(ri*Math.cos(ai),ri*Math.sin(ai));
+  if(onScreen(pi,40) && view.Wk<40000) sat(pi[0],pi[1],-ai+Math.PI/2,0.9,'ISS');
+  // avion (10 km), traverse le haut du globe (périodique)
+  const rp=R+10, span=Math.max(view.Wk*1.6, 30)/rp;
+  const ph=((tAnim/25)%1);
+  const ap=Math.PI/2 + span/2 - ph*span;
+  const pp=toS(rp*Math.cos(ap),rp*Math.sin(ap));
+  if(onScreen(pp,40) && view.Wk<3000) plane(pp[0],pp[1],-(ap-Math.PI/2)+Math.PI);
+}
+
+/* ---- cible (sonde) ---- */
+let probe = {fx:0.5, fy:0.22};
+function drawProbe(){
+  const sx=probe.fx*CW, sy=probe.fy*CH;
+  const [x,y]=toW(sx,sy); const r=Math.hypot(x,y);
+  ctx.strokeStyle='#2f6fb3'; ctx.lineWidth=2;
+  line(sx-14,sy,sx-4,sy,0.5,501); line(sx+4,sy,sx+14,sy,0.5,502);
+  line(sx,sy-14,sx,sy-4,0.5,503); line(sx,sy+4,sx,sy+14,0.5,504);
+  ctx.beginPath(); ctx.arc(sx,sy,8,0,6.283); ctx.stroke();
+  return {r, h:r-R, g:gOf(r)};
+}
+
+/* ---- échelle ---- */
+function drawScale(){
+  const target=CW*0.28/view.s, L=niceStep(target)/ (niceStep(target)/target>1.6?2:1);
+  const Lpx=L*view.s, x1=CW-16, x0=x1-Lpx, y=22;
+  ctx.strokeStyle='#2b2b2b'; ctx.fillStyle='#2b2b2b'; ctx.lineWidth=2;
+  line(x0,y,x1,y,0.7,601); line(x0,y-6,x0,y+6,0.4,602); line(x1,y-6,x1,y+6,0.4,603);
+  ctx.font=`14px ${FONT}`; ctx.textAlign='center'; ctx.fillText(fmtLen(L),(x0+x1)/2,y+20);
+}
+
+/* ================== Boucle ================== */
+const gout=document.getElementById('gout'), hout=document.getElementById('hout');
+let last=performance.now(), autoOn=false, autoT=0;
+function frame(now){
+  const dt=Math.min(0.1,(now-last)/1000); last=now; tAnim+=dt;
+  boil = Math.floor(now/220)%7;
+  if(autoOn){
+    autoT+=dt; const T=9, cyc=(autoT%(2*T+2));
+    let z;
+    if(cyc<T) z=0.5-0.5*Math.cos(Math.PI*cyc/T);
+    else if(cyc<T+1) z=1;
+    else if(cyc<2*T+1) z=0.5+0.5*Math.cos(Math.PI*(cyc-T-1)/T);
+    else z=0;
+    setZoom(z,true);
+  }
+  computeView();
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle='#fbf8ef'; ctx.fillRect(0,0,CW,CH);
+  const va=viewAngles();
+  drawEarth(va);
+  drawBelem();
+  drawField(va);
+  drawDecor();
+  const pr=drawProbe();
+  // cartouches papier derrière le titre et l'échelle
+  ctx.fillStyle='rgba(251,248,239,0.92)'; ctx.strokeStyle='#2b2b2b'; ctx.lineWidth=1.5;
+  const tw=Math.min(24,Math.max(16,CW*0.032))*10.5;
+  strokePts([[6,6],[tw,6],[tw,42],[6,42]],0.6,701,true); ctx.fill(); ctx.stroke();
+  strokePts([[CW-CW*0.34,6],[CW-6,6],[CW-6,50],[CW-CW*0.34,50]],0.6,702,true); ctx.fill(); ctx.stroke();
+  drawScale();
+  ctx.fillStyle='#d62728'; ctx.font=`${Math.round(Math.min(24,Math.max(16,CW*0.032)))}px ${FONT}`; ctx.textAlign='left';
+  ctx.fillText('Champ de pesanteur',14,30);
+  if(P.val){
+    gout.value = pr.g.toPrecision(4);
+    hout.value = pr.h<0 ? '0' : (pr.h<1? pr.h.toPrecision(3) : pr.h.toPrecision(5)).replace(/e\+?/,'E');
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ================== Interactions ================== */
+const zr=document.getElementById('zoom'), autoB=document.getElementById('auto');
+function setZoom(z,fromAuto){ zoom=Math.min(1,Math.max(0,z)); zr.value=Math.round(zoom*1000);
+  if(!fromAuto && autoOn){ autoOn=false; autoB.classList.remove('on'); autoB.textContent='▶ plongée'; } }
+zr.value=Math.round(zoom*1000);
+zr.addEventListener('input',()=>setZoom(zr.value/1000));
+document.getElementById('zin').onclick=()=>setZoom(zoom+0.05);
+document.getElementById('zout').onclick=()=>setZoom(zoom-0.05);
+autoB.onclick=()=>{ autoOn=!autoOn; autoB.classList.toggle('on',autoOn);
+  autoB.textContent = autoOn?'■ stop':'▶ plongée';
+  if(autoOn){ autoT = zoom>=0.999 ? 10 : Math.acos(1-2*zoom)/Math.PI*9; } };
+if(P.move){
+  cv.addEventListener('wheel',e=>{ e.preventDefault(); setZoom(zoom - Math.sign(e.deltaY)*0.03); },{passive:false});
+} else {
+  document.getElementById('gzoom').style.display='none';
+}
+if(!P.val) document.getElementById('gval').style.display='none';
+let dragging=false;
+function setProbe(e){ const b=cv.getBoundingClientRect();
+  probe.fx=Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)); probe.fy=Math.min(1,Math.max(0,(e.clientY-b.top)/b.height)); }
+cv.addEventListener('pointerdown',e=>{ dragging=true; cv.setPointerCapture(e.pointerId); setProbe(e); });
+cv.addEventListener('pointermove',e=>{ if(dragging) setProbe(e); });
+cv.addEventListener('pointerup',()=>dragging=false);
+cv.addEventListener('pointercancel',()=>dragging=false);
+for(const el of [gout,hout]) el.addEventListener('focus',()=>el.select());
+const help=document.getElementById('help');
+document.getElementById('hbtn').onclick=()=>help.style.display = help.style.display==='block'?'none':'block';
+document.getElementById('hclose').onclick=()=>help.style.display='none';
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
