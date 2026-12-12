@@ -24,7 +24,7 @@ body { font-family: Arial, sans-serif; font-size: 13px; background: #f0f0f0; ove
 .toolbar {
   padding: 7px 8px; background: #e8e8e8;
   border-bottom: 1px solid #ccc;
-  display: flex; gap: 5px; align-items: center;
+  display: flex; gap: 5px; align-items: center; flex-wrap: wrap;
 }
 .toolbar button {
   font-size: 11px; padding: 3px 8px;
@@ -370,6 +370,7 @@ tbody tr.row-sel td { background: #eef3fc; }
       <button id="btn-add-col" onclick="addCol()">+ col</button>
       <button onclick="initialiser()" style="margin-left:8px;color:#b03a2e;border-color:#e0b0b0">⟳ Initialiser</button>
       <button id="help-btn" onclick="toggleHelpMenu(event)">Comment faire :</button>
+      <button id="btn-enonce" onclick="chargerEnonce()" style="display:none;color:#185FA5;border-color:#9cc2e6;font-weight:bold">⬇ Données de l'énoncé</button>
     </div>
 
     <!-- Menu déroulant "Comment faire" -->
@@ -3299,6 +3300,50 @@ buildTable();
 initFormulaBar();
 initFillHandle();
 renderConstants();
+
+// ══════════════════════════════════════════
+//  DONNÉES DE L'ÉNONCÉ (param ?d=, optionnel)
+//  Contourne le presse-papier (bloqué par certaines versions de SEB).
+//  Paramètre absent = comportement strictement inchangé.
+//  ?d= : JSON {n:[noms], u:[unités], v:[[ligne],...], a:0|1} -> XOR clé -> base64url
+// ══════════════════════════════════════════
+const ENONCE_KEY = 'PBayle-TableurXY#d26';
+const ENONCE = (() => {
+  try {
+    const s = _p.get('d');
+    if (!s) return null;
+    let b = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    const bin = atob(b);
+    const k = new TextEncoder().encode(ENONCE_KEY);
+    const u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i) ^ k[i % k.length];
+    const o = JSON.parse(new TextDecoder().decode(u));
+    return (o && Array.isArray(o.v) && o.v.length) ? o : null;
+  } catch (e) { return null; }
+})();
+
+function chargerEnonce(auto) {
+  if (!ENONCE) return;
+  const names = ENONCE.n || [], units = ENONCE.u || [];
+  const rows = ENONCE.v.map(r => (Array.isArray(r) ? r : [r]).map(v => (v === null || v === undefined) ? '' : String(v)));
+  const nc = Math.max(3, names.length, ...rows.map(r => r.length));
+  const nr = Math.max(10, rows.length);
+  if (!auto) pushUndo();
+  nCols = nc; nRows = nr;
+  colNames = Array.from({length: nc}, (_, c) => names[c] || '');
+  colUnits = Array.from({length: nc}, (_, c) => units[c] || '');
+  data = Array.from({length: nr}, (_, r) => Array.from({length: nc}, (_, c) => (rows[r] && rows[r][c] !== undefined) ? rows[r][c].trim() : ''));
+  cellFormulas = Array.from({length: nr}, () => Array(nc).fill(null));
+  selectedCols = [];
+  buildTable();
+  if (!auto) showMsg('Données de l\'énoncé chargées : ' + names.length + ' col., ' + rows.length + ' lignes', 'ok');
+}
+
+if (ENONCE) {
+  document.getElementById('btn-enonce').style.display = '';
+  if (+ENONCE.a === 1) chargerEnonce(true);
+}
 
 // ══════════════════════════════════════════
 //  COPIER SVG (texte — collable dans Moodle/SEB)
