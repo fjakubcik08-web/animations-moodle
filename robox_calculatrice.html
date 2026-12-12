@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Robox — la calculatrice Python</title>
+<style>
+  :root{
+    --encre:#1b1b1b; --papier:#fbfaf5; --bleu:#2f6fb3; --orange:#e67e22; --violet:#8e44ad;
+    --rouge:#c0392b; --vert:#1e8449; --gris:#6b7280;
+    --font:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;
+    --mono:Consolas,'DejaVu Sans Mono','Courier New',monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;overflow-x:hidden;overflow-y:auto;background:var(--papier);
+    color:var(--encre);font-family:var(--font)}
+  .wrap{max-width:1000px;margin:0 auto;padding:10px 12px 18px}
+  header{font-size:clamp(18px,3vw,24px);font-weight:bold;margin-bottom:8px}
+  header small{font-weight:normal;font-size:.62em;color:var(--gris)}
+
+  /* ---------- mise en page : Robox à gauche ---------- */
+  .main{display:flex;gap:14px;align-items:flex-start}
+  .gauche{flex:0 0 clamp(170px,27%,250px);display:flex;flex-direction:column;align-items:stretch;gap:14px;
+    position:sticky;top:8px}
+  .droite{flex:1 1 auto;min-width:0}
+
+  .robot{position:relative;width:78%;margin:0 auto}
+  .robot svg{width:100%;height:auto;display:block;overflow:visible}
+
+  .bubble{position:relative;background:#fff;border:3px solid var(--encre);border-radius:22px 26px 20px 28px;
+    padding:10px 12px;font-size:clamp(13px,1.7vw,16px);line-height:1.4;min-height:90px;word-wrap:break-word}
+  .bubble::before,.bubble::after{content:"";position:absolute;border-style:solid;width:0;height:0;left:50%}
+  .bubble::before{top:-24px;margin-left:-13px;border-width:0 13px 24px 13px;border-color:transparent transparent var(--encre) transparent}
+  .bubble::after{top:-17px;margin-left:-10px;border-width:0 10px 19px 10px;border-color:transparent transparent #fff transparent}
+  .bubble code{font-family:var(--mono);background:#f1f3f7;border-radius:5px;padding:0 4px;font-size:.92em;white-space:nowrap}
+  .c-or{color:var(--orange);font-weight:bold}
+  .c-bl{color:var(--bleu);font-weight:bold}
+  .c-vi{color:var(--violet);font-weight:bold}
+  .c-ro{color:var(--rouge);font-weight:bold}
+
+  /* ---------- console Python ---------- */
+  .console{background:#1f2430;color:#e6e6e6;border:3px solid var(--encre);border-radius:14px 18px 12px 16px;
+    box-shadow:4px 4px 0 var(--encre);font-family:var(--mono);font-size:clamp(14px,1.8vw,17px);
+    display:flex;flex-direction:column;overflow:hidden}
+  .barre{display:flex;align-items:center;gap:6px;padding:6px 10px;background:#2c3242;border-bottom:2px solid #11141b;
+    font-family:var(--font);font-size:13px;color:#aab}
+  .barre i{width:11px;height:11px;border-radius:50%;display:inline-block}
+  .hist{padding:8px 12px 2px;height:clamp(240px,44vh,420px);overflow-y:auto;white-space:pre-wrap;word-break:break-all;cursor:text}
+  .hist .l{min-height:1.3em}
+  .hist .p{color:#7fb3ff}
+  .hist .code{color:#fff}
+  .hist .res{color:#ffd479}
+  .hist .out{color:#e6e6e6}
+  .hist .err{color:#ff8a80}
+  .hist .info{color:#8fa0b8;font-style:italic}
+  .saisie{display:flex;align-items:center;padding:4px 12px 10px;gap:6px}
+  .saisie .p{color:#7fb3ff;flex:0 0 auto}
+  #cmd{flex:1;min-width:0;background:transparent;border:none;outline:none;color:#fff;font-family:var(--mono);
+    font-size:inherit;caret-color:#ffcf33;padding:4px 0}
+
+  /* ---------- touches d'aide ---------- */
+  .touches{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .touches button{font-family:var(--mono);font-size:clamp(13px,1.6vw,15px);padding:6px 9px;border:2px solid var(--encre);
+    border-radius:10px 8px 11px 8px;background:#fff;cursor:pointer;box-shadow:2px 2px 0 var(--encre);min-width:38px}
+  .touches button:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--encre)}
+  .touches button.op{background:#fff4e8}
+  .touches button.fn{background:#eaf2fb}
+  .touches button.act{font-family:var(--font);background:#ffcf33}
+  .touches button.sec{font-family:var(--font);background:#fff}
+  .note{margin-top:8px;color:var(--gris);font-size:13px}
+
+  /* ---------- états du robot ---------- */
+  .think .robot svg{animation:shake .12s linear infinite}
+  @keyframes shake{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(-3px,1px) rotate(-1.5deg)}
+    50%{transform:translate(2px,-2px) rotate(1deg)}75%{transform:translate(-1px,2px) rotate(-.5deg)}}
+  .think #antBall{animation:blink .25s steps(1) infinite}
+  @keyframes blink{50%{fill:#ff4d4d}}
+  #sparks{transition:opacity .2s}
+  .think #sparks{opacity:1!important;animation:spk .3s steps(2) infinite}
+  @keyframes spk{50%{opacity:.2}}
+  .boom{position:absolute;font-weight:bold;font-size:18px;color:var(--orange);opacity:0;pointer-events:none;-webkit-text-stroke:1px var(--encre)}
+  .think .boom{animation:pop .9s ease-out infinite}
+  .think .boom.b2{animation-delay:.3s}.think .boom.b3{animation-delay:.6s}
+  @keyframes pop{0%{opacity:0;transform:scale(.3) rotate(-10deg)}30%{opacity:1;transform:scale(1.1) rotate(5deg)}100%{opacity:0;transform:scale(1.3) translateY(-14px)}}
+  .b1{left:-8px;top:12%}.b2{right:-12px;top:6%}.b3{left:42%;top:-8%}
+  .err-mode #antBall{fill:#ff4d4d}
+
+  /* écran très étroit (téléphone) : Robox reste à gauche mais plus petit */
+  @media (max-width:520px){
+    .gauche{flex-basis:120px}
+    .bubble{font-size:12px;padding:8px}
+    .hist{height:300px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>🤖 Robox <small>— la calculatrice qui parle Python</small></header>
+
+  <div class="main" id="scene">
+    <!-- ======= Robox à gauche ======= -->
+    <div class="gauche">
+      <div class="robot">
+        <span class="boom b1">BZZT!</span><span class="boom b2">BIP!</span><span class="boom b3">✱</span>
+        <svg viewBox="0 0 260 300" xmlns="http://www.w3.org/2000/svg" aria-label="Robox, tête de robot">
+          <defs>
+            <filter id="wobble" filterUnits="userSpaceOnUse" x="-60" y="-80" width="380" height="400">
+              <feTurbulence id="turb" type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3"/>
+              <feDisplacementMap in="SourceGraphic" scale="3.2"/>
+            </filter>
+          </defs>
+          <g transform="translate(20,45)">
+          <g id="robotG" filter="url(#wobble)" fill="none" stroke="#1b1b1b" stroke-width="3.2"
+             stroke-linecap="round" stroke-linejoin="round">
+            <path d="M110 58 L110 22"/>
+            <circle id="antBall" cx="110" cy="16" r="7" fill="#ffcf33"/>
+            <path d="M42 60 L178 58 L181 172 L40 175 Z" fill="#fff"/>
+            <path d="M40 98 L26 100 L27 135 L40 134"/>
+            <path d="M181 96 L195 98 L194 133 L181 132"/>
+            <path d="M104 70 L116 80 M116 70 L104 80" stroke="#e67e22" stroke-width="3"/>
+            <circle cx="80" cy="104" r="15" fill="#fff"/>
+            <circle cx="142" cy="104" r="15" fill="#fff"/>
+            <circle id="pupL" cx="80" cy="104" r="5.5" fill="#1b1b1b"/>
+            <circle id="pupR" cx="142" cy="104" r="5.5" fill="#1b1b1b"/>
+            <path id="brows" d="M66 82 L94 84 M128 84 L156 82"/>
+            <path id="mouth" d="M72 145 L150 144"/>
+            <path id="grille" d="M84 140 L84 150 M98 140 L98 150 M112 140 L112 150 M126 140 L126 150 M140 140 L140 150" stroke-width="2"/>
+            <path d="M96 175 L96 195 M124 175 L124 195"/>
+            <path d="M50 245 Q56 200 110 198 Q164 200 170 245"/>
+            <g id="sparks" stroke="#e67e22" stroke-width="2.5" opacity="0">
+              <path d="M188 70 L200 62 M192 80 L206 80 M186 88 L198 96"/>
+              <path d="M32 70 L20 62 M28 80 L14 80 M34 88 L22 96"/>
+            </g>
+          </g>
+          </g>
+        </svg>
+      </div>
+      <div class="bubble" id="bubble"></div>
+    </div>
+
+    <!-- ======= console à droite ======= -->
+    <div class="droite">
+      <div class="console">
+        <div class="barre"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i>
+          &nbsp;Console de Robox — style Python 3</div>
+        <div class="hist" id="hist"></div>
+        <div class="saisie"><span class="p">&gt;&gt;&gt;</span>
+          <input id="cmd" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Commande"></div>
+      </div>
+
+      <div class="touches" id="touches">
+        <button class="op" data-i="**">**</button>
+        <button class="op" data-i="/">/</button>
+        <button class="op" data-i="//">//</button>
+        <button class="op" data-i="%">%</button>
+        <button class="op" data-i="(">(</button>
+        <button class="op" data-i=")">)</button>
+        <button class="op" data-i="e-">e-</button>
+        <button class="fn" data-i="sqrt(">sqrt</button>
+        <button class="fn" data-i="pi">pi</button>
+        <button class="fn" data-i="sin(">sin</button>
+        <button class="fn" data-i="cos(">cos</button>
+        <button class="fn" data-i="tan(">tan</button>
+        <button class="fn" data-i="radians(">radians</button>
+        <button class="fn" data-i="log(">log</button>
+        <button class="fn" data-i="log10(">log10</button>
+        <button class="fn" data-i="exp(">exp</button>
+        <button class="fn" data-i="round(">round</button>
+        <button class="fn" data-i="_">_</button>
+        <button class="act" id="bAide">❓ Aide</button>
+        <button class="sec" id="bClear">🧽 Effacer</button>
+      </div>
+      <div class="note">Entrée pour calculer · ↑ ↓ pour retrouver un calcul · <code>_</code> = dernier résultat · le module <code>math</code> est déjà importé.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+const $ = id => document.getElementById(id);
+const scene=$('scene'), bubble=$('bubble'), hist=$('hist'), cmd=$('cmd');
+
+/* =====================================================================
+   1. ROBOX : yeux, humeurs, bulle
+   ===================================================================== */
+const robotSvg=document.querySelector('.robot svg');
+const eyes=[{el:$('pupL'),cx:80,cy:104},{el:$('pupR'),cx:142,cy:104}];
+let busy=false;
+function look(x,y){
+  const r=robotSvg.getBoundingClientRect(), s=r.width/260;
+  eyes.forEach(e=>{
+    const ex=r.left+(e.cx+20)*s, ey=r.top+(e.cy+45)*s;
+    const a=Math.atan2(y-ey,x-ex), d=Math.min(7,Math.hypot(x-ex,y-ey)/25);
+    e.el.setAttribute('cx',e.cx+Math.cos(a)*d); e.el.setAttribute('cy',e.cy+Math.sin(a)*d);
+  });
+}
+document.addEventListener('mousemove',ev=>{ if(!busy) look(ev.clientX,ev.clientY); });
+function lookCmd(){ const r=cmd.getBoundingClientRect(); look(r.left+Math.min(r.width,cmd.value.length*9),r.top+r.height/2); }
+
+const turb=$('turb'); let seed=3;
+setInterval(()=>{ seed=(seed%50)+1; turb.setAttribute('seed',seed); },260);
+
+const MOUTH={neutre:'M72 145 L150 144',content:'M72 140 Q111 172 150 139',
+  perplexe:'M72 150 Q92 138 111 148 Q130 158 150 143',oh:'M98 146 Q111 130 124 146 Q111 162 98 146'};
+const BROWS={neutre:'M66 82 L94 84 M128 84 L156 82',content:'M66 80 Q80 72 94 80 M128 80 Q142 72 156 80',
+  perplexe:'M66 78 L94 86 M128 86 L156 76',oh:'M66 74 L94 76 M128 76 L156 74'};
+function mood(m){ $('mouth').setAttribute('d',MOUTH[m]); $('brows').setAttribute('d',BROWS[m]);
+  $('grille').style.display=(m==='neutre')?'':'none';
+  scene.classList.toggle('err-mode',m==='perplexe'); }
+
+let typingTimer=null;
+/* segments : chaîne = texte normal ; {t,cls} = texte coloré ; {c} = code */
+function say(segs){
+  clearTimeout(typingTimer); bubble.innerHTML='';
+  const list=segs.map(s=>typeof s==='string'?{t:s}:s);
+  let i=0,j=0,el=null,chars=null;
+  (function step(){
+    if(i>=list.length) return;
+    const s=list[i];
+    if(j===0){
+      el=document.createElement(s.c!==undefined?'code':'span');
+      if(s.cls) el.className=s.cls;
+      bubble.appendChild(el); chars=Array.from(s.c!==undefined?s.c:s.t);
+      if(s.c!==undefined){ el.textContent=s.c; i++; typingTimer=setTimeout(step,10); return; }
+    }
+    el.textContent+=chars[j]; j++;
+    if(j>=chars.length){ i++; j=0; }
+    typingTimer=setTimeout(step,12);
+  })();
+}
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+/* =====================================================================
+   2. VALEURS « PYTHON »
+   int  -> BigInt (entiers de taille illimitée, comme Python)
+   float-> Number (double, comme Python)
+   ===================================================================== */
+class PyErr{ constructor(type,msg,pos){ this.type=type; this.msg=msg; this.pos=pos; } }
+const I=v=>({t:'int',v:BigInt(v)}), F=v=>({t:'float',v:v}), B=v=>({t:'bool',v:!!v}), S=v=>({t:'str',v:v});
+const NONE={t:'none'};
+const T=items=>({t:'tuple',v:items});
+const isIntLike=x=>x.t==='int'||x.t==='bool';
+const isNum=x=>x.t==='int'||x.t==='float'||x.t==='bool';
+const TYPENAME={int:'int',float:'float',bool:'bool',str:'str',tuple:'tuple',none:'NoneType',
+  func:'builtin_function_or_method',module:'module',type:'type'};
+const tn=x=>TYPENAME[x.t]||x.t;
+function big(x){ return x.t==='bool'?(x.v?1n:0n):x.v; }
+function toF(x){
+  if(x.t==='float') return x.v;
+  if(x.t==='bool') return x.v?1:0;
+  if(x.t==='int'){ const n=Number(x.v); if(!isFinite(n)) throw new PyErr('OverflowError','int too large to convert to float'); return n; }
+  throw new PyErr('TypeError',`must be real number, not ${tn(x)}`);
+}
+function truthy(x){
+  switch(x.t){ case 'bool':return x.v; case 'int':return x.v!==0n; case 'float':return x.v!==0;
+    case 'str':case 'tuple':return x.v.length>0; case 'none':return false; default:return true; }
+}
+
+/* ---- repr des flottants à la Python (repr court, e+XX, .0) ---- */
+function pyFloat(x){
+  if(Number.isNaN(x)) return 'nan';
+  if(x===Infinity) return 'inf'; if(x===-Infinity) return '-inf';
+  if(x===0) return Object.is(x,-0)?'-0.0':'0.0';
+  let [m,e]=x.toExponential().split('e'); const exp=parseInt(e,10);
+  const neg=m[0]==='-'; if(neg) m=m.slice(1);
+  const dg=m.replace('.','');
+  let out;
+  if(exp>=-4 && exp<16){
+    if(exp>=0){
+      out = dg.length<=exp+1 ? dg+'0'.repeat(exp+1-dg.length)+'.0' : dg.slice(0,exp+1)+'.'+dg.slice(exp+1);
+    } else out='0.'+'0'.repeat(-exp-1)+dg;
+  } else {
+    out=(dg.length>1?dg[0]+'.'+dg.slice(1):dg)+'e'+(exp<0?'-':'+')+String(Math.abs(exp)).padStart(2,'0');
+  }
+  return (neg?'-':'')+out;
+}
+const MAXDIG=4300;
+function repr(x){
+  switch(x.t){
+    case 'int':{ const s=x.v.toString(); if(s.replace('-','').length>MAXDIG)
+      throw new PyErr('ValueError',`Exceeds the limit (${MAXDIG} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit`);
+      return s; }
+    case 'float': return pyFloat(x.v);
+    case 'bool': return x.v?'True':'False';
+    case 'none': return 'None';
+    case 'str': return "'"+x.v.replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\n/g,'\\n')+"'";
+    case 'tuple': return x.v.length===1?'('+repr(x.v[0])+',)':'('+x.v.map(repr).join(', ')+')';
+    case 'func': return `<built-in function ${x.name}>`;
+    case 'module': return "<module 'math' (built-in)>";
+    case 'type': return `<class '${x.name}'>`;
+  }
+  return '?';
+}
+const pstr=x=>x.t==='str'?x.v:repr(x);
+
+/* ---- opérations ---- */
+function overflowChk(r){ if(!isFinite(r)) throw new PyErr('OverflowError',"(34, 'Numerical result out of range')"); return r; }
+function unsup(op,a,b){ return new PyErr('TypeError',`unsupported operand type(s) for ${op}: '${tn(a)}' and '${tn(b)}'`); }
+function pyPow(a,b){
+  if(isIntLike(a)&&isIntLike(b)){
+    const A=big(a),Bb=big(b);
+    if(Bb>=0n){
+      const dig=Number(Bb)*Math.log10(Math.max(2,Math.abs(Number(A))||2));
+      if(A!==0n&&A!==1n&&A!==-1n&&(Bb>1000000n||dig>200000)) throw new PyErr('RobotError','trop grand');
+      return I(A**Bb);
+    }
+    if(A===0n) throw new PyErr('ZeroDivisionError','0.0 cannot be raised to a negative power');
+    return F(overflowChk(Math.pow(Number(A),Number(Bb))));
+  }
+  if(!isNum(a)||!isNum(b)) throw unsup('** or pow()',a,b);
+  const x=toF(a),y=toF(b);
+  if(x===0&&y<0) throw new PyErr('ZeroDivisionError','0.0 cannot be raised to a negative power');
+  if(x<0&&!Number.isInteger(y)) throw new PyErr('RobotComplex','complexe');
+  const r=Math.pow(x,y);
+  if(!isFinite(r)&&isFinite(x)&&isFinite(y)) throw new PyErr('OverflowError',"(34, 'Numerical result out of range')");
+  return F(r);
+}
+function binop(op,a,b){
+  if(op==='+'||op==='*'){
+    if(op==='+'&&a.t==='str'&&b.t==='str') return S(a.v+b.v);
+    if(op==='+'&&a.t==='tuple'&&b.t==='tuple') return T(a.v.concat(b.v));
+    if(op==='*'&&(a.t==='str'||a.t==='tuple')&&isIntLike(b)){ const n=Math.max(0,Number(big(b)));
+      if(n*a.v.length>1e6) throw new PyErr('MemoryError','');
+      return a.t==='str'?S(a.v.repeat(n)):T([].concat(...Array(n).fill(a.v))); }
+    if(op==='*'&&(b.t==='str'||b.t==='tuple')&&isIntLike(a)) return binop('*',b,a);
+  }
+  if(!isNum(a)||!isNum(b)){
+    if(op==='+'&&(a.t==='str'||b.t==='str')) throw new PyErr('TypeError', a.t==='str'?`can only concatenate str (not "${tn(b)}") to str`:`unsupported operand type(s) for +: '${tn(a)}' and '${tn(b)}'`);
+    throw unsup(op,a,b);
+  }
+  const ii=isIntLike(a)&&isIntLike(b);
+  switch(op){
+    case '+': return ii?I(big(a)+big(b)):F(toF(a)+toF(b));
+    case '-': return ii?I(big(a)-big(b)):F(toF(a)-toF(b));
+    case '*': return ii?I(big(a)*big(b)):F(toF(a)*toF(b));
+    case '/': { const y=toF(b); if(y===0) throw new PyErr('ZeroDivisionError',ii?'division by zero':'float division by zero');
+      return F(toF(a)/y); }
+    case '//': {
+      if(ii){ const A=big(a),Bb=big(b); if(Bb===0n) throw new PyErr('ZeroDivisionError','integer division or modulo by zero');
+        let q=A/Bb; if(A%Bb!==0n&&((A<0n)!==(Bb<0n))) q-=1n; return I(q); }
+      const y=toF(b); if(y===0) throw new PyErr('ZeroDivisionError','float floor division by zero');
+      return F(Math.floor(toF(a)/y)); }
+    case '%': {
+      if(ii){ const A=big(a),Bb=big(b); if(Bb===0n) throw new PyErr('ZeroDivisionError','integer division or modulo by zero');
+        let r=A%Bb; if(r!==0n&&((r<0n)!==(Bb<0n))) r+=Bb; return I(r); }
+      const x=toF(a),y=toF(b); if(y===0) throw new PyErr('ZeroDivisionError','float modulo');
+      let r=x%y; if(r!==0&&((r<0)!==(y<0))) r+=y; return F(r); }
+    case '**': return pyPow(a,b);
+    case '^': case '&': case '|': case '<<': case '>>': {
+      if(!ii) throw unsup(op,a,b);
+      const A=big(a),Bb=big(b);
+      if(op==='^') return (a.t==='bool'&&b.t==='bool')?B(a.v!==b.v):I(A^Bb);
+      if(op==='&') return (a.t==='bool'&&b.t==='bool')?B(a.v&&b.v):I(A&Bb);
+      if(op==='|') return (a.t==='bool'&&b.t==='bool')?B(a.v||b.v):I(A|Bb);
+      if(Bb<0n) throw new PyErr('ValueError','negative shift count');
+      if(op==='<<'){ if(Bb>100000n) throw new PyErr('RobotError','trop grand'); return I(A<<Bb); }
+      return I(A>>Bb); }
+  }
+  throw new PyErr('SyntaxError','invalid syntax');
+}
+function cmp(op,a,b){
+  if(op==='=='||op==='!='){
+    let eq;
+    if(isNum(a)&&isNum(b)) eq=(isIntLike(a)&&isIntLike(b))?big(a)===big(b):toF(a)===toF(b);
+    else if(a.t==='str'&&b.t==='str') eq=a.v===b.v;
+    else if(a.t==='none'&&b.t==='none') eq=true;
+    else eq=false;
+    return op==='=='?eq:!eq;
+  }
+  let c;
+  if(isNum(a)&&isNum(b)){
+    if(isIntLike(a)&&isIntLike(b)){ const A=big(a),Bb=big(b); c=A<Bb?-1:A>Bb?1:0; }
+    else { const x=toF(a),y=toF(b); if(Number.isNaN(x)||Number.isNaN(y)) return false; c=x<y?-1:x>y?1:0; }
+  } else if(a.t==='str'&&b.t==='str') c=a.v<b.v?-1:a.v>b.v?1:0;
+  else throw new PyErr('TypeError',`'${op}' not supported between instances of '${tn(a)}' and '${tn(b)}'`);
+  return {'<':c<0,'<=':c<=0,'>':c>0,'>=':c>=0}[op];
+}
+
+/* =====================================================================
+   3. FONCTIONS (math déjà importé + fonctions de base)
+   ===================================================================== */
+const flags={trig:null};
+function needArgs(name,args,min,max){
+  if(args.length<min||args.length>max){
+    if(min===max) throw new PyErr('TypeError',`${name}() takes exactly ${min===1?'one argument':min+' arguments'} (${args.length} given)`);
+    throw new PyErr('TypeError',`${name} expected at ${args.length<min?'least '+min:'most '+max} argument${(args.length<min?min:max)>1?'s':''}, got ${args.length}`);
+  }
+}
+function realF(name,f,dom){
+  return {t:'func',name,call:args=>{
+    needArgs(name,args,1,1);
+    const a=args[0];
+    if(!isNum(a)) throw new PyErr('TypeError',`must be real number, not ${tn(a)}`);
+    const x=toF(a);
+    if(dom&&!dom(x)) throw new PyErr('ValueError','math domain error');
+    const r=f(x);
+    if(!isFinite(r)&&isFinite(x)) throw new PyErr('OverflowError','math range error');
+    if(['sin','cos','tan'].includes(name)) flags.trig={name,x};
+    return F(r);
+  }};
+}
+function intArg(name,a){
+  if(a.t==='float') throw new PyErr('TypeError',`'float' object cannot be interpreted as an integer`);
+  if(!isIntLike(a)) throw new PyErr('TypeError',`'${tn(a)}' object cannot be interpreted as an integer`);
+  return big(a);
+}
+function floatToInt(x,how){
+  if(Number.isNaN(x)) throw new PyErr('ValueError','cannot convert float NaN to integer');
+  if(!isFinite(x)) throw new PyErr('OverflowError','cannot convert float infinity to integer');
+  return I(BigInt(how(x)));
+}
+function roundHalfEven(x){ const r=Math.round(x); return (Math.abs(x%1)===0.5)?2*Math.round(x/2):r; }
+function seqArgs(name,args){
+  if(args.length===1){ const a=args[0]; if(a.t==='tuple'||a.t==='str') return a.t==='str'?Array.from(a.v).map(S):a.v;
+    throw new PyErr('TypeError',`'${tn(a)}' object is not iterable`); }
+  if(args.length===0) throw new PyErr('TypeError',`${name} expected at least 1 argument, got 0`);
+  return args;
+}
+const BUILTINS={
+  pi:F(Math.PI), e:F(Math.E), tau:F(2*Math.PI), inf:F(Infinity), nan:F(NaN),
+  sqrt:realF('sqrt',Math.sqrt,x=>x>=0),
+  exp:realF('exp',Math.exp), expm1:realF('expm1',Math.expm1),
+  log10:realF('log10',Math.log10,x=>x>0), log2:realF('log2',Math.log2,x=>x>0), log1p:realF('log1p',Math.log1p,x=>x>-1),
+  sin:realF('sin',Math.sin,x=>isFinite(x)), cos:realF('cos',Math.cos,x=>isFinite(x)), tan:realF('tan',Math.tan,x=>isFinite(x)),
+  asin:realF('asin',Math.asin,x=>x>=-1&&x<=1), acos:realF('acos',Math.acos,x=>x>=-1&&x<=1), atan:realF('atan',Math.atan),
+  sinh:realF('sinh',Math.sinh), cosh:realF('cosh',Math.cosh), tanh:realF('tanh',Math.tanh),
+  asinh:realF('asinh',Math.asinh), acosh:realF('acosh',Math.acosh,x=>x>=1), atanh:realF('atanh',Math.atanh,x=>x>-1&&x<1),
+  degrees:realF('degrees',x=>x*180/Math.PI), radians:realF('radians',x=>x*Math.PI/180),
+  fabs:realF('fabs',Math.abs), cbrt:realF('cbrt',Math.cbrt),
+  log:{t:'func',name:'log',call:args=>{
+    if(args.length<1||args.length>2) throw new PyErr('TypeError',`log expected at ${args.length<1?'least 1 argument':'most 2 arguments'}, got ${args.length}`);
+    const x=toF(args[0]); if(!(x>0)) throw new PyErr('ValueError', x===0?'math domain error':'math domain error');
+    if(args.length===1) return F(Math.log(x));
+    const b=toF(args[1]); if(!(b>0)) throw new PyErr('ValueError','math domain error');
+    if(b===1) throw new PyErr('ZeroDivisionError','float division by zero');
+    return F(Math.log(x)/Math.log(b)); }},
+  atan2:{t:'func',name:'atan2',call:a=>{ needArgs('atan2',a,2,2); return F(Math.atan2(toF(a[0]),toF(a[1]))); }},
+  hypot:{t:'func',name:'hypot',call:a=>F(Math.hypot(...a.map(toF)))},
+  pow:{t:'func',name:'pow',call:a=>{ needArgs('pow',a,2,2); return pyPow(a[0],a[1]); }},
+  abs:{t:'func',name:'abs',call:a=>{ needArgs('abs',a,1,1); const x=a[0];
+    if(isIntLike(x)){ const v=big(x); return I(v<0n?-v:v); } if(x.t==='float') return F(Math.abs(x.v));
+    throw new PyErr('TypeError',`bad operand type for abs(): '${tn(x)}'`); }},
+  floor:{t:'func',name:'floor',call:a=>{ needArgs('floor',a,1,1); return isIntLike(a[0])?I(big(a[0])):floatToInt(toF(a[0]),Math.floor); }},
+  ceil:{t:'func',name:'ceil',call:a=>{ needArgs('ceil',a,1,1); return isIntLike(a[0])?I(big(a[0])):floatToInt(toF(a[0]),Math.ceil); }},
+  trunc:{t:'func',name:'trunc',call:a=>{ needArgs('trunc',a,1,1); return isIntLike(a[0])?I(big(a[0])):floatToInt(toF(a[0]),Math.trunc); }},
+  round:{t:'func',name:'round',call:a=>{
+    if(a.length<1||a.length>2) throw new PyErr('TypeError',`round() takes at most 2 arguments (${a.length} given)`);
+    const x=a[0];
+    if(!isNum(x)) throw new PyErr('TypeError',`type ${tn(x)} doesn't define __round__ method`);
+    if(a.length===1||a[1].t==='none'){ if(isIntLike(x)) return I(big(x)); return floatToInt(x.v,roundHalfEven); }
+    const n=Number(intArg('round',a[1]));
+    if(isIntLike(x)){ if(n>=0) return I(big(x)); const p=10n**BigInt(-n), v=big(x);
+      let q=v/p, r=v%p; if(r<0n){ r+=p; q-=1n; } const twice=2n*r;
+      if(twice>p||(twice===p&&(q%2n!==0n))) q+=1n; return I(q*p); }
+    const v=x.v; if(!isFinite(v)) return F(v);
+    if(n>=0){ if(n>100) return F(v); return F(Number(v.toFixed(n))); }
+    const p=Math.pow(10,-n); return F(roundHalfEven(v/p)*p); }},
+  int:{t:'func',name:'int',call:a=>{
+    if(a.length===0) return I(0); const x=a[0];
+    if(isIntLike(x)) return I(big(x)); if(x.t==='float') return floatToInt(x.v,Math.trunc);
+    if(x.t==='str'){ const s=x.v.trim().replace(/_/g,''); if(/^[+-]?\d+$/.test(s)) return I(BigInt(s));
+      throw new PyErr('ValueError',`invalid literal for int() with base 10: ${repr(x)}`); }
+    throw new PyErr('TypeError',`int() argument must be a string, a bytes-like object or a real number, not '${tn(x)}'`); }},
+  float:{t:'func',name:'float',call:a=>{
+    if(a.length===0) return F(0); const x=a[0];
+    if(isNum(x)) return F(toF(x));
+    if(x.t==='str'){ const s=x.v.trim().replace(/_/g,'').toLowerCase();
+      if(/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(s)) return F(parseFloat(s));
+      if(/^[+-]?(inf|infinity)$/.test(s)) return F(s[0]==='-'?-Infinity:Infinity);
+      if(/^[+-]?nan$/.test(s)) return F(NaN);
+      throw new PyErr('ValueError',`could not convert string to float: ${repr(x)}`); }
+    throw new PyErr('TypeError',`float() argument must be a string or a real number, not '${tn(x)}'`); }},
+  str:{t:'func',name:'str',call:a=>S(a.length?pstr(a[0]):'')},
+  bool:{t:'func',name:'bool',call:a=>B(a.length?truthy(a[0]):false)},
+  factorial:{t:'func',name:'factorial',call:a=>{ needArgs('factorial',a,1,1); const n=intArg('factorial',a[0]);
+    if(n<0n) throw new PyErr('ValueError','factorial() not defined for negative values');
+    if(n>20000n) throw new PyErr('RobotError','trop grand');
+    let r=1n; for(let k=2n;k<=n;k++) r*=k; return I(r); }},
+  gcd:{t:'func',name:'gcd',call:a=>{ let g=0n; for(const x of a){ let v=intArg('gcd',x); if(v<0n)v=-v; let u=g; while(v){ [u,v]=[v,u%v]; } g=u; } return I(g); }},
+  lcm:{t:'func',name:'lcm',call:a=>{ let l=1n; for(const x of a){ let v=intArg('lcm',x); if(v<0n)v=-v; if(v===0n) return I(0);
+    let u=l,w=v; while(w){ [u,w]=[w,u%w]; } l=l/u*v; } return I(l); }},
+  comb:{t:'func',name:'comb',call:a=>{ needArgs('comb',a,2,2); const n=intArg('comb',a[0]),k=intArg('comb',a[1]);
+    if(n<0n||k<0n) throw new PyErr('ValueError',`${n<0n?'n':'k'} must be a non-negative integer`); if(k>n) return I(0);
+    let r=1n; const kk=k<n-k?k:n-k; for(let i=1n;i<=kk;i++) r=r*(n-kk+i)/i; return I(r); }},
+  perm:{t:'func',name:'perm',call:a=>{ needArgs('perm',a,1,2); const n=intArg('perm',a[0]); const k=a.length>1?intArg('perm',a[1]):n;
+    if(n<0n||k<0n) throw new PyErr('ValueError',`${n<0n?'n':'k'} must be a non-negative integer`); if(k>n) return I(0);
+    let r=1n; for(let i=0n;i<k;i++) r*=n-i; return I(r); }},
+  min:{t:'func',name:'min',call:a=>{ const s=seqArgs('min',a); if(!s.length) throw new PyErr('ValueError','min() iterable argument is empty');
+    return s.reduce((m,x)=>cmp('<',x,m)?x:m); }},
+  max:{t:'func',name:'max',call:a=>{ const s=seqArgs('max',a); if(!s.length) throw new PyErr('ValueError','max() iterable argument is empty');
+    return s.reduce((m,x)=>cmp('>',x,m)?x:m); }},
+  sum:{t:'func',name:'sum',call:a=>{ needArgs('sum',a,1,2); if(a[0].t!=='tuple') throw new PyErr('TypeError',`'${tn(a[0])}' object is not iterable`);
+    return a[0].v.reduce((s,x)=>binop('+',s,x),a.length>1?a[1]:I(0)); }},
+  len:{t:'func',name:'len',call:a=>{ needArgs('len',a,1,1); const x=a[0]; if(x.t==='str') return I(Array.from(x.v).length);
+    if(x.t==='tuple') return I(x.v.length); throw new PyErr('TypeError',`object of type '${tn(x)}' has no len()`); }},
+  divmod:{t:'func',name:'divmod',call:a=>{ needArgs('divmod',a,2,2); return T([binop('//',a[0],a[1]),binop('%',a[0],a[1])]); }},
+  isclose:{t:'func',name:'isclose',call:a=>{ needArgs('isclose',a,2,2); const x=toF(a[0]),y=toF(a[1]);
+    return B(x===y||Math.abs(x-y)<=Math.max(1e-9*Math.max(Math.abs(x),Math.abs(y)),0)); }},
+  type:{t:'func',name:'type',call:a=>{ needArgs('type',a,1,1); return {t:'type',name:tn(a[0])}; }},
+  print:{t:'func',name:'print',call:(a,ctx)=>{ ctx.out.push(a.map(pstr).join(' ')); return NONE; }},
+  help:{t:'func',name:'help',call:(a,ctx)=>{ ctx.help=true; return NONE; }},
+  exit:{t:'func',name:'exit',call:(a,ctx)=>{ ctx.exit=true; return NONE; }},
+};
+BUILTINS.quit=BUILTINS.exit;
+const MATH_NAMES=new Set(['pi','e','tau','inf','nan','sqrt','exp','expm1','log','log10','log2','log1p','sin','cos','tan','asin','acos','atan','atan2',
+  'sinh','cosh','tanh','asinh','acosh','atanh','degrees','radians','fabs','cbrt','hypot','pow','floor','ceil','trunc','factorial','gcd','lcm','comb','perm','isclose']);
+const MATH={t:'module'};
+const KEYWORDS=new Set(['and','or','not','True','False','None','in','is','if','else','for','while','def','return','lambda','import','from','as','del','pass','class']);
+
+/* =====================================================================
+   4. ANALYSE LEXICALE
+   ===================================================================== */
+const OPS=['**=','//=','>>=','<<=','**','//','<<','>>','<=','>=','==','!=','+=','-=','*=','/=','%=','^=','&=','|=',
+  '+','-','*','/','%','(',')',',','.','=','<','>','^','&','|','~',';'];
+function tokenize(src){
+  const toks=[]; let i=0;
+  while(i<src.length){
+    const ch=src[i];
+    if(ch===' '||ch==='\t'){ i++; continue; }
+    if(ch==='#') break;
+    let m;
+    if((m=/^(\d[\d_]*\.?[\d_]*(?:[eE][+-]?\d[\d_]*)?|\.\d[\d_]*(?:[eE][+-]?\d[\d_]*)?)/.exec(src.slice(i)))){
+      let txt=m[1];
+      const after=src[i+txt.length];
+      if(after&&/[\p{L}_]/u.test(after)&&!(after==='j'||after==='J')){
+        throw new PyErr('SyntaxError','invalid decimal literal',i+txt.length);
+      }
+      if(after==='j'||after==='J') throw new PyErr('RobotComplex','complexe',i);
+      if(/__|_$|_\.|\._|_[eE]|[eE]_/.test(txt)) throw new PyErr('SyntaxError','invalid decimal literal',i);
+      const clean=txt.replace(/_/g,'');
+      if(/^\d+$/.test(clean)){
+        if(clean.length>1&&clean[0]==='0'&&/[1-9]/.test(clean))
+          throw new PyErr('SyntaxError','leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers',i);
+        toks.push({k:'num',v:I(BigInt(clean)),p:i,txt});
+      } else toks.push({k:'num',v:F(parseFloat(clean)),p:i,txt});
+      i+=txt.length; continue;
+    }
+    if((m=/^[\p{L}_][\p{L}\p{N}_]*/u.exec(src.slice(i)))){
+      toks.push({k:KEYWORDS.has(m[0])?'kw':'name',v:m[0],p:i}); i+=m[0].length; continue;
+    }
+    if(ch==='"'||ch==="'"){
+      let j=i+1,s='';
+      while(j<src.length&&src[j]!==ch){
+        if(src[j]==='\\'&&j+1<src.length){ const n=src[j+1]; s+=({n:'\n',t:'\t','\\':'\\',"'":"'",'"':'"'})[n]??('\\'+n); j+=2; }
+        else s+=src[j++];
+      }
+      if(j>=src.length) throw new PyErr('SyntaxError','unterminated string literal (detected at line 1)',i);
+      toks.push({k:'str',v:S(s),p:i}); i=j+1; continue;
+    }
+    const op=OPS.find(o=>src.startsWith(o,i));
+    if(op){ toks.push({k:'op',v:op,p:i}); i+=op.length; continue; }
+    const cp=ch.codePointAt(0).toString(16).toUpperCase().padStart(4,'0');
+    throw new PyErr('SyntaxError',`invalid character '${String.fromCodePoint(src.codePointAt(i))}' (U+${cp})`,i);
+  }
+  toks.push({k:'eof',p:src.length});
+  return toks;
+}
+
+/* =====================================================================
+   5. ANALYSE SYNTAXIQUE -> arbre (priorités identiques à Python)
+   ===================================================================== */
+function parse(toks){
+  let i=0;
+  const peek=()=>toks[i], next=()=>toks[i++];
+  const isOp=v=>toks[i].k==='op'&&toks[i].v===v;
+  const isKw=v=>toks[i].k==='kw'&&toks[i].v===v;
+  const syntax=(msg,p)=>new PyErr('SyntaxError',msg||'invalid syntax',p===undefined?toks[i].p:p);
+  const opens=[];
+  function expect(v){ if(!isOp(v)){
+      if(v===')'){ const o=opens[opens.length-1]; throw syntax(toks[i].k==='eof'?"'(' was never closed":'invalid syntax', toks[i].k==='eof'?o:undefined); }
+      throw syntax(); } i++; }
+
+  function exprList(){
+    const first=orTest();
+    if(!isOp(',')) return first;
+    const items=[first];
+    while(isOp(',')){ i++; if(toks[i].k==='eof'||isOp(')')||isOp(';')) break; items.push(orTest()); }
+    return {n:'tuple',items};
+  }
+  function orTest(){ let l=andTest(); while(isKw('or')){ i++; l={n:'or',l,r:andTest()}; } return l; }
+  function andTest(){ let l=notTest(); while(isKw('and')){ i++; l={n:'and',l,r:notTest()}; } return l; }
+  function notTest(){ if(isKw('not')){ i++; return {n:'not',x:notTest()}; } return comparison(); }
+  function comparison(){
+    const first=bor(); const ops=[],rs=[];
+    while(peek().k==='op'&&['<','>','==','>=','<=','!='].includes(peek().v)){ ops.push(next().v); rs.push(bor()); }
+    return ops.length?{n:'cmp',first,ops,rs}:first;
+  }
+  function lassoc(sub,set){ return function f(){ let l=sub(); while(peek().k==='op'&&set.includes(peek().v)){ const op=next().v; l={n:'bin',op,l,r:sub()}; } return l; }; }
+  function factor(){
+    if(peek().k==='op'&&['+','-','~'].includes(peek().v)){ const op=next().v; return {n:'un',op,x:factor()}; }
+    return power();
+  }
+  function power(){ const b=primary(); if(isOp('**')){ i++; return {n:'bin',op:'**',l:b,r:factor()}; } return b; }
+  const term=lassoc(factor,['*','/','//','%']);
+  const arith=lassoc(term,['+','-']);
+  const shift=lassoc(arith,['<<','>>']);
+  const band=lassoc(shift,['&']);
+  const bxor=lassoc(band,['^']);
+  const bor=lassoc(bxor,['|']);
+  function primary(){
+    let x=atom();
+    for(;;){
+      if(isOp('(')){ const p=peek().p; opens.push(p); i++; const args=[];
+        while(!isOp(')')){ if(peek().k==='eof') throw syntax("'(' was never closed",p);
+          args.push(orTest()); if(isOp(',')) i++; else break; }
+        expect(')'); opens.pop(); x={n:'call',f:x,args,p}; }
+      else if(isOp('.')){ i++; const t=next(); if(t.k!=='name') throw syntax('invalid syntax',t.p); x={n:'attr',x,name:t.v}; }
+      else break;
+    }
+    return x;
+  }
+  function atom(){
+    const t=peek();
+    if(t.k==='num'){ i++; return {n:'lit',v:t.v}; }
+    if(t.k==='str'){ i++; let v=t.v.v; while(peek().k==='str'){ v+=next().v.v; } return {n:'lit',v:S(v)}; }
+    if(t.k==='name'){ i++; return {n:'name',name:t.v,p:t.p}; }
+    if(t.k==='kw'){
+      if(t.v==='True'){ i++; return {n:'lit',v:B(true)}; }
+      if(t.v==='False'){ i++; return {n:'lit',v:B(false)}; }
+      if(t.v==='None'){ i++; return {n:'lit',v:NONE}; }
+      throw syntax('invalid syntax',t.p);
+    }
+    if(t.k==='op'&&t.v==='('){ opens.push(t.p); i++;
+      if(isOp(')')){ i++; opens.pop(); return {n:'tuple',items:[]}; }
+      const e=exprList(); expect(')'); opens.pop(); return {n:'paren',x:e}; }
+    if(t.k==='op'&&t.v===')') throw syntax("unmatched ')'",t.p);
+    if(t.k==='eof') throw syntax('invalid syntax',t.p);
+    throw syntax('invalid syntax',t.p);
+  }
+
+  /* ---- une instruction ---- */
+  function statement(){
+    const t=peek();
+    if(t.k==='kw'&&(t.v==='import'||t.v==='from')){
+      while(!(peek().k==='eof'||isOp(';'))) i++;
+      return {n:'import'};
+    }
+    if(t.k==='kw'&&t.v==='del'){ i++; const names=[]; do{ const n=next(); if(n.k!=='name') throw syntax('invalid syntax',n.p); names.push(n.v); } while(isOp(',')&&++i); return {n:'del',names}; }
+    if(t.k==='name'&&toks[i+1].k==='op'&&toks[i+1].v==='='){ i+=2; return {n:'assign',name:t.v,x:exprList()}; }
+    if(t.k==='name'&&toks[i+1].k==='op'&&/^(\*\*|\/\/|<<|>>|[-+*/%^&|])=$/.test(toks[i+1].v)){
+      const op=toks[i+1].v.slice(0,-1); i+=2; return {n:'aug',name:t.v,op,x:exprList(),p:t.p}; }
+    const e=exprList();
+    if(isOp('=')) throw syntax(e.n==='lit'?'cannot assign to literal here. Maybe you meant \'==\' instead of \'=\'?':
+      'cannot assign to expression here. Maybe you meant \'==\' instead of \'=\'?', peek().p);
+    return {n:'expr',x:e};
+  }
+  const stmts=[];
+  while(peek().k!=='eof'){
+    if(isOp(';')){ i++; continue; }
+    stmts.push(statement());
+    if(peek().k==='eof') break;
+    if(isOp(';')){ i++; continue; }
+    throw syntax(isOp(')')?"unmatched ')'":'invalid syntax');
+  }
+  return stmts;
+}
+
+/* =====================================================================
+   6. ÉVALUATION
+   ===================================================================== */
+const vars=Object.create(null);
+function evalNode(nd,ctx){
+  switch(nd.n){
+    case 'lit': return nd.v;
+    case 'paren': return evalNode(nd.x,ctx);
+    case 'tuple': { if(nd.items.length>1) ctx.tuple=true; return T(nd.items.map(x=>evalNode(x,ctx))); }
+    case 'name': {
+      if(nd.name in vars) return vars[nd.name];
+      if(nd.name==='math') return MATH;
+      if(nd.name in BUILTINS) return BUILTINS[nd.name];
+      throw new PyErr('NameError',`name '${nd.name}' is not defined`,nd.p,nd.name);
+    }
+    case 'attr': {
+      const o=evalNode(nd.x,ctx);
+      if(o.t==='module'){ if(MATH_NAMES.has(nd.name)) return BUILTINS[nd.name];
+        throw new PyErr('AttributeError',`module 'math' has no attribute '${nd.name}'`); }
+      throw new PyErr('AttributeError',`'${tn(o)}' object has no attribute '${nd.name}'`);
+    }
+    case 'call': {
+      const f=evalNode(nd.f,ctx);
+      if(f.t!=='func'){
+        if(isNum(f)) ctx.implicitMul=true;
+        throw new PyErr('TypeError',`'${tn(f)}' object is not callable`);
+      }
+      const args=nd.args.map(a=>evalNode(a,ctx));
+      ctx.called.push(f.name);
+      return f.call(args,ctx);
+    }
+    case 'un': {
+      const x=evalNode(nd.x,ctx);
+      if(nd.op==='-'){ if(isIntLike(x)) return I(-big(x)); if(x.t==='float') return F(-x.v); }
+      if(nd.op==='+'){ if(isIntLike(x)) return I(big(x)); if(x.t==='float') return x; }
+      if(nd.op==='~'&&isIntLike(x)) return I(~big(x));
+      throw new PyErr('TypeError',`bad operand type for unary ${nd.op}: '${tn(x)}'`);
+    }
+    case 'bin': {
+      const a=evalNode(nd.l,ctx), b=evalNode(nd.r,ctx);
+      if(nd.op==='^') ctx.xor=true;
+      if(nd.op==='/') ctx.div=true;
+      return binop(nd.op,a,b);
+    }
+    case 'cmp': {
+      let l=evalNode(nd.first,ctx);
+      for(let k=0;k<nd.ops.length;k++){ const r=evalNode(nd.rs[k],ctx); if(!cmp(nd.ops[k],l,r)) return B(false); l=r; }
+      return B(true);
+    }
+    case 'not': return B(!truthy(evalNode(nd.x,ctx)));
+    case 'and': { const l=evalNode(nd.l,ctx); return truthy(l)?evalNode(nd.r,ctx):l; }
+    case 'or':  { const l=evalNode(nd.l,ctx); return truthy(l)?l:evalNode(nd.r,ctx); }
+  }
+  throw new PyErr('SyntaxError','invalid syntax');
+}
+function run(src){
+  const ctx={out:[],called:[],last:null,kind:null,assigned:null};
+  const toks=tokenize(src);
+  const stmts=parse(toks);
+  for(const st of stmts){
+    flags.trig=null;
+    if(st.n==='import'){ ctx.kind='import'; continue; }
+    if(st.n==='del'){ for(const n of st.names){ if(!(n in vars)) throw new PyErr('NameError',`name '${n}' is not defined`,undefined,n); delete vars[n]; } ctx.kind='del'; continue; }
+    if(st.n==='assign'){ const v=evalNode(st.x,ctx); if(v.t!=='none'||true) vars[st.name]=v; ctx.assigned={name:st.name,v}; ctx.kind='assign'; continue; }
+    if(st.n==='aug'){
+      const old=(st.name in vars)?vars[st.name]:(st.name in BUILTINS?BUILTINS[st.name]:null);
+      if(!old) throw new PyErr('NameError',`name '${st.name}' is not defined`,st.p,st.name);
+      if(st.op==='^') ctx.xor=true;
+      vars[st.name]=binop(st.op,old,evalNode(st.x,ctx)); ctx.assigned={name:st.name,v:vars[st.name]}; ctx.kind='assign'; continue;
+    }
+    const v=evalNode(st.x,ctx);
+    if(v.t!=='none'){ ctx.out.push({res:repr(v)}); vars._=v; ctx.last=v; }
+    ctx.kind='expr'; ctx.trig=flags.trig;
+  }
+  return ctx;
+}
+
+/* =====================================================================
+   7. CONSOLE
+   ===================================================================== */
+function line(cls,txt){ const d=document.createElement('div'); d.className='l '+cls; d.textContent=txt; hist.appendChild(d); return d; }
+function echo(src){ const d=document.createElement('div'); d.className='l';
+  const p=document.createElement('span'); p.className='p'; p.textContent='>>> ';
+  const c=document.createElement('span'); c.className='code'; c.textContent=src; d.append(p,c); hist.appendChild(d); }
+function scrollBas(){ hist.scrollTop=hist.scrollHeight; }
+
+const histo=[]; let hpos=0, draft='';
+function executer(){
+  const src=cmd.value;
+  echo(src); cmd.value='';
+  if(src.trim()!==''){ if(histo[histo.length-1]!==src) histo.push(src); }
+  hpos=histo.length; draft='';
+  if(src.trim()===''){ scrollBas(); return; }
+  try{
+    const ctx=run(src);
+    ctx.out.forEach(o=>{ if(typeof o==='string') line('out',o); else line('res',o.res); });
+    scrollBas(); commenter(src,ctx,null);
+  }catch(err){
+    if(!(err instanceof PyErr)){ console.error(err); err=new PyErr('RobotError','bug'); }
+    afficherErreur(src,err); scrollBas(); commenter(src,null,err);
+  }
+}
+function afficherErreur(src,err){
+  if(err.type==='RobotError'){ line('err','RobotError: nombre beaucoup trop grand pour Robox'); return; }
+  if(err.type==='RobotComplex'){ line('err','RobotError: résultat complexe (nombres complexes non gérés ici)'); return; }
+  if(err.type==='SyntaxError'){
+    line('err','  File "<stdin>", line 1');
+    line('err','    '+src);
+    if(err.pos!==undefined) line('err','    '+' '.repeat(Math.max(0,err.pos))+'^');
+    line('err','SyntaxError: '+err.msg);
+    return;
+  }
+  line('err','Traceback (most recent call last):');
+  line('err','  File "<stdin>", line 1, in <module>');
+  line('err',err.type+(err.msg?': '+err.msg:''));
+}
+
+/* =====================================================================
+   8. LES COMMENTAIRES DE ROBOX
+   ===================================================================== */
+const HINTS_NAME={
+  ln:['En Python, le logarithme népérien s\'écrit ',{c:'log(x)'},'.'],
+  Ln:['En Python, le logarithme népérien s\'écrit ',{c:'log(x)'},'.'],
+  racine:['La racine carrée, c\'est ',{c:'sqrt(x)'},'.'],
+  sqr:['La racine carrée, c\'est ',{c:'sqrt(x)'},'.'],
+  rac:['La racine carrée, c\'est ',{c:'sqrt(x)'},'.'],
+  Pi:['Python fait la différence majuscule/minuscule : écris ',{c:'pi'},'.'],
+  PI:['Python fait la différence majuscule/minuscule : écris ',{c:'pi'},'.'],
+  π:['Pas de lettre grecque : écris ',{c:'pi'},'.'],
+  arcsin:['En Python : ',{c:'asin(x)'},'.'], arccos:['En Python : ',{c:'acos(x)'},'.'], arctan:['En Python : ',{c:'atan(x)'},'.'],
+  Sin:['Tout en minuscules : ',{c:'sin(x)'},'.'], Cos:['Tout en minuscules : ',{c:'cos(x)'},'.'], Tan:['Tout en minuscules : ',{c:'tan(x)'},'.'],
+  E:['Pour 10 puissance n, écris ',{c:'1e5'},' (sans espace). Pour le nombre e : ',{c:'e'},'.'],
+  ans:['Le dernier résultat s\'appelle ',{c:'_'},' en Python.'],
+  Ans:['Le dernier résultat s\'appelle ',{c:'_'},' en Python.'],
+  x:['Crée-la d\'abord, par exemple ',{c:'x = 5'},'.'],
+  true:['Avec une majuscule : ',{c:'True'},'.'], false:['Avec une majuscule : ',{c:'False'},'.'],
+};
+const CHAR_HINTS={
+  '×':['Le signe multiplier, c\'est ',{c:'*'},'.'], '·':['Le signe multiplier, c\'est ',{c:'*'},'.'],
+  '÷':['Le signe diviser, c\'est ',{c:'/'},'.'], '²':['Le carré, c\'est ',{c:'**2'},'.'], '³':['Le cube, c\'est ',{c:'**3'},'.'],
+  '√':['La racine, c\'est ',{c:'sqrt( )'},'.'], '−':['Utilise le tiret du clavier : ',{c:'-'},'.'],
+  '’':['Utilise l\'apostrophe droite ',{c:"'"},' ou des guillemets ',{c:'"'},'.'],
+  '«':['Utilise des guillemets droits : ',{c:'"texte"'},'.'],'»':['Utilise des guillemets droits : ',{c:'"texte"'},'.'],
+  '°':['Pas de °. Pour un angle en degrés : ',{c:'sin(radians(30))'},'.'],
+  '[':['Ici on reste sur les calculs : utilise des parenthèses ',{c:'( )'},'.'],']':['Utilise des parenthèses ',{c:'( )'},'.'],
+  '{':['Utilise des parenthèses ',{c:'( )'},'.'],'}':['Utilise des parenthèses ',{c:'( )'},'.'],
+  '!':['La factorielle, c\'est ',{c:'factorial(n)'},'.'],
+};
+function bilan(src){ return src.length>28?src.slice(0,26)+'…':src; }
+
+function commenter(src,ctx,err){
+  busy=true; scene.classList.add('think'); mood('oh');
+  setTimeout(()=>{ scene.classList.remove('think'); busy=false; lookCmd(); },380);
+
+  if(err){
+    mood('perplexe');
+    const t=err.type, m=err.msg||'';
+    if(t==='RobotError'&&m==='bug') return say(['Oups, mes circuits ont grillé sur ce calcul. Essaie de l\'écrire autrement !']);
+    if(t==='RobotError') return say([{t:'Trop grand !',cls:'c-ro'},' Ce nombre ferait exploser ma mémoire. 💥']);
+    if(t==='RobotComplex') return say(['Racine (ou puissance) d\'un ',{t:'nombre négatif',cls:'c-ro'},' : le résultat serait un nombre complexe. Pas au programme de Robox !']);
+    if(t==='ZeroDivisionError') return say([{t:'Division par zéro !',cls:'c-ro'},' Même un robot ne sait pas faire ça. Vérifie ton dénominateur.']);
+    if(t==='NameError'){
+      const n=(m.match(/'(.+)'/)||[])[1]||'';
+      const h=HINTS_NAME[n];
+      return say(['Je ne connais pas ',{c:n},'. ',...(h||['Vérifie l\'orthographe, ou crée-la d\'abord : ',{c:n+' = …'},'.'])]);
+    }
+    if(t==='SyntaxError'){
+      if(m==='invalid decimal literal') return say(['Python ne devine pas les multiplications ! Entre un nombre et une lettre, mets ',{t:'*',cls:'c-or'},' : ',{c:'2*x'},' et pas ',{c:'2x'},'.']);
+      if(m.startsWith('invalid character')){ const ch=(m.match(/'(.)'/u)||[])[1]; const h=CHAR_HINTS[ch];
+        return say(['Le caractère ',{c:ch||'?'},' n\'existe pas en Python. ',...(h||['Utilise uniquement les touches du clavier.'])]); }
+      if(m.includes('was never closed')) return say(['Il manque une ',{t:'parenthèse fermante',cls:'c-or'},' ',{c:')'},'. Compte-les !']);
+      if(m.includes("unmatched ')'")) return say(['Il y a une ',{c:')'},' en trop (ou une ',{c:'('},' oubliée).']);
+      if(m.includes('leading zeros')) return say(['En Python, un entier ne commence pas par 0 : écris ',{c:'7'},' et pas ',{c:'07'},'.']);
+      if(m.includes("Maybe you meant '=='")) return say(['Le signe ',{c:'='},' sert à ranger une valeur dans une variable : ',{c:'x = 5'},'. Pour comparer, c\'est ',{c:'=='},'.']);
+      if(m.startsWith('unterminated string')) return say(['Il manque le guillemet de fin.']);
+      return say(['Python ne comprend pas cette écriture. Regarde où pointe la petite flèche ',{c:'^'},' : il manque sûrement un nombre ou un opérateur.']);
+    }
+    if(t==='TypeError'&&m.includes('is not callable')) return say(['Python ne devine pas les multiplications : écris ',{c:'2*(3+1)'},' et pas ',{c:'2(3+1)'},'.']);
+    if(t==='TypeError'&&m.includes('cannot be interpreted as an integer')) return say(['Cette fonction veut un ',{t:'entier',cls:'c-bl'},' (sans virgule).']);
+    if(t==='TypeError'&&/takes|expected|argument/.test(m)) return say(['Mauvais nombre de valeurs entre les parenthèses. Tape ',{c:'help()'},' pour voir les fonctions.']);
+    if(t==='TypeError'&&m.includes("'tuple'")) return say(['Attention à la ',{t:'virgule',cls:'c-ro'},' ! En Python les décimaux s\'écrivent avec un ',{t:'point',cls:'c-or'},' : ',{c:'3.5'},'.']);
+    if(t==='TypeError') return say(['Ces deux choses ne vont pas ensemble (',{c:m.slice(0,60)},').']);
+    if(t==='ValueError'&&m==='math domain error') return say([{t:'Hors domaine !',cls:'c-ro'},' Racine d\'un négatif, log d\'un nombre ≤ 0, ou asin/acos hors de [-1 ; 1].']);
+    if(t==='ValueError'&&m.startsWith('Exceeds the limit')) return say(['Ce nombre a plus de 4300 chiffres : même Python refuse de l\'afficher !']);
+    if(t==='OverflowError') return say([{t:'Dépassement !',cls:'c-ro'},' Le résultat est trop grand pour un flottant (plus de 1.8e308).']);
+    if(t==='AttributeError') return say(['Ça n\'existe pas dans ',{c:'math'},'. Tape ',{c:'help()'},' pour la liste.']);
+    return say(['Erreur ',{c:t},' : relis ton calcul.']);
+  }
+
+  /* ---- pas d'erreur ---- */
+  if(ctx.help){ mood('content'); return aide(); }
+  if(ctx.exit){ mood('oh'); return say(['Quitter ? Jamais ! 🤖 Robox reste allumé tant que la page est ouverte.']); }
+  if(ctx.kind==='import'){ mood('content'); return say(['C\'est noté… mais ',{c:'math'},' est ',{t:'déjà importé',cls:'c-bl'},' chez moi : ',{c:'sqrt'},', ',{c:'pi'},', ',{c:'cos'},'… sont prêts.']); }
+  if(ctx.kind==='del'){ mood('neutre'); return say(['Variable effacée de ma mémoire. 🗑️']); }
+  if(ctx.kind==='assign'&&!ctx.out.length){
+    mood('content'); const a=ctx.assigned;
+    if(ctx.xor) return say([{t:'Attention !',cls:'c-ro'},' ',{c:'^'},' n\'est PAS la puissance en Python. La puissance s\'écrit ',{c:'**'},'.']);
+    if(ctx.tuple&&/\d,\d/.test(src)) return say([{t:'Attention à la virgule !',cls:'c-ro'},' ',{c:a.name},' contient plusieurs valeurs. Pour un décimal, utilise le ',{t:'point',cls:'c-or'},' : ',{c:'3.5'},'.']);
+    let v; try{ v=repr(a.v); }catch(e){ v='(très grand)'; }
+    if(v.length>30) v=v.slice(0,28)+'…';
+    return say(['C\'est rangé : ',{c:a.name},' vaut ',{c:v},'. Tu peux l\'utiliser dans tes calculs.']);
+  }
+  const x=ctx.last;
+  if(!x){ mood('neutre'); return say(['C\'est fait.']); }
+  mood('content');
+  if(ctx.xor) { mood('perplexe'); return say([{t:'Attention !',cls:'c-ro'},' En Python ',{c:'^'},' n\'est PAS la puissance (c\'est un « ou exclusif » bit à bit). La puissance s\'écrit ',{c:'**'},' : ',{c:'2**3'},'.']); }
+  if(x.t==='tuple'&&ctx.tuple&&/\d\s*,\s*\d/.test(src)) { mood('perplexe');
+    return say([{t:'Attention à la virgule !',cls:'c-ro'},' Python a compris une ',{t:'liste de valeurs',cls:'c-vi'},'. Pour un nombre décimal, utilise le ',{t:'point',cls:'c-or'},' : ',{c:'3.5'},' et pas ',{c:'3,5'},'.']); }
+  if(ctx.trig){ const {name,x:a}=ctx.trig;
+    if(Math.abs(a)>=7&&Number.isInteger(a)) { mood('oh');
+      return say(['Petit rappel : ',{c:name},' travaille en ',{t:'radians',cls:'c-bl'},' ! Si ',{c:String(a)},' est un angle en degrés, écris ',{c:`${name}(radians(${a}))`},'.']); } }
+  if(x.t==='float'){
+    const s=pyFloat(x.v);
+    if(/\.\d*(0000000\d+|9999999\d+)$/.test(s)&&!/e/.test(s))
+      return say(['Tu vois les chiffres bizarres à la fin ? C\'est normal : l\'ordinateur calcule en ',{t:'binaire',cls:'c-bl'},' et fait de toutes petites erreurs d\'arrondi. Utilise ',{c:'round(_, 2)'},' si besoin.']);
+    if(/e[+-]/.test(s)){ const [mm,ee]=s.split('e');
+      return say(['Résultat en ',{t:'écriture scientifique',cls:'c-bl'},' : ',{c:s},' veut dire ',{t:mm+' × 10',cls:'c-or'},{t:'^'+parseInt(ee,10),cls:'c-or'},'.']); }
+    if(x.v===Infinity||x.v===-Infinity) return say(['Infini ! ',{c:'inf'},' : le calcul a dépassé la capacité des flottants.']);
+    if(ctx.div&&Number.isInteger(x.v)&&Math.random()<0.5)
+      return say(['Avec ',{c:'/'},' Python donne toujours un ',{t:'flottant',cls:'c-bl'},' (d\'où le ',{c:'.0'},'). Pour la division entière : ',{c:'//'},'.']);
+  }
+  if(x.t==='int'){
+    const s=x.v.toString();
+    if(s.length>20) return say(['Un entier de ',{t:s.replace('-','').length+' chiffres',cls:'c-or'},' ! Python calcule les entiers ',{t:'sans arrondi',cls:'c-bl'},', même énormes. 😎']);
+  }
+  if(x.t==='bool') return say(['Python répond ',{c:repr(x)},' : la comparaison est ',x.v?{t:'vraie',cls:'c-bl'}:{t:'fausse',cls:'c-ro'},'.']);
+  if(x.t==='func') return say(['C\'est la fonction ',{c:x.name},' elle-même. Pour l\'utiliser, ajoute des parenthèses : ',{c:x.name+'(…)'},'.']);
+  const fun=[...new Set(ctx.called)].filter(n=>!['print','type','help'].includes(n));
+  if(fun.length) return say([pick(['Calculé ! ','Bip ! ','Et voilà ! ']),'J\'ai utilisé ',...fun.slice(0,3).flatMap((n,k)=>[k?', ':'',{c:n}]),'.']);
+  return say([pick(['Calculé ! ✔','Bip bip, c\'est fait !','Et voilà ! 🤖','Facile pour moi !','Bzzt… résultat affiché !'])]);
+}
+
+function aide(){
+  say(['Je calcule comme Python ! ',
+    {c:'+ - * /'},' · puissance ',{c:'**'},' · division entière ',{c:'//'},' · reste ',{c:'%'},
+    ' · puissance de 10 : ',{c:'6.02e23'},'. Fonctions : ',{c:'sqrt'},' ',{c:'exp'},' ',{c:'log'},' ',{c:'log10'},' ',
+    {c:'sin'},' ',{c:'cos'},' ',{c:'tan'},' (en radians) ',{c:'asin'},' ',{c:'radians'},' ',{c:'degrees'},' ',
+    {c:'round(x, n)'},' ',{c:'abs'},' ',{c:'floor'},' ',{c:'factorial'},' ',{c:'min'},' ',{c:'max'},'… Constantes ',{c:'pi'},' ',{c:'e'},
+    '. Variables : ',{c:'m = 2.5'},' puis ',{c:'m*9.81'},'.']);
+}
+
+/* =====================================================================
+   9. CLAVIER & BOUTONS
+   ===================================================================== */
+cmd.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){ e.preventDefault(); executer(); }
+  else if(e.key==='ArrowUp'){ if(!histo.length) return; e.preventDefault();
+    if(hpos===histo.length) draft=cmd.value; hpos=Math.max(0,hpos-1); cmd.value=histo[hpos]; }
+  else if(e.key==='ArrowDown'){ if(hpos>=histo.length) return; e.preventDefault();
+    hpos++; cmd.value=hpos===histo.length?draft:histo[hpos]; }
+  else if(e.key==='l'&&e.ctrlKey){ e.preventDefault(); effacer(); }
+});
+cmd.addEventListener('input',()=>{ if(!busy) lookCmd(); });
+hist.addEventListener('click',()=>{ if(!window.getSelection().toString()) cmd.focus(); });
+document.querySelectorAll('#touches button[data-i]').forEach(b=>b.addEventListener('click',()=>{
+  const ins=b.dataset.i, s=cmd.selectionStart??cmd.value.length, t=cmd.selectionEnd??s;
+  cmd.value=cmd.value.slice(0,s)+ins+cmd.value.slice(t);
+  cmd.focus(); cmd.setSelectionRange(s+ins.length,s+ins.length); lookCmd();
+}));
+$('bAide').addEventListener('click',()=>{ mood('content'); aide(); cmd.focus(); });
+function effacer(){ hist.innerHTML=''; line('info','# console effacée (les variables sont gardées)'); mood('neutre');
+  say(['Écran tout propre ! ✨ Tes variables sont toujours dans ma mémoire.']); cmd.focus(); }
+$('bClear').addEventListener('click',effacer);
+
+/* ---- démarrage ---- */
+line('info','Robox 3 · calculatrice style Python · math déjà importé');
+line('info','Tape un calcul puis Entrée, ex. : 2**10   sqrt(2)   6.02e23*3   m = 2.5');
+mood('neutre');
+say(['Salut, moi c\'est ',{t:'Robox',cls:'c-bl'},' ! 🤖 Tape un calcul ',{t:'comme en Python',cls:'c-or'},' et appuie sur ',{t:'Entrée',cls:'c-bl'},'. Exemple : ',{c:'2**10'},'.']);
+cmd.focus();
+
+/* accès pour les tests automatiques */
+window.__robox={run:src=>{ try{ const c=run(src); return c.out.map(o=>typeof o==='string'?o:o.res).join('\n'); }catch(e){ return 'ERR '+e.type+': '+e.msg; } }};
+})();
+</script>
+</body>
+</html>
