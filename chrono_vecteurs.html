@@ -138,7 +138,7 @@ const DEF = {
   a:4.14e11, e:0.08, P:1.45e8, M0:180, rot:0, // elliptique (a demi-grand axe m, P période s, M0 anomalie moyenne de départ)
   acc:0, dir:0,                      // rectiligne (v, f communs)
   dt:0, n:0, i0:0, h0:0, num:1, pre:"M", tr:0,
-  fd:"sey", sec:2, deco:"auto", ev:0, mc:0, es:1, ctrl:"dvktowepgrfx", sdt:1, tu:"s", ax:0, ti:"", fi:1, go:0, esv:1, cd:"", s:0, tv:5, tl:0.08, tw:0.12, wo:0, m:1, ef:0, exp:0, lu:"m"
+  fd:"sey", sec:2, deco:"auto", ev:0, mc:0, es:1, ctrl:"dvktowepgrfx", sdt:1, tu:"s", ax:0, ti:"", fi:1, go:0, esv:1, cd:"", s:0, tv:5, tl:0.08, tw:0.12, wo:0, m:1, ef:0, exp:0, lu:"m", vc:0
 };
 function decodeP(s){
   s = s.replace(/-/g,"+").replace(/_/g,"/"); while(s.length % 4) s += "=";
@@ -940,14 +940,14 @@ function rowHTML(o, withX){
     const g = geom(o), nc = Math.hypot(g.dx, g.dy)/MC, ef = P.ef > 0 ? P.ef : efStudent;
     let s = '<div class="row"' + (related(o) ? '' : ' style="opacity:.45"') + '><span style="color:' + COL.f + '">' + vecHTML(symOf(o), vecIdx(o)) + '</span>' +
       ' <input class="fnm" data-id="' + o.id + '" value="' + String(o.nm).replace(/"/g, "&quot;") + '" title="Nom de la force (_ pour un indice)" style="width:3.6em"> : <input readonly value="' + fmt(nc) + '"> carreaux';
-    if(ef > 0) s += ' ↔ <input readonly value="' + fmt(nc*ef) + '"> N';
+    if(P.vc && ef > 0) s += ' ↔ <input readonly value="' + fmt(nc*ef) + '"> N';
     return s + X_ + '</div>';
   }
   if(o.type === "v" || o.type === "dv"){
     const g = geom(o), nc = Math.hypot(g.dx, g.dy)/MC;
     const lab = vecHTML(o.type === "dv" ? "Δv" : "v", P.num || o.type === "dv" ? vecIdx(o) : null);
     let s = '<div class="row"' + (related(o) ? '' : ' style="opacity:.45"') + '><span style="color:' + colOf(o) + '">' + lab + '</span> : <input readonly value="' + fmt(nc) + '"> carreaux';
-    if(ev > 0) s += ' ↔ <input readonly value="' + fmt(nc*ev) + '"> ' + VUNIT;
+    if(P.vc && ev > 0) s += ' ↔ <input readonly value="' + fmt(nc*ev) + '"> ' + VUNIT;
     return s + X_ + '</div>';
   }
   return "";
