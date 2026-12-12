@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Verrerie de dilution</title>
+<style>
+  html, body { margin:0; padding:0; background:#fbfaf5; overflow-x:hidden; overflow-y:auto; }
+  body { font-family:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive; color:#222; }
+  #wrap { max-width:1100px; margin:0 auto; padding:8px 10px 14px; }
+  h1 { font-size:clamp(16px,2.4vw,22px); margin:4px 0 6px; text-align:center; font-weight:bold; }
+  svg { width:100%; height:auto; display:block; margin:0 auto; }
+  .item { cursor:pointer; transform-box:fill-box; transform-origin:50% 100%; }
+  .item:hover { animation:wig .5s ease-in-out; }
+  .item.ting { animation:hop .45s ease-out; }
+  @keyframes wig { 0%,100%{transform:rotate(0)} 25%{transform:rotate(-2.5deg)} 75%{transform:rotate(2.5deg)} }
+  @keyframes hop { 0%{transform:translateY(0)} 40%{transform:translateY(-14px)} 100%{transform:translateY(0)} }
+  .spark { pointer-events:none; animation:sp .7s ease-out forwards; }
+  @keyframes sp { 0%{opacity:1; transform:scale(.4)} 100%{opacity:0; transform:scale(1.6)} }
+  .hint { text-align:center; font-size:13px; color:#777; margin-top:2px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>Le matériel sur ta paillasse</h1>
+  <svg id="scene" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div class="hint">(la verrerie est propre, sèche et étalonnée à 20 °C)</div>
+</div>
+<script>
+(function(){
+"use strict";
+const KEY = "VERRERIE-Bayle#26";
+const FONT = "'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
+const NS = "http://www.w3.org/2000/svg";
+const DEFAULT = ["p10","p20","f100","f250"];
+
+// ---------- paramètres : ?l=p10,f100 (en clair, prioritaire) ou ?p=... (JSON XOR base64url)
+function decodeP(p){
+  try{
+    let b = p.replace(/-/g,"+").replace(/_/g,"/"); while(b.length%4) b+="=";
+    const bin = atob(b), k = new TextEncoder().encode(KEY);
+    const u = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i) ^ k[i%k.length];
+    return JSON.parse(new TextDecoder().decode(u));
+  }catch(e){ return null; }
+}
+function getItems(){
+  const q = new URLSearchParams(location.search);
+  let l = null;
+  if(q.get("l")) l = q.get("l").split(",");
+  else if(q.get("p")){ const d = decodeP(q.get("p")); if(d && Array.isArray(d.l)) l = d.l; }
+  if(!l) l = DEFAULT;
+  const it = [];
+  l.forEach(s=>{ s=String(s).trim(); const t=s[0], v=parseFloat(s.slice(1));
+    if((t==="p"||t==="f") && v>0) it.push({t, v}); });
+  return it.length ? it : DEFAULT.map(s=>({t:s[0], v:+s.slice(1)}));
+}
+const items = getItems();
+const pip = items.filter(o=>o.t==="p"), fio = items.filter(o=>o.t==="f");
+
+// ---------- helpers SVG
+const svg = document.getElementById("scene");
+function el(tag, attrs, parent){ const e=document.createElementNS(NS,tag);
+  for(const a in attrs) e.setAttribute(a, attrs[a]); (parent||svg).appendChild(e); return e; }
+function txt(s, x, y, size, parent, extra){
+  const t = el("text", Object.assign({x, y, "font-size":size, "font-family":FONT, "text-anchor":"middle", fill:"#222"}, extra||{}), parent);
+  t.textContent = s; return t; }
+const fr = v => (Number.isInteger(v) ? String(v) : String(v).replace(".", ","));
+
+// filtre "main levée" xkcd
+const defs = el("defs", {});
+const flt = el("filter", {id:"xk", x:"-5%", y:"-5%", width:"110%", height:"110%"}, defs);
+el("feTurbulence", {type:"fractalNoise", baseFrequency:"0.035", numOctaves:"2", seed:"7", result:"n"}, flt);
+el("feDisplacementMap", {in:"SourceGraphic", in2:"n", scale:"3.2", xChannelSelector:"R", yChannelSelector:"G"}, flt);
+const gl = el("linearGradient", {id:"glass", x1:"0", x2:"1", y1:"0", y2:"0"}, defs);
+el("stop", {offset:"0", "stop-color":"#e4f1fb", "stop-opacity":"0.9"}, gl);
+el("stop", {offset:"0.35", "stop-color":"#ffffff", "stop-opacity":"0.95"}, gl);
+el("stop", {offset:"1", "stop-color":"#d3e6f5", "stop-opacity":"0.9"}, gl);
+
+const STROKE = {stroke:"#222", "stroke-width":2.2, "stroke-linejoin":"round", "stroke-linecap":"round"};
+const BANDS = {5:"#2e7d32", 10:"#c62828", 20:"#f9a825", 25:"#1565c0", 50:"#6a1b9a", 100:"#ef6c00", 200:"#00838f"};
+
+// ---------- géométrie
+const BENCH = 400;                 // niveau de la paillasse
+const PIP_W = 46, GAP = 26;
+const fioR = v => 20 * Math.cbrt(v/50) + 4;           // rayon de la boule
+const fioW = v => 2*fioR(v) + 34;
+
+let W = 30;
+const xs = [];
+if(pip.length){ pip.forEach((o,i)=>xs.push(W + i*PIP_W + PIP_W/2)); W += pip.length*PIP_W + 30; }
+const xf = [];
+fio.forEach(o=>{ xf.push(W + fioW(o.v)/2); W += fioW(o.v) + GAP; });
+W = Math.max(W + 10, 420);
+const H = 470;
+svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+svg.style.maxWidth = Math.round(W*1.2) + "px";
+
+// paillasse
+const g0 = el("g", {filter:"url(#xk)"});
+el("rect", {x:4, y:BENCH, width:W-8, height:22, rx:4, fill:"#d9c3a0", ...STROKE}, g0);
+el("path", {d:`M 10 ${BENCH+30} L ${W-10} ${BENCH+30}`, ...STROKE, "stroke-width":1.4, opacity:.5}, g0);
+
+// ---------- support + pipettes
+if(pip.length){
+  const x0 = xs[0] - PIP_W/2 - 8, x1 = xs[xs.length-1] + PIP_W/2 + 8;
+  const sg = el("g", {filter:"url(#xk)"});
+  el("rect", {x:x0, y:BENCH-14, width:x1-x0, height:14, rx:3, fill:"#b58a5a", ...STROKE}, sg);
+  el("rect", {x:x0+6, y:BENCH-250, width:8, height:236, fill:"#b58a5a", ...STROKE}, sg);
+  el("rect", {x:x1-14, y:BENCH-250, width:8, height:236, fill:"#b58a5a", ...STROKE}, sg);
+  el("rect", {x:x0, y:BENCH-262, width:x1-x0, height:14, rx:3, fill:"#c79c6b", ...STROKE}, sg);
+  pip.forEach((o,i)=>drawPipette(xs[i], o.v));
+}
+function drawPipette(cx, v){
+  const g = el("g", {class:"item"});
+  const gg = el("g", {filter:"url(#xk)"}, g);
+  const top = BENCH - 330, tip = BENCH - 18;
+  const rx = 5 + 2.3*Math.cbrt(v), ry = 14 + 9*Math.cbrt(v);
+  const by = BENCH - 175;                     // centre de la boule
+  const tw = 3.2;                             // demi-largeur du tube
+  const d = `M ${cx-tw} ${top} L ${cx-tw} ${by-ry+6}
+             C ${cx-rx} ${by-ry+10}, ${cx-rx} ${by-ry*0.4}, ${cx-rx} ${by}
+             C ${cx-rx} ${by+ry*0.4}, ${cx-rx} ${by+ry-10}, ${cx-tw} ${by+ry-6}
+             L ${cx-1.2} ${tip} L ${cx+1.2} ${tip} L ${cx+tw} ${by+ry-6}
+             C ${cx+rx} ${by+ry-10}, ${cx+rx} ${by+ry*0.4}, ${cx+rx} ${by}
+             C ${cx+rx} ${by-ry*0.4}, ${cx+rx} ${by-ry+10}, ${cx+tw} ${by-ry+6}
+             L ${cx+tw} ${top} Z`;
+  el("path", {d, fill:"url(#glass)", ...STROKE}, gg);
+  // bague de couleur + trait de jauge
+  el("rect", {x:cx-tw-1.5, y:top+8, width:2*tw+3, height:9, fill:BANDS[v]||"#888", ...STROKE, "stroke-width":1.4}, gg);
+  el("path", {d:`M ${cx-tw-6} ${top+46} L ${cx+tw+6} ${top+46}`, ...STROKE, "stroke-width":2}, gg);
+  el("path", {d:`M ${cx-rx*0.45} ${by-ry*0.55} Q ${cx-rx*0.65} ${by} ${cx-rx*0.45} ${by+ry*0.55}`,
+              stroke:"#fff", "stroke-width":2.5, fill:"none", opacity:.9}, gg);
+  // inscription sur la boule
+  const t = txt(`${fr(v)} mL`, cx, by+4, Math.min(13, rx*1.25+3), g, {transform:`rotate(-90 ${cx} ${by})`, "font-weight":"bold"});
+  hook(g, cx, top+40);
+}
+
+// ---------- fioles
+fio.forEach((o,i)=>drawFiole(xf[i], o.v));
+function drawFiole(cx, v){
+  const g = el("g", {class:"item"});
+  const gg = el("g", {filter:"url(#xk)"}, g);
+  const r = fioR(v), base = BENCH;
+  const nw = 4 + r*0.16;                      // demi-largeur du col
+  const cy = base - r*0.92;                   // centre de la boule (fond légèrement aplati)
+  const neckTop = Math.max(base - 2*r - 110 - r*1.1, 70);
+  const flat = r*0.62;
+  const d = `M ${cx-nw} ${neckTop} L ${cx-nw} ${cy-r*0.92}
+             C ${cx-nw} ${cy-r*0.75}, ${cx-r} ${cy-r*0.55}, ${cx-r} ${cy}
+             C ${cx-r} ${cy+r*0.5}, ${cx-flat-6} ${base}, ${cx-flat} ${base}
+             L ${cx+flat} ${base}
+             C ${cx+flat+6} ${base}, ${cx+r} ${cy+r*0.5}, ${cx+r} ${cy}
+             C ${cx+r} ${cy-r*0.55}, ${cx+nw} ${cy-r*0.75}, ${cx+nw} ${cy-r*0.92}
+             L ${cx+nw} ${neckTop} Z`;
+  el("path", {d, fill:"url(#glass)", ...STROKE}, gg);
+  // bouchon
+  el("rect", {x:cx-nw-3, y:neckTop-16, width:2*nw+6, height:18, rx:4, fill:"#4f86c6", ...STROKE}, gg);
+  // trait de jauge
+  const jy = neckTop + (cy - r*0.92 - neckTop)*0.42;
+  el("ellipse", {cx, cy:jy, rx:nw+1, ry:2.2, fill:"none", ...STROKE, "stroke-width":1.8}, gg);
+  // reflet
+  el("path", {d:`M ${cx-r*0.62} ${cy-r*0.3} Q ${cx-r*0.78} ${cy+r*0.1} ${cx-r*0.5} ${cy+r*0.45}`,
+              stroke:"#fff", "stroke-width":3, fill:"none", opacity:.9}, gg);
+  // étiquette sérigraphiée
+  txt(`${fr(v)} mL`, cx, cy+4, Math.max(12, Math.min(22, r*0.42)), g, {"font-weight":"bold"});
+  txt("20 °C", cx, cy + Math.max(16, r*0.42) + 4, Math.max(9, Math.min(13, r*0.25)), g, {fill:"#555"});
+  hook(g, cx, neckTop-10);
+}
+
+// ---------- effet cartoon au clic
+function hook(g, x, y){
+  g.addEventListener("click", ()=>{
+    g.classList.remove("ting"); void g.getBBox(); g.classList.add("ting");
+    const s = el("g", {class:"spark", "transform-origin":`${x} ${y}`});
+    for(let k=0;k<8;k++){ const a=k*Math.PI/4;
+      el("path", {d:`M ${x+10*Math.cos(a)} ${y+10*Math.sin(a)} L ${x+22*Math.cos(a)} ${y+22*Math.sin(a)}`,
+                  stroke:"#f9a825", "stroke-width":2.5, "stroke-linecap":"round"}, s); }
+    txt("ting !", x, y-26, 14, s, {fill:"#c62828", "font-weight":"bold"});
+    setTimeout(()=>s.remove(), 750);
+  });
+}
+})();
+</script>
+</body>
+</html>
