@@ -397,7 +397,7 @@ function drawHubOverlays(ctx, g, w, h, cx, cy){
       ctx.fillStyle=c; ctx.beginPath(); ctx.moveTo(X-9,12); ctx.lineTo(X+9,12); ctx.lineTo(X,26); ctx.fill();
       ctx.beginPath(); ctx.moveTo(X-9,h-12); ctx.lineTo(X+9,h-12); ctx.lineTo(X,h-26); ctx.fill();
     });
-    $('lecD').value = fmtE(Math.abs(ST.mk[1]-ST.mk[0])*w*g.mpx, 3);
+    $('lecD').value = fmtE(Math.abs(ST.mk[1]-ST.mk[0])*w*g.mpx, 4);
   }
 }
 function drawFrame(ctx,w,h){
