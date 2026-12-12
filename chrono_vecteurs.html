@@ -27,6 +27,7 @@ html,body{margin:0;padding:0;background:#fff;overflow-x:hidden;overflow-y:auto;f
 .gl{font-size:11px;color:#777;margin-top:4px}
 #expPanel{align-items:flex-end;gap:8px 12px}
 .ef.fn{flex-direction:row;align-items:center;gap:4px}
+.ef.fn[hidden]{display:none}
 .ef.fn input{width:4.2em}
 .ef{display:flex;flex-direction:column;font-size:12px;color:#555}
 .ef input,.ef select{font-family:var(--font);font-size:14px;width:6.2em;border:1.5px solid #888;border-radius:6px;padding:1px 4px;background:#fff}
@@ -137,7 +138,7 @@ const DEF = {
   a:4.14e11, e:0.08, P:1.45e8, M0:180, rot:0, // elliptique (a demi-grand axe m, P période s, M0 anomalie moyenne de départ)
   acc:0, dir:0,                      // rectiligne (v, f communs)
   dt:0, n:0, i0:0, h0:0, num:1, pre:"M", tr:0,
-  fd:"sey", sec:2, deco:"auto", ev:0, mc:0, es:1, ctrl:"dvktowepgrfx", sdt:1, tu:"s", ax:0, ti:"", fi:1, go:0, esv:1, cd:"", s:0, tv:5, tl:0.08, tw:0.12, wo:0, m:1, ef:0, exp:0
+  fd:"sey", sec:2, deco:"auto", ev:0, mc:0, es:1, ctrl:"dvktowepgrfx", sdt:1, tu:"s", ax:0, ti:"", fi:1, go:0, esv:1, cd:"", s:0, tv:5, tl:0.08, tw:0.12, wo:0, m:1, ef:0, exp:0, lu:"m"
 };
 function decodeP(s){
   s = s.replace(/-/g,"+").replace(/_/g,"/"); while(s.length % 4) s += "=";
@@ -155,6 +156,10 @@ const P = Object.assign({}, DEF);
 })();
 const UNIT_T = {s:1, min:60, h:3600, j:86400};
 const tUnit = UNIT_T[P.tu] ? P.tu : "s";
+const UNIT_L = {m:1, km:1e3, UA:1.495978707e11};
+const lUnit = UNIT_L[P.lu] ? P.lu : "m", LU = UNIT_L[lUnit];
+// vitesses affichées : m/s par défaut ; en lu/tu si une unité de longueur est choisie (ex. UA/j)
+const VUNIT = lUnit === "m" ? "m/s" : lUnit + "/" + tUnit;
 
 /* ======================= PHYSIQUE ======================= */
 function niceNear(x){
@@ -207,6 +212,7 @@ function motion(P){
 }
 const MOT = motion(P);
 const U = UNIT_T[tUnit];
+const VU = lUnit === "m" ? 1 : LU/U;          // 1 unité de vitesse affichée = VU m/s
 const DT = P.dt > 0 ? P.dt : niceNear(MOT.dtAuto/U)*U;
 const PTS = [];
 (function(){
@@ -229,7 +235,7 @@ if(P.ef < 0){                       // échelle des forces automatique : plus gr
 }
 if(P.ev < 0){                       // échelle des vitesses automatique : plus grand vecteur <= 4 carreaux
   let vmax = 0; for(let k=0;k+1<PTS.length;k++) vmax = Math.max(vmax, Math.hypot(PTS[k+1].x-PTS[k].x, PTS[k+1].y-PTS[k].y)/DT);
-  P.ev = vmax > 0 ? niceUp(vmax/4) : 1;
+  P.ev = vmax > 0 ? niceUp(vmax/VU/4) : 1;
 }
 let MC = P.mc;
 let BB;
@@ -240,7 +246,7 @@ let BB;
   BB = {x0:Math.min(...xs), x1:Math.max(...xs), y0:Math.min(...ys), y1:Math.max(...ys)};
   if(!(MC > 0)){
     const s = Math.max((BB.x1-BB.x0)/22, (BB.y1-BB.y0)/13);
-    MC = niceUp(s > 0 ? s : 1);
+    MC = s > 0 ? niceUp(s/LU)*LU : LU;
   }
 })();
 
@@ -452,19 +458,19 @@ function drawAxes(){
   ctx.moveTo(x0,8); ctx.lineTo(x0-5,18); ctx.moveTo(x0,8); ctx.lineTo(x0+5,18); ctx.stroke();
   // graduations principales + valeurs (un pas d'étiquette assez grand pour ne pas se chevaucher)
   ctx.font = "12px " + FONT; ctx.lineWidth = 1.5;
-  const wLab = Math.max(ctx.measureText(fmtA(WX(W))).width, ctx.measureText(fmtA(WX(0))).width) + 8;
+  const wLab = Math.max(ctx.measureText(fmtA(WX(W)/LU)).width, ctx.measureText(fmtA(WX(0)/LU)).width) + 8;
   const stepX = Math.max(1, Math.ceil(wLab / c)), stepY = Math.max(1, Math.ceil(18 / c));
   for(let i = Math.ceil(WX(0)/MC); i <= Math.floor(WX(W)/MC); i++){
     const x = X(i*MC); if(Math.abs(x - x0) < 2 || x > W - 26) continue;
     ctx.beginPath(); ctx.moveTo(x, y0 - 6); ctx.lineTo(x, y0 + 6); ctx.stroke();
-    if(i % stepX === 0){ const t = fmtA(i*MC), w = ctx.measureText(t).width; ctx.fillText(t, x - w/2, y0 + 19); }
+    if(i % stepX === 0){ const t = fmtA(i*MC/LU), w = ctx.measureText(t).width; ctx.fillText(t, x - w/2, y0 + 19); }
   }
   for(let j = Math.ceil(WY(H)/MC); j <= Math.floor(WY(0)/MC); j++){
     const y = Y(j*MC); if(Math.abs(y - y0) < 2 || y < 26) continue;
     ctx.beginPath(); ctx.moveTo(x0 - 6, y); ctx.lineTo(x0 + 6, y); ctx.stroke();
-    if(j % stepY === 0){ const t = fmtA(j*MC), w = ctx.measureText(t).width; ctx.fillText(t, x0 - w - 9, y + 4); }
+    if(j % stepY === 0){ const t = fmtA(j*MC/LU), w = ctx.measureText(t).width; ctx.fillText(t, x0 - w - 9, y + 4); }
   }
-  ctx.font = "15px " + FONT; ctx.fillText("x (m)", W-50, y0-10); ctx.fillText("y (m)", x0+10, 22);
+  ctx.font = "15px " + FONT; ctx.fillText("x (" + lUnit + ")", W-58, y0-10); ctx.fillText("y (" + lUnit + ")", x0+10, 22);
   if(Math.abs(X(0) - x0) < 1 && Math.abs(Y(0) - y0) < 1) ctx.fillText("O", x0-15, y0+17);
   ctx.restore();
 }
@@ -634,7 +640,7 @@ function drawScale(){
   const ef = P.ef > 0 ? P.ef : efStudent, showF = P.esv && ef > 0 && CTRL.includes("k");
   if(!P.es && !showV && !showF) return;
   ctx.save(); ctx.font = "13px " + FONT;
-  const tD = "1 carreau ↔ " + fmt(MC) + " m", tV = "1 carreau ↔ " + fmt(ev) + " m/s", tF = "1 carreau ↔ " + fmt(ef) + " N";
+  const tD = "1 carreau ↔ " + fmt(MC/LU) + " " + lUnit, tV = "1 carreau ↔ " + fmt(ev) + " " + VUNIT, tF = "1 carreau ↔ " + fmt(ef) + " N";
   const tw = Math.max(P.es ? ctx.measureText(tD).width : 0, showV ? ctx.measureText(tV).width : 0, showF ? ctx.measureText(tF).width : 0);
   const nl = (P.es ? 1 : 0) + (showV ? 1 : 0) + (showF ? 1 : 0), x = 8, bw = c + tw + 26, bh = 26*nl + 4;
   ctx.fillStyle = "rgba(255,253,246,.92)"; ctx.fillRect(x-4, H - 6 - bh, bw, bh);
@@ -719,6 +725,7 @@ const HINTS = {
 };
 const CTRL = String(P.ctrl);
 document.querySelectorAll("[data-tool]").forEach(b => { if(!CTRL.includes(b.dataset.tool)) b.hidden = true; });
+if(!CTRL.includes("k")) document.querySelector(".ef.fn").hidden = true;
 if(!CTRL.includes("p")){ ["zin","zout","home"].forEach(id => document.getElementById(id).hidden = true); }
 if(!CTRL.includes("g")) document.getElementById("sec").hidden = true;
 function setTool(t){
@@ -906,8 +913,8 @@ function buildEch(){
   const el = document.getElementById("ech"); let h = "";
   if(P.sdt) h += '<div class="row">Δt = <input readonly value="' + fmt(DT/U) + '"> ' + tUnit + '</div>';
   if(CTRL.includes("v") || CTRL.includes("w")){
-    if(P.ev > 0) h += '<div class="row">Vitesses : 1 carreau ↔ <input readonly value="' + fmt(P.ev) + '"> m/s</div>';
-    else h += '<div class="row">Mon échelle : 1 carreau ↔ <input id="evIn" inputmode="decimal" placeholder="?"> m/s</div>';
+    if(P.ev > 0) h += '<div class="row">Vitesses : 1 carreau ↔ <input readonly value="' + fmt(P.ev) + '"> ' + VUNIT + '</div>';
+    else h += '<div class="row">Mon échelle : 1 carreau ↔ <input id="evIn" inputmode="decimal" placeholder="?"> ' + VUNIT + '</div>';
   }
   if(CTRL.includes("k")){
     if(P.ef > 0) h += '<div class="row">Forces : 1 carreau ↔ <input readonly value="' + fmt(P.ef) + '"> N</div>';
@@ -927,7 +934,7 @@ function rowHTML(o, withX){
     const ns = objs.filter(q => q.type === "seg").indexOf(o) + 1;
     const a = PTS[o.a], b = PTS[o.b], d = Math.hypot(b.x - a.x, b.y - a.y);
     const lab = P.num ? nmH(a.name) + nmH(b.name) : "Segment n°" + ns;
-    return '<div class="row"><span style="color:' + COL.seg + '">' + lab + '</span> = <input readonly value="' + fmt(d) + '"> m' + X_ + '</div>';
+    return '<div class="row"><span style="color:' + COL.seg + '">' + lab + '</span> = <input readonly value="' + fmt(d/LU) + '"> ' + lUnit + X_ + '</div>';
   }
   if(o.type === "f"){
     const g = geom(o), nc = Math.hypot(g.dx, g.dy)/MC, ef = P.ef > 0 ? P.ef : efStudent;
@@ -940,7 +947,7 @@ function rowHTML(o, withX){
     const g = geom(o), nc = Math.hypot(g.dx, g.dy)/MC;
     const lab = vecHTML(o.type === "dv" ? "Δv" : "v", P.num || o.type === "dv" ? vecIdx(o) : null);
     let s = '<div class="row"' + (related(o) ? '' : ' style="opacity:.45"') + '><span style="color:' + colOf(o) + '">' + lab + '</span> : <input readonly value="' + fmt(nc) + '"> carreaux';
-    if(ev > 0) s += ' ↔ <input readonly value="' + fmt(nc*ev) + '"> m/s';
+    if(ev > 0) s += ' ↔ <input readonly value="' + fmt(nc*ev) + '"> ' + VUNIT;
     return s + X_ + '</div>';
   }
   return "";
@@ -961,8 +968,8 @@ function buildFen(){
   const el = document.getElementById("fenMes"); if(!el) return;
   let h = "";
   if(axOn && hoverPt){ const p = PTS[hoverPt.i];
-    h += '<div class="row"><span>' + (P.num ? nmH(p.name) : "Point") + '</span> : x = <input readonly value="' + fmt(p.x) + '"> m</div>' +
-         '<div class="row" style="padding-left:2.2em">y = <input readonly value="' + fmt(p.y) + '"> m</div>'; }
+    h += '<div class="row"><span>' + (P.num ? nmH(p.name) : "Point") + '</span> : x = <input readonly value="' + fmt(p.x/LU) + '"> ' + lUnit + '</div>' +
+         '<div class="row" style="padding-left:2.2em">y = <input readonly value="' + fmt(p.y/LU) + '"> ' + lUnit + '</div>'; }
   const order = lastIds.map(id => byId(id)).filter(Boolean);
   for(let i = objs.length - 1; i >= 0; i--) if(!order.includes(objs[i])) order.push(objs[i]);
   const rows = order.map(o => rowHTML(o, true)).join("");
@@ -1002,7 +1009,7 @@ function chronoCode(seed, item, ok){
 const CODE_ITEMS = String(P.cd || "").split(",").map(t => t.trim()).filter(t => /^[vwf]-?\d+$/.test(t));
 function judge(item){
   const typ = item[0], n = parseInt(item.slice(1), 10), k = n - P.i0;
-  const ev = P.ev > 0 ? P.ev : evStudent;
+  const ev = (P.ev > 0 ? P.ev : evStudent)*VU;
   const vOf = j => objs.filter(o => o.type === "v" && o.p === j).pop();
   if(typ === "f"){
     const ef = P.ef > 0 ? P.ef : efStudent;
@@ -1080,7 +1087,7 @@ if(P.go){ goBtn.classList.add("pulse"); } else goBtn.textContent = "↻ Rejouer"
 const EXP_F = {
   common:[["mv","Mouvement",["para","circ","ellip","rect"]],["dt","Δt (s, 0 = auto)"],["n","Nb positions (0 = auto)"],["m","Masse (kg)"],
           ["ev","Éch. vitesses (−1 auto, 0 élève)"],["ef","Éch. forces (−1 auto, 0 élève)"],["mc","Éch. distances (0 auto)"],
-          ["fd","Fond",["sey","pc","mm","bl"]],["deco","Décor","wide"],["pre","Nom des points"],["i0","1er numéro"],["tu","Unité de temps",["s","min","h","j"]]],
+          ["fd","Fond",["sey","pc","mm","bl"]],["deco","Décor","wide"],["pre","Nom des points"],["i0","1er numéro"],["tu","Unité de temps",["s","min","h","j"]],["lu","Unité de longueur",["m","km","UA"]]],
   para:[["v","v0 (m/s)"],["al","Angle (°)"],["h","Hauteur (m)"],["g","g (N/kg)"],["f","Frottement k (s⁻¹)"]],
   circ:[["R","Rayon (m)"],["T","Période (s)"],["ac","Acc. tangentielle (m/s²)"],["th0","Angle départ (°)"],["sens","Sens (1 / −1)"]],
   ellip:[["a","Demi-grand axe (m)"],["e","Excentricité"],["P","Période (s)"],["M0","Anomalie départ (°)"],["rot","Rotation (°)"],["sens","Sens (1 / −1)"]],
