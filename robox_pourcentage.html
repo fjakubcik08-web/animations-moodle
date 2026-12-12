@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Robox — le produit en croix</title>
+<style>
+  :root{
+    --encre:#1b1b1b; --papier:#fbfaf5; --bleu:#2f6fb3; --orange:#e67e22; --violet:#8e44ad;
+    --gris:#6b7280; --font:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;overflow-x:hidden;overflow-y:auto;background:var(--papier);
+    color:var(--encre);font-family:var(--font)}
+  .wrap{max-width:900px;margin:0 auto;padding:12px 14px 24px}
+  header{font-size:clamp(18px,3.2vw,24px);font-weight:bold;margin-bottom:6px}
+  header small{font-weight:normal;font-size:.65em;color:var(--gris)}
+
+  /* ---------- scène robot + bulle ---------- */
+  .scene{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .robot{flex:0 0 clamp(150px,26vw,220px)}
+  .robot svg{width:100%;height:auto;display:block;overflow:visible}
+  .bubble{position:relative;flex:1 1 280px;min-height:110px;background:#fff;border:3px solid var(--encre);
+    border-radius:22px 26px 20px 28px;padding:12px 16px;font-size:clamp(15px,2.2vw,18px);line-height:1.4}
+  .bubble::before,.bubble::after{content:"";position:absolute;border-style:solid;width:0;height:0}
+  .bubble::before{left:-26px;top:38px;border-width:12px 26px 12px 0;border-color:transparent var(--encre) transparent transparent}
+  .bubble::after{left:-19px;top:41px;border-width:9px 21px 9px 0;border-color:transparent #fff transparent transparent}
+  .bubble b{color:var(--bleu)}
+  .c-or{color:var(--orange);font-weight:bold}
+  .c-bl{color:var(--bleu);font-weight:bold}
+  .c-vi{color:var(--violet);font-weight:bold}
+
+  /* ---------- formule ---------- */
+  .formule{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0 4px;
+    font-size:clamp(20px,3.4vw,28px);opacity:0;transform:scale(.6);transition:all .45s cubic-bezier(.3,1.6,.5,1)}
+  .formule.on{opacity:1;transform:scale(1)}
+  .frac{display:inline-flex;flex-direction:column;align-items:center}
+  .frac .num{padding:0 8px 3px;border-bottom:3px solid var(--encre)}
+  .frac .den{padding:3px 8px 0}
+
+  /* ---------- tableau ---------- */
+  .zone{margin-top:16px;display:flex;flex-direction:column;align-items:center}
+  .tabwrap{position:relative;width:min(100%,520px)}
+  .grille{display:grid;grid-template-columns:1fr clamp(50px,10vw,90px) 1fr;gap:clamp(22px,5vw,44px) 10px;align-items:center;position:relative;z-index:1}
+  .fl svg{width:100%;height:auto;display:block}
+  .case input.val{width:100%;font-family:var(--font);font-size:clamp(20px,3.4vw,28px);text-align:center;
+    border:3px solid var(--encre);border-radius:14px 10px 16px 12px;padding:12px 4px;background:#fff;color:var(--encre);transition:all .25s}
+  .case input.val:focus{outline:none;border-color:var(--bleu);box-shadow:0 0 0 3px #2f6fb333}
+  .case.mult input.val{border-color:var(--orange);background:#fff4e8;box-shadow:0 0 0 3px #e67e2233}
+  .case.div  input.val{border-color:var(--bleu);background:#eaf2fb;box-shadow:0 0 0 3px #2f6fb333}
+  .case.inco input.val{border-color:var(--violet);background:#f5ecfa;color:var(--violet);font-weight:bold;animation:pulse 1s ease-in-out infinite}
+  @keyframes pulse{50%{transform:scale(1.06)}}
+  svg#croix{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:visible}
+
+  .btns{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap;justify-content:center}
+  button{font-family:var(--font);font-size:clamp(16px,2.4vw,20px);padding:10px 22px;border:3px solid var(--encre);
+    border-radius:16px 12px 18px 12px;background:#ffcf33;cursor:pointer;box-shadow:3px 3px 0 var(--encre);transition:transform .1s}
+  button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--encre)}
+  button.sec{background:#fff}
+  button:disabled{opacity:.5;cursor:wait}
+
+  /* ---------- états du robot ---------- */
+  .think .robot svg{animation:shake .12s linear infinite}
+  @keyframes shake{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(-3px,1px) rotate(-1.5deg)}
+    50%{transform:translate(2px,-2px) rotate(1deg)}75%{transform:translate(-1px,2px) rotate(-.5deg)}}
+  #antBall{transition:fill .2s}
+  .think #antBall{animation:blink .25s steps(1) infinite}
+  @keyframes blink{50%{fill:#ff4d4d}}
+  #sparks{transition:opacity .2s}
+  .think #sparks{opacity:1!important;animation:spk .3s steps(2) infinite}
+  @keyframes spk{50%{opacity:.2}}
+  .boom{position:absolute;font-weight:bold;font-size:22px;color:var(--orange);opacity:0;pointer-events:none;
+    -webkit-text-stroke:1px var(--encre)}
+  .think .boom{animation:pop 1.2s ease-out infinite}
+  .think .boom.b2{animation-delay:.4s}.think .boom.b3{animation-delay:.8s}
+  @keyframes pop{0%{opacity:0;transform:scale(.3) rotate(-10deg)}30%{opacity:1;transform:scale(1.1) rotate(5deg)}100%{opacity:0;transform:scale(1.3) translateY(-14px)}}
+  .robot{position:relative}
+  .b1{left:-6px;top:10%}.b2{right:-10px;top:4%}.b3{left:40%;top:-6%}
+
+  /* ---------- POW plein écran façon comics ---------- */
+  #pow{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;cursor:pointer;
+    background:radial-gradient(circle,#00000055 1.6px,transparent 1.8px) 0 0/9px 9px, rgba(20,10,40,.55)}
+  #pow.on{display:flex;animation:secoue .5s .25s}
+  @keyframes secoue{10%,50%,90%{transform:translate(-8px,4px)}30%,70%{transform:translate(8px,-5px)}}
+  #pow .rayons{position:absolute;inset:-50%;background:repeating-conic-gradient(from 0deg,#ffffff22 0 4deg,transparent 4deg 12deg);
+    animation:tourne 18s linear infinite}
+  @keyframes tourne{to{transform:rotate(360deg)}}
+  #pow .boum{position:relative;width:min(96vw,720px);aspect-ratio:1.45;display:flex;align-items:center;justify-content:center;
+    transform:scale(0) rotate(-25deg)}
+  #pow.on .boum{animation:slam .55s cubic-bezier(.2,1.8,.4,1) forwards}
+  @keyframes slam{0%{transform:scale(3.5) rotate(20deg);opacity:0}60%{opacity:1}100%{transform:scale(1) rotate(-4deg);opacity:1}}
+  #pow .boum svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  #pow .contenu{position:relative;text-align:center;transform:rotate(2deg)}
+  #pow .cri{font-size:clamp(22px,5vw,44px);font-weight:bold;color:#ffcf33;-webkit-text-stroke:1.5px var(--encre);
+    paint-order:stroke fill;text-shadow:3px 3px 0 var(--encre);margin-bottom:6px;letter-spacing:1px}
+  #pow .formule{display:inline-flex;transition:none;opacity:1;transform:none;font-size:clamp(34px,8vw,72px);font-weight:bold;margin:0;gap:14px}
+  #pow .frac .num{border-bottom-width:6px}
+  #pow .formule span{text-shadow:3px 3px 0 #fff}
+  .formule sup{font-size:.55em;vertical-align:super;line-height:0}
+  #pow .ferme{margin-top:8px;font-size:clamp(13px,2vw,16px);color:var(--encre)}
+
+  @media (max-width:560px){
+    .scene{flex-direction:column}
+    .bubble{width:100%}
+    .bubble::before{left:50%;top:-26px;border-width:0 14px 26px 14px;border-color:transparent transparent var(--encre) transparent;margin-left:-14px}
+    .bubble::after{left:50%;top:-19px;border-width:0 11px 21px 11px;border-color:transparent transparent #fff transparent;margin-left:-11px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>🤖 Robox <small>— le roi du produit en croix</small></header>
+
+  <div class="scene" id="scene">
+    <div class="robot">
+      <span class="boom b1">BZZT!</span><span class="boom b2">BIP!</span><span class="boom b3">✕</span>
+      <svg viewBox="0 0 260 300" xmlns="http://www.w3.org/2000/svg" aria-label="Robox, tête de robot">
+        <defs>
+          <filter id="wobble" filterUnits="userSpaceOnUse" x="-60" y="-80" width="380" height="400">
+            <feTurbulence id="turb" type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3"/>
+            <feDisplacementMap in="SourceGraphic" scale="3.2"/>
+          </filter>
+        </defs>
+        <g transform="translate(20,45)">
+        <g id="robotG" filter="url(#wobble)" fill="none" stroke="#1b1b1b" stroke-width="3.2"
+           stroke-linecap="round" stroke-linejoin="round">
+          <path d="M110 58 L110 22"/>
+          <circle id="antBall" cx="110" cy="16" r="7" fill="#ffcf33"/>
+          <path d="M42 60 L178 58 L181 172 L40 175 Z" fill="#fff"/>
+          <path d="M40 98 L26 100 L27 135 L40 134"/>
+          <path d="M181 96 L195 98 L194 133 L181 132"/>
+          <!-- un petit « × » sur le front : c'est son logo -->
+          <path d="M104 70 L116 80 M116 70 L104 80" stroke="#e67e22" stroke-width="3"/>
+          <circle cx="80" cy="104" r="15" fill="#fff"/>
+          <circle cx="142" cy="104" r="15" fill="#fff"/>
+          <circle id="pupL" cx="80" cy="104" r="5.5" fill="#1b1b1b"/>
+          <circle id="pupR" cx="142" cy="104" r="5.5" fill="#1b1b1b"/>
+          <path id="brows" d="M66 82 L94 84 M128 84 L156 82"/>
+          <path id="mouth" d="M72 145 L150 144"/>
+          <path id="grille" d="M84 140 L84 150 M98 140 L98 150 M112 140 L112 150 M126 140 L126 150 M140 140 L140 150" stroke-width="2"/>
+          <path d="M96 175 L96 195 M124 175 L124 195"/>
+          <path d="M50 245 Q56 200 110 198 Q164 200 170 245"/>
+          <g id="sparks" stroke="#e67e22" stroke-width="2.5" opacity="0">
+            <path d="M188 70 L200 62 M192 80 L206 80 M186 88 L198 96"/>
+            <path d="M32 70 L20 62 M28 80 L14 80 M34 88 L22 96"/>
+          </g>
+        </g>
+        </g>
+      </svg>
+    </div>
+    <div class="bubble" id="bubble"></div>
+  </div>
+
+  <div class="zone">
+    <div class="tabwrap" id="tabwrap">
+      <div class="grille" id="tab">
+        <div class="case"><input class="val" id="c00" inputmode="decimal" autocomplete="off"></div><div class="fl"><svg viewBox="0 0 60 20"><path d="M2 10 L54 10 M44 3 L56 10 L44 17" fill="none" stroke="#1b1b1b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="case"><input class="val" id="c01" inputmode="decimal" autocomplete="off"></div>
+        <div class="case"><input class="val" id="c10" inputmode="decimal" autocomplete="off"></div><div class="fl"><svg viewBox="0 0 60 20"><path d="M2 10 L54 10 M44 3 L56 10 L44 17" fill="none" stroke="#1b1b1b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="case"><input class="val" id="c11" inputmode="decimal" autocomplete="off"></div>
+      </div>
+      <svg id="croix"></svg>
+    </div>
+    <div class="btns">
+      <button id="go">✕ Produit en croix !</button>
+      <button id="raz" class="sec">Effacer</button>
+    </div>
+  </div>
+</div>
+
+
+<div id="pow" title="Clique pour fermer">
+  <div class="rayons"></div>
+  <div class="boum">
+    <svg viewBox="0 0 290 200" preserveAspectRatio="none">
+      <polygon id="etoile" fill="#e63946" stroke="#1b1b1b" stroke-width="4" stroke-linejoin="round"/>
+      <polygon id="etoile2" fill="#fff6c9" stroke="#1b1b1b" stroke-width="3" stroke-linejoin="round"/>
+    </svg>
+    <div class="contenu">
+      <div class="cri">Produit en croix !</div>
+      <div id="powF"></div>
+      <div class="ferme">(clique pour fermer)</div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const scene = $('scene'), bubble = $('bubble'), svgC = $('croix'), tabwrap = $('tabwrap');
+  const IDS = [['c00','c01'],['c10','c11']];
+  const cell = (r,c) => $(IDS[r][c]);
+  let busy = false, typingTimer = null, lastCross = null;
+
+  /* ---------- yeux qui suivent la souris ---------- */
+  const robotSvg = document.querySelector('.robot svg');
+  const eyes = [{el:$('pupL'),cx:80,cy:104},{el:$('pupR'),cx:142,cy:104}];
+  function look(x,y){
+    const r = robotSvg.getBoundingClientRect();
+    const s = r.width/260;
+    eyes.forEach(e=>{
+      const ex = r.left+(e.cx+20)*s, ey = r.top+(e.cy+45)*s;
+      const a = Math.atan2(y-ey,x-ex), d = Math.min(7, Math.hypot(x-ex,y-ey)/25);
+      e.el.setAttribute('cx', e.cx+Math.cos(a)*d);
+      e.el.setAttribute('cy', e.cy+Math.sin(a)*d);
+    });
+  }
+  document.addEventListener('mousemove', ev=>{ if(!busy) look(ev.clientX,ev.clientY); });
+  document.addEventListener('focusin', ev=>{
+    if(busy || !ev.target.getBoundingClientRect) return;
+    const r = ev.target.getBoundingClientRect(); look(r.left+r.width/2, r.top+r.height/2);
+  });
+
+  /* ---------- trait qui tremblote (effet main levée) ---------- */
+  const turb = $('turb'); let seed = 3;
+  setInterval(()=>{ seed = (seed%50)+1; turb.setAttribute('seed', seed); }, busy?80:260);
+
+  /* ---------- humeurs ---------- */
+  const MOUTH = {
+    neutre:'M72 145 L150 144', content:'M72 140 Q111 172 150 139', perplexe:'M72 150 Q92 138 111 148 Q130 158 150 143',
+    oh:'M98 146 Q111 130 124 146 Q111 162 98 146'
+  };
+  const BROWS = {
+    neutre:'M66 82 L94 84 M128 84 L156 82', content:'M66 80 Q80 72 94 80 M128 80 Q142 72 156 80',
+    perplexe:'M66 78 L94 86 M128 86 L156 76', oh:'M66 74 L94 76 M128 76 L156 74'
+  };
+  function mood(m){ $('mouth').setAttribute('d',MOUTH[m]); $('brows').setAttribute('d',BROWS[m]);
+    $('grille').style.display = (m==='neutre')?'':'none'; }
+
+  /* ---------- bulle : texte tapé lettre par lettre ---------- */
+  // segments : [{t:'texte', cls:'c-or'} | {html:'...'}]
+  function say(segs, done){
+    clearTimeout(typingTimer);
+    bubble.innerHTML = '';
+    let i = 0, j = 0, span = null;
+    (function step(){
+      if(i >= segs.length){ if(done) done(); return; }
+      const s = segs[i]; if(s.t!==undefined && !Array.isArray(s.t)) s.t = Array.from(s.t);
+      if(s.html !== undefined){ const d=document.createElement('div'); d.innerHTML=s.html; bubble.appendChild(d.firstElementChild||d);
+        const f = bubble.lastElementChild; requestAnimationFrame(()=>requestAnimationFrame(()=>f.classList.add('on')));
+        i++; typingTimer=setTimeout(step,450); return; }
+      if(j===0){ span=document.createElement(s.cls?'span':'span'); if(s.cls) span.className=s.cls; bubble.appendChild(span); }
+      span.textContent += s.t[j]; j++;
+      if(j>=s.t.length){ i++; j=0; }
+      typingTimer = setTimeout(step, 18);
+    })();
+  }
+
+  /* ---------- lecture des nombres ---------- */
+  function lire(raw){
+    let s = raw.replace(/[\s  ]+/g,'');
+    if(s==='' || s==='?' || /^[xX]$/.test(s)) return {vide:true};
+    s = s.replace(/%$/,'').replace(/[−–]/g,'-').replace(/,/g,'.');
+    // 2.58×10^-25, 2.58*10^(-25), 2.58x10-25, 2.58·10⁻²⁵  ->  2.58e-25
+    const SUP={'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁻':'-','⁺':'+'};
+    s = s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]/g,c=>SUP[c]);
+    s = s.replace(/^([+-]?(?:\d+\.?\d*|\.\d+))[×x*·.]10\^?\(?([+-]?\d+)\)?$/i,(m,a,e)=>a+'e'+e)
+         .replace(/^10\^\(?([+-]?\d+)\)?$/,(m,e)=>'1e'+e);
+    if(!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s)) return {err:raw.trim()};
+    const v = parseFloat(s);
+    if(!isFinite(v)) return {err:raw.trim()};
+    const m = s.match(/^([+-]?[\d.]+)(?:e([+-]?\d+))?$/i);
+    let mant = m[1].replace(/^\+/,'').replace('.',',').replace(/,$/,''), txt = mant;
+    if(m[2]!==undefined){
+      const e = String(parseInt(m[2],10));
+      txt = (mant==='1'?'':mant+'×')+'10<sup>'+e.replace('-','−')+'</sup>';
+    }
+    if(v<0) txt = '('+txt+')';
+    return {v, txt};
+  }
+
+  /* ---------- dessin de la croix ---------- */
+  function centre(el){
+    const w = tabwrap.getBoundingClientRect(), r = el.getBoundingClientRect();
+    return {x:r.left-w.left+r.width/2, y:r.top-w.top+r.height/2};
+  }
+  function ligne(p,q,col,dash,delay){
+    const L = Math.hypot(q.x-p.x,q.y-p.y);
+    // on raccourcit un peu pour ne pas cacher les nombres
+    const k = 0.28, a={x:p.x+(q.x-p.x)*k,y:p.y+(q.y-p.y)*k}, b={x:q.x-(q.x-p.x)*k,y:q.y-(q.y-p.y)*k};
+    const l = document.createElementNS('http://www.w3.org/2000/svg','line');
+    l.setAttribute('x1',a.x);l.setAttribute('y1',a.y);l.setAttribute('x2',b.x);l.setAttribute('y2',b.y);
+    l.setAttribute('stroke',col);l.setAttribute('stroke-width',6);l.setAttribute('stroke-linecap','round');
+        const len = L*(1-2*k);
+    if(dash){ l.setAttribute('stroke-dasharray','2 12'); l.style.opacity=0; l.style.transition=`opacity .5s ${delay}ms`;
+      svgC.appendChild(l); requestAnimationFrame(()=>requestAnimationFrame(()=>l.style.opacity=.9)); }
+    else { l.setAttribute('stroke-dasharray',len); l.setAttribute('stroke-dashoffset',len);
+      l.style.transition=`stroke-dashoffset .6s ease-out ${delay}ms`; l.style.opacity=.85;
+      svgC.appendChild(l); requestAnimationFrame(()=>requestAnimationFrame(()=>l.setAttribute('stroke-dashoffset',0))); }
+  }
+  function dessinerCroix(cx, anim){
+    svgC.innerHTML='';
+    if(!cx) return;
+    const [m1,m2] = cx.mult.map(([r,c])=>centre(cell(r,c)));
+    const u = centre(cell(...cx.inco)), d = centre(cell(...cx.div));
+    ligne(m1,m2,'#e67e22',false,anim?0:0);
+    ligne(u,d,'#2f6fb3',true,anim?650:0);
+    if(!anim){ svgC.querySelectorAll('line').forEach(l=>{l.style.transition='none';l.setAttribute('stroke-dashoffset',0);l.style.opacity=l.getAttribute('stroke-dasharray').startsWith('2')?.9:.85;}); }
+  }
+  window.addEventListener('resize', ()=>dessinerCroix(lastCross,false));
+
+  function effacerMarques(){
+    lastCross=null; svgC.innerHTML='';
+    document.querySelectorAll('.case').forEach(d=>d.classList.remove('mult','div','inco'));
+  }
+
+
+  /* ---------- explosion BD ---------- */
+  function etoile(id,R,r,n,seed){
+    let pts=[],a0=seed;
+    for(let i=0;i<2*n;i++){
+      const a=a0+i*Math.PI/n, k=(i%2? r : R)*(0.88+0.24*Math.abs(Math.sin(i*7.3+seed*3)));
+      pts.push((145+Math.cos(a)*k*1.45).toFixed(1)+','+(100+Math.sin(a)*k).toFixed(1));
+    }
+    $(id).setAttribute('points',pts.join(' '));
+  }
+  etoile('etoile',98,70,16,0.2); etoile('etoile2',84,64,16,0.35);
+  const pow=$('pow');
+  function ajusterPow(){
+    const f = $('powF').firstElementChild; if(!f) return;
+    f.style.fontSize=''; 
+    const boum = pow.querySelector('.boum'), maxW = boum.offsetWidth*0.62;
+    let fs = parseFloat(getComputedStyle(f).fontSize);
+    while(f.scrollWidth > maxW && fs > 14){ fs -= 2; f.style.fontSize = fs+'px'; }
+  }
+  window.addEventListener('resize', ()=>{ if(pow.classList.contains('on')) ajusterPow(); });
+  function fermerPow(){ pow.classList.remove('on'); }
+  pow.addEventListener('click', fermerPow);
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape') fermerPow(); });
+
+  /* ---------- le gros bouton ---------- */
+  function produitEnCroix(){
+    if(busy) return;
+    effacerMarques();
+    const L = [[0,0],[0,1],[1,0],[1,1]].map(([r,c])=>({r,c,...lire(cell(r,c).value)}));
+    const mauvais = L.find(o=>o.err!==undefined);
+    const vides = L.filter(o=>o.vide), pleins = L.filter(o=>!o.vide && o.err===undefined);
+
+    if(mauvais){ mood('perplexe');
+      cell(mauvais.r,mauvais.c).focus();
+      return say([{t:'Euh… « '},{t:mauvais.err,cls:'c-vi'},{t:' », ce n\'est pas un nombre que je comprends. Écris juste le nombre, par exemple 12,5 ou 340 ou 2,5e-3.'}]); }
+    if(pleins.length<3){ mood('perplexe');
+      return say([{t:'Il me faut '},{t:'3 nombres',cls:'c-bl'},{t:' ! Tu n\'en as mis que '+pleins.length+'.'}]); }
+    if(vides.length===0){ mood('oh');
+      return say([{t:'Toutes les cases sont pleines ! 😮 Vide (ou mets « ? » dans) la case que tu cherches.'}]); }
+
+    const inc = vides[0];
+    const div = L.find(o=>o.r===1-inc.r && o.c===1-inc.c);
+    const mul = L.filter(o=>o!==inc && o!==div);
+    if(div.v===0){ mood('oh');
+      return say([{t:'Diviser par 0 ?! Même un robot ne sait pas faire ça. Vérifie ton tableau.'}]); }
+
+    busy = true; $('go').disabled = true;
+    scene.classList.add('think'); mood('oh');
+    say([{t:'Bip… bzzz… calcul en cours… '}]);
+
+    setTimeout(()=>{
+      scene.classList.remove('think'); busy=false; $('go').disabled=false; mood('content');
+      cell(inc.r,inc.c).parentNode.classList.add('inco'); cell(inc.r,inc.c).value='?';
+      mul.forEach(o=>cell(o.r,o.c).parentNode.classList.add('mult'));
+      cell(div.r,div.c).parentNode.classList.add('div');
+      lastCross = {mult:mul.map(o=>[o.r,o.c]), div:[div.r,div.c], inco:[inc.r,inc.c]};
+      dessinerCroix(lastCross,true);
+
+      $('powF').innerHTML = `<div class="formule"><span class="c-vi">?</span><span>=</span><span class="frac"><span class="num"><span class="c-or">${mul[0].txt}</span> × <span class="c-or">${mul[1].txt}</span></span><span class="den c-bl">${div.txt}</span></span></div>`;
+      pow.classList.remove('on'); void pow.offsetWidth; pow.classList.add('on');
+      ajusterPow(); setTimeout(ajusterPow,60);
+      say([{t:'Je multiplie les deux nombres '},{t:'en diagonale',cls:'c-or'},{t:', je divise par '},{t:'le troisième',cls:'c-bl'},
+           {t:'. Le résultat ? À toi la calculatrice ! 😜'}]);
+    }, 1400);
+  }
+
+  $('go').addEventListener('click', produitEnCroix);
+  $('raz').addEventListener('click', ()=>{
+    if(busy) return;
+    effacerMarques(); IDS.flat().forEach(id=>$(id).value='');
+    mood('neutre'); accueil();
+  });
+  IDS.flat().forEach(id=>$(id).addEventListener('input', ()=>{
+    if(lastCross){ effacerMarques(); mood('neutre'); }
+  }));
+  IDS.flat().forEach(id=>$(id).addEventListener('keydown', e=>{ if(e.key==='Enter') produitEnCroix(); }));
+
+  function accueil(){
+    say([{t:'Remplis '},{t:'3 des 4 cases',cls:'c-bl'},{t:'.'}]);
+  }
+  mood('neutre'); accueil();
+})();
+</script>
+</body>
+</html>
