@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mission étoile</title>
+<style>
+  :root{
+    --encre:#1b1b1b; --papier:#fbfaf5; --bleu:#2f6fb3; --gris:#6b7280;
+    --font:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;
+    --mono:'Consolas','DejaVu Sans Mono','Courier New',monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;overflow-x:hidden;overflow-y:auto;background:var(--papier);
+    color:var(--encre);font-family:var(--font)}
+  .wrap{max-width:940px;margin:0 auto;padding:10px 12px 22px}
+  header{font-size:clamp(18px,3vw,24px);font-weight:bold;margin:2px 0 8px}
+  header small{font-weight:normal;font-size:.62em;color:var(--gris)}
+
+  .log{background:#fff;border:3px solid var(--encre);border-radius:20px 26px 18px 24px;
+    padding:9px 14px;font-size:clamp(14px,2vw,17px);line-height:1.4;min-height:58px;margin-bottom:10px}
+  .log .jour{color:var(--gris);font-size:.85em}
+  .log b{color:var(--bleu)}
+
+  .steps{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+  button{font-family:var(--font);font-size:clamp(13px,1.8vw,16px);cursor:pointer;color:var(--encre);
+    background:#fff;border:2.5px solid var(--encre);padding:6px 12px;
+    border-radius:12px 6px 10px 7px / 7px 10px 6px 12px;box-shadow:3px 3px 0 var(--encre);transition:transform .08s}
+  button:hover:not(:disabled){transform:translate(-1px,-1px)}
+  button:active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 var(--encre)}
+  button:disabled{opacity:.35;cursor:default;box-shadow:none}
+  button.on{background:#ffec99}
+  button.sel{background:#ffd8a8}
+
+  .panel{border:2.5px solid var(--encre);border-radius:16px 8px 14px 9px / 9px 14px 8px 16px;
+    background:#fff;padding:8px;margin-bottom:10px}
+  .panel h3{margin:0 0 6px;font-size:clamp(14px,2vw,17px)}
+  canvas{display:block;width:100%;touch-action:none}
+  .ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;font-size:clamp(13px,1.8vw,16px)}
+  .ctrl .sp{flex:1 1 10px}
+  .nw{white-space:nowrap}
+  input.lec{font-family:var(--font);font-size:clamp(14px,2vw,17px);width:9.5em;padding:3px 8px;
+    border:2.5px solid var(--encre);border-radius:8px 5px 9px 4px;background:#f6f6f0;text-align:center}
+  .hidden{display:none}
+
+  /* panneau qui "sort" */
+  .slide{animation:sortir .7s cubic-bezier(.2,1.3,.4,1) both;transform-origin:top center}
+  @keyframes sortir{0%{opacity:0;transform:translateY(-30px) scaleY(.15)}100%{opacity:1;transform:none}}
+
+  /* terminal */
+  .term{background:#0d1117;color:#3dfc6a;font-family:var(--mono);font-size:clamp(11px,1.5vw,13px);
+    line-height:1.45;height:128px;overflow-y:auto;margin:0 0 8px;padding:8px 10px;white-space:pre-wrap;
+    border:2.5px solid var(--encre);border-radius:10px 5px 12px 6px}
+  .term .w{color:#e6edf3}.term .y{color:#f2cc60}.term .c{color:#58a6ff}
+  .term .cur{display:inline-block;width:.6em;background:#3dfc6a;animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  /* effets BD (sobres) */
+  #pow{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:50;cursor:pointer;
+    background:radial-gradient(rgba(27,27,27,.18) 1.4px, transparent 1.6px) 0 0/9px 9px, rgba(255,250,230,.25);overflow:hidden}
+  #pow.on{display:flex}
+  #pow .box{position:relative;width:min(80vw,440px);animation:popIn .45s cubic-bezier(.2,1.5,.4,1) both}
+  #pow svg{width:100%;height:auto;display:block;overflow:visible;filter:drop-shadow(5px 6px 0 #1b1b1b)}
+  #pow .txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;transform:rotate(-5deg);pointer-events:none}
+  #pow .big{font-family:'Impact','Arial Black',var(--font);font-size:clamp(28px,8vw,58px);line-height:1;
+    color:#ffe14d;-webkit-text-stroke:2px #1b1b1b;paint-order:stroke fill;text-shadow:3px 3px 0 #1b1b1b}
+  #pow .sub{margin-top:6px;font-weight:bold;font-size:clamp(13px,3vw,19px);background:#fff;
+    border:2.5px solid #1b1b1b;border-radius:10px 4px 12px 5px;padding:2px 10px;transform:rotate(3deg)}
+  @keyframes popIn{0%{transform:scale(0) rotate(-25deg)}75%{transform:scale(1.06)}100%{transform:scale(1)}}
+  @keyframes quake{0%,100%{transform:none}25%{transform:translate(-4px,2px)}50%{transform:translate(3px,-3px)}75%{transform:translate(-2px,3px)}}
+  .quake{animation:quake .3s linear 1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>🛰️ Mission <span id="nomEt">étoile</span> <small>— journal de bord</small></header>
+  <div class="log" id="log"></div>
+
+  <div class="steps">
+    <button id="bApp">🚀 EN ROUTE !</button>
+    <button id="bSpec" disabled>🌈 SPECTROMÈTRE</button>
+    <button id="bTel" disabled>📏 TÉLÉMÈTRE</button>
+    <button id="bSol" disabled>☀️ COMPARER AU SOLEIL</button>
+    <button id="bZoom" class="hidden">🔍 ZOOM SUR LE SOLEIL</button>
+    <button id="bReset" style="margin-left:auto">↺ RECOMMENCER LA MISSION</button>
+  </div>
+
+  <div class="panel">
+    <h3>🔭 Hublot</h3>
+    <canvas id="hub"></canvas>
+    <div class="ctrl hidden" id="telCtrl">
+      Repère :
+      <button id="mA" class="sel">◆ orange</button>
+      <button id="mB">◆ bleu</button>
+      <button data-d="-10">◀◀</button><button data-d="-1">◀</button>
+      <button data-d="1">▶</button><button data-d="10">▶▶</button>
+      <button id="bMag" class="on">🧲 Aimant : ON</button>
+      <span class="sp"></span>
+      <span class="nw">Distance entre les repères : <input class="lec" id="lecD" readonly value="—"> m</span>
+    </div>
+  </div>
+
+  <div class="panel hidden" id="specPanel">
+    <h3>🌈 Spectromètre</h3>
+    <pre class="term" id="term"></pre>
+    <canvas id="spec"></canvas>
+    <div class="ctrl">
+      Curseur :
+      <button data-l="-10" disabled>◀◀</button><button data-l="-1" disabled>◀</button>
+      <button data-l="1" disabled>▶</button><button data-l="10" disabled>▶▶</button>
+      <button id="bMod" disabled>🧮 MODÉLISATION CORPS NOIR</button>
+      <span class="sp"></span>
+      <span class="nw">λ = <input class="lec" id="lecL" readonly value="—"> nm</span>
+    </div>
+  </div>
+</div>
+
+<div id="pow"><div class="box"><svg id="powSvg" viewBox="-300 -200 600 400"></svg>
+  <div class="txt"><div class="big" id="powBig"></div><div class="sub" id="powSub"></div></div></div></div>
+
+<script>
+// ══════════════════════════════════════════
+//  PARAMÈTRES (?p= : JSON -> XOR clé -> base64url)
+//  n nom, T température (K), R rayon (m), ts T du Soleil (K),
+//  c bouton Soleil (1/0, défaut 1), bd effets BD (1/0, défaut 1)
+// ══════════════════════════════════════════
+const KEY = 'PBayle-MissionEtoile#s26';
+function decodeP(s){
+  try{
+    let b = s.replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
+    const bin = atob(b), k = new TextEncoder().encode(KEY), u = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i) ^ k[i%k.length];
+    return JSON.parse(new TextDecoder().decode(u));
+  }catch(e){ return {}; }
+}
+const Q = new URLSearchParams(location.search);
+const P = Object.assign({n:'Arcturus', T:4290, R:1.77e10, ts:5778, c:1, bd:1}, Q.get('p') ? decodeP(Q.get('p')) : {});
+['n','T','R','ts','c','bd'].forEach(k => { if(Q.get(k) !== null) P[k] = (k==='n') ? Q.get(k) : +Q.get(k); });
+const NOM = String(P.n), TEMP = +P.T, RAY = +P.R, TSOL = +P.ts || 5778, RSOL = 6.96342e8;
+document.getElementById('nomEt').textContent = NOM;
+
+// ══════════════════════════════════════════
+//  OUTILS
+// ══════════════════════════════════════════
+const $ = id => document.getElementById(id);
+const FONT = "'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
+const MONO = "'Consolas','DejaVu Sans Mono','Courier New',monospace";
+function rnd(seed){ let s = seed>>>0 || 1; return () => (s = (s*1664525 + 1013904223)>>>0) / 4294967296; }
+function wline(ctx, x1,y1,x2,y2, seed, amp=1.2){
+  const r = rnd(seed), n = Math.max(2, Math.round(Math.hypot(x2-x1,y2-y1)/30));
+  ctx.beginPath(); ctx.moveTo(x1,y1);
+  for(let i=1;i<=n;i++){ const t=i/n, j = i<n ? (r()-.5)*2*amp : 0, dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy)||1;
+    ctx.lineTo(x1+dx*t - dy/L*j, y1+dy*t + dx/L*j); }
+  ctx.stroke();
+}
+function bbColor(T){                          // couleur d'un corps noir (Tanner Helland)
+  const t = T/100; let r,g,b;
+  r = t<=66 ? 255 : 329.698727446*Math.pow(t-60,-0.1332047592);
+  g = t<=66 ? 99.4708025861*Math.log(t)-161.1195681661 : 288.1221695283*Math.pow(t-60,-0.0755148492);
+  b = t>=66 ? 255 : (t<=19 ? 0 : 138.5177312231*Math.log(t-10)-305.0447927307);
+  const c = v => Math.max(0,Math.min(255,Math.round(v)));
+  return [c(r),c(g),c(b)];
+}
+function lamRGB(l){                           // couleur d'une longueur d'onde (Bruton)
+  let r=0,g=0,b=0;
+  if(l<440){ r=-(l-440)/60; b=1; } else if(l<490){ g=(l-440)/50; b=1; } else if(l<510){ g=1; b=-(l-510)/20; }
+  else if(l<580){ r=(l-510)/70; g=1; } else if(l<645){ r=1; g=-(l-645)/65; } else { r=1; }
+  const f = l<420 ? .3+.7*(l-380)/40 : l>700 ? .3+.7*(780-l)/80 : 1;
+  return `rgb(${Math.round(255*r*f)},${Math.round(255*g*f)},${Math.round(255*b*f)})`;
+}
+const rgb = (a,al=1) => `rgba(${a[0]|0},${a[1]|0},${a[2]|0},${al})`;
+function fmtE(v, n=3){                        // format calculatrice : 1.23E9
+  if(!isFinite(v) || v<=0) return '—';
+  let e = Math.floor(Math.log10(v)), ms = (v/Math.pow(10,e)).toFixed(n-1);
+  if(+ms>=10){ e++; ms = (v/Math.pow(10,e)).toFixed(n-1); }
+  return ms+'E'+e;
+}
+function sciLabel(v){
+  const e = Math.floor(Math.log10(v)+1e-9), m = Math.round(v/Math.pow(10,e));
+  const sup = String(e).split('').map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)] || '⁻').join('');
+  return (m===1 ? '' : m+'×') + '10' + sup;
+}
+function niceScale(v){ const e = Math.floor(Math.log10(v)), m = v/Math.pow(10,e);
+  return (m<1.5?1:m<3.5?2:m<7.5?5:10)*Math.pow(10,e); }
+function setupCanvas(cv, h){
+  const w = cv.clientWidth || cv.parentElement.clientWidth, dpr = window.devicePixelRatio||1;
+  if(cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){
+    cv.style.height = h+'px'; cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); return {ctx,w,h};
+}
+const ease = t => 1-Math.pow(1-t,3);
+
+// ══════════════════════════════════════════
+//  EFFETS BD (sobres : arrivée + Soleil seulement)
+// ══════════════════════════════════════════
+let powTimer = null;
+function burst(seed, rx, ry, spikes, fill){
+  const r = rnd(seed); let d = '';
+  for(let i=0;i<spikes*2;i++){ const a = i/(spikes*2)*2*Math.PI, k = (i%2 ? 0.64 : 1)*(0.88 + r()*0.24);
+    d += (i?'L':'M') + (Math.cos(a)*rx*k).toFixed(1) + ' ' + (Math.sin(a)*ry*k).toFixed(1); }
+  return `<path d="${d}Z" fill="${fill}" stroke="#1b1b1b" stroke-width="6" stroke-linejoin="round"/>`;
+}
+function pow(big, sub, couleurs){
+  if(!+P.bd) return;
+  const [c1,c2] = couleurs, sd = Math.floor(Math.random()*1e6);
+  $('powSvg').innerHTML = burst(sd, 290, 190, 16, c1) + burst(sd+1, 215, 140, 12, c2);
+  $('powBig').textContent = big; $('powSub').textContent = sub;
+  const el = $('pow'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  document.body.classList.remove('quake'); void document.body.offsetWidth; document.body.classList.add('quake');
+  clearTimeout(powTimer); powTimer = setTimeout(closePow, 1300);
+}
+function closePow(){ $('pow').classList.remove('on'); }
+$('pow').addEventListener('click', closePow);
+document.addEventListener('keydown', e => { if(e.key==='Escape') closePow(); });
+
+// ══════════════════════════════════════════
+//  JOURNAL DE BORD
+// ══════════════════════════════════════════
+let jour = 1;
+function say(html){ $('log').innerHTML = `<span class="jour">Jour ${jour} —</span> ` + html; }
+say(`Cap sur <b>${NOM}</b> ! Pour l'instant, ce n'est qu'un point lumineux parmi des milliers d'autres. Appuie sur <b>🚀 EN ROUTE !</b>`);
+
+// ══════════════════════════════════════════
+//  ÉTAT
+// ══════════════════════════════════════════
+const ST = { phase:'idle', tv:0, sol:false, zoom:0, zoomDir:0,
+             tel:false, scan:-1, scanEnd:0, ready:false, mk:[0.16,0.84], act:0, mag:true,
+             spec:false, specInit:false, prog:0, model:false, modProg:0, lam:null };
+const R0 = rnd(7), BG = [];
+for(let i=0;i<170;i++) BG.push({x:R0(), y:R0(), s:R0()*1.4+.3, ph:R0()*6.3});
+const HYP = []; for(let i=0;i<260;i++) HYP.push({a:R0()*6.283, d:R0(), v:.35+R0()*.9, c:R0()});
+const PROM = []; { const r = rnd(99); for(let i=0;i<5;i++) PROM.push({a:r()*6.283, off:r(), per:5200+r()*4000, h:.18+r()*.22, w:.10+r()*.08}); }
+const LENS = []; { const r = rnd(1234); for(let i=0;i<150;i++) LENS.push({u:(r()-.5)*7, v:(r()-.5)*4.6, s:.5+r()*1.3, vu:.2+r()*.5, c:r()}); }
+const GRAN = []; { const r = rnd(3); for(let i=0;i<46;i++){ const a=r()*6.283, d=Math.sqrt(r())*.9; GRAN.push({x:Math.cos(a)*d, y:Math.sin(a)*d, s:.06+r()*.1, k:r()<.5}); } }
+
+// ══════════════════════════════════════════
+//  HUBLOT
+// ══════════════════════════════════════════
+const hub = $('hub'); let HUB = {w:600,h:340}, NEB = null, NEBkey = '';
+function hubSize(){ const w = hub.clientWidth || 600; return Math.round(Math.max(250, Math.min(430, w*0.58))); }
+function geometry(w,h){                // diamètres affichés (px) + mètres par pixel
+  const base = Math.min(w*0.40, h*0.60);
+  if(ST.sol && ST.zoom>=1) return {zoomed:true, dEt: 0, dSol: base, mpx: 2*RSOL/base, cx: w*0.5};
+  if(!ST.sol) return {dEt: base, dSol: 0, mpx: 2*RAY/base, cx: w*0.44};
+  const r = RAY/RSOL; let dEt, dSol;
+  if(r>=1){ dEt = base*0.85; dSol = dEt/r; } else { dSol = base*0.85; dEt = dSol*r; }
+  return {dEt, dSol, mpx: 2*RAY/dEt, cx: w*0.36};
+}
+function sunX(g, w){ return Math.min(g.cx + g.dEt/2 + Math.max(g.dSol/2,4) + 46, w*0.82); }
+function nebula(w,h){                  // nébuleuses pastel (calculées une fois par taille)
+  const key = w+'x'+h; if(NEB && NEBkey===key) return NEB;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  const g0 = x.createLinearGradient(0,0,w,h); g0.addColorStop(0,'#0b1030'); g0.addColorStop(1,'#1a0f2e');
+  x.fillStyle = g0; x.fillRect(0,0,w,h);
+  const r = rnd(42);
+  [['120,80,200',.20],['40,140,190',.16],['200,80,140',.13],['60,90,200',.14],['150,60,180',.12]].forEach(([c0,a],i) => {
+    const X = r()*w, Y = r()*h, Rr = (0.25+r()*0.35)*Math.max(w,h);
+    const g = x.createRadialGradient(X,Y,0,X,Y,Rr); g.addColorStop(0,`rgba(${c0},${a})`); g.addColorStop(1,`rgba(${c0},0)`);
+    x.fillStyle = g; x.fillRect(0,0,w,h);
+  });
+  NEB = c; NEBkey = key; return c;
+}
+function drawStar(ctx, x, y, r, T, t, small){
+  const col = bbColor(T), hot = col.map(v => Math.min(255, v*1.05+20));
+  // grand halo qui respire
+  const pul = 1 + 0.06*Math.sin(t/900) + 0.03*Math.sin(t/370);
+  const hR = r*(small?2.2:3.1)*pul;
+  let g = ctx.createRadialGradient(x,y,r*0.7,x,y,hR);
+  g.addColorStop(0, rgb(hot,.55)); g.addColorStop(.35, rgb(col,.22)); g.addColorStop(1, rgb(col,0));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x,y,hR,0,6.2832); ctx.fill();
+  // couronne : rayons fins qui ondulent
+  if(r>6){
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap='round';
+    const n = 72;
+    for(let i=0;i<n;i++){
+      const a = i/n*6.2832 + t/40000, L = r*(0.18 + 0.32*(0.5+0.5*Math.sin(t/1300 + i*1.7)) + 0.15*Math.sin(i*3.1));
+      ctx.strokeStyle = rgb(hot, 0.10); ctx.lineWidth = Math.max(1, r*0.025);
+      ctx.beginPath(); ctx.moveTo(x+Math.cos(a)*r*0.98, y+Math.sin(a)*r*0.98);
+      ctx.lineTo(x+Math.cos(a)*(r+L), y+Math.sin(a)*(r+L)); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // éruptions (protubérances qui jaillissent du bord)
+  if(r>14){
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    PROM.forEach(p => {
+      const ph = ((t/p.per)+p.off)%1, s = Math.sin(Math.PI*ph); if(s<0.02) return;
+      const H = r*p.h*(small?0.6:1)*s, a1 = p.a - p.w, a2 = p.a + p.w;
+      const x1 = x+Math.cos(a1)*r, y1 = y+Math.sin(a1)*r, x2 = x+Math.cos(a2)*r, y2 = y+Math.sin(a2)*r;
+      const cxp = x+Math.cos(p.a)*(r+H*2.1), cyp = y+Math.sin(p.a)*(r+H*2.1);
+      ctx.shadowColor = 'rgba(255,120,40,.9)'; ctx.shadowBlur = 14;
+      ctx.strokeStyle = `rgba(255,${110+60*s|0},50,${0.55*s+0.15})`; ctx.lineWidth = Math.max(2, r*0.05);
+      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.quadraticCurveTo(cxp,cyp,x2,y2); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.strokeStyle = `rgba(255,230,170,${0.6*s})`; ctx.lineWidth = Math.max(1, r*0.015); ctx.stroke();
+      // gouttelettes de plasma
+      for(let k=1;k<4;k++){ const u = (ph*3+k/3)%1, bx = (1-u)*(1-u)*x1+2*(1-u)*u*cxp+u*u*x2, by = (1-u)*(1-u)*y1+2*(1-u)*u*cyp+u*u*y2;
+        ctx.fillStyle = `rgba(255,200,120,${0.7*s})`; ctx.beginPath(); ctx.arc(bx,by,Math.max(1.2,r*0.012),0,6.2832); ctx.fill(); }
+    });
+    ctx.restore();
+  }
+  // disque : assombrissement centre-bord
+  g = ctx.createRadialGradient(x-r*.25,y-r*.25,r*.05,x,y,r);
+  g.addColorStop(0,'#fffef6'); g.addColorStop(.45, rgb(hot)); g.addColorStop(.85, rgb(col)); g.addColorStop(1, rgb(col.map(v=>v*.72)));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x,y,r,0,6.2832); ctx.fill();
+  // granulation
+  if(r>20){
+    ctx.save(); ctx.beginPath(); ctx.arc(x,y,r,0,6.2832); ctx.clip();
+    GRAN.forEach((q,i) => { const X = x+q.x*r, Y = y+q.y*r, S = q.s*r*(1+0.15*Math.sin(t/700+i));
+      const gg = ctx.createRadialGradient(X,Y,0,X,Y,S); gg.addColorStop(0, q.k ? 'rgba(255,255,240,.10)' : 'rgba(90,40,0,.022)');
+      gg.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle = gg; ctx.fillRect(X-S,Y-S,2*S,2*S); });
+    ctx.restore();
+  }
+  // bord net (pour la mesure)
+  if(r>8){ ctx.strokeStyle='rgba(27,27,27,.45)'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(x,y,r,0,6.2832); ctx.stroke(); }
+}
+function snapTargets(g, w){             // bords de l'étoile (et du Soleil) en fraction de largeur
+  if(g.zoomed) return [(g.cx-g.dSol/2)/w, (g.cx+g.dSol/2)/w];   // en zoom : bords du Soleil
+  return [(g.cx-g.dEt/2)/w, (g.cx+g.dEt/2)/w];                     // sinon : bords de l'étoile seulement
+}
+function drawHub(t){
+  HUB = setupCanvas(hub, hubSize()); const {ctx,w,h} = HUB;
+  ctx.save(); ctx.beginPath(); ctx.roundRect(6,6,w-12,h-12,28); ctx.clip();
+  ctx.drawImage(nebula(w,h), 0, 0, w, h);
+  const g = geometry(w,h), cy = h/2, cx = g.cx;
+  // ----- voyage -----
+  let starR = g.dEt/2, warp = 0, flash = 0;
+  if(ST.phase==='idle'){ starR = 2.2; }
+  if(ST.phase==='travel'){
+    const v = ST.tv;
+    if(v<0.12) warp = v/0.12; else if(v<0.78) warp = 1; else if(v<0.86) warp = 1-(v-0.78)/0.08; else warp = 0;
+    flash = v>0.74 && v<0.9 ? Math.max(0, 1-Math.abs(v-0.8)/0.08) : 0;
+    starR = v<0.8 ? 2.2 + 10*Math.pow(v/0.8,3) : 12 + (g.dEt/2-12)*ease((v-0.8)/0.2);
+  }
+  // étoiles de fond / hyperespace
+  if(warp>0.02){
+    const Rm = Math.hypot(w,h)*0.6; ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.lineCap='round';
+    HYP.forEach(p => {
+      const d0 = p.d, L = 0.03 + 0.45*warp*d0, x1 = cx+Math.cos(p.a)*d0*Rm, y1 = cy+Math.sin(p.a)*d0*Rm;
+      const x2 = cx+Math.cos(p.a)*(d0+L)*Rm, y2 = cy+Math.sin(p.a)*(d0+L)*Rm;
+      const gr = ctx.createLinearGradient(x1,y1,x2,y2);
+      const cc = p.c<0.5 ? '170,200,255' : p.c<0.8 ? '255,255,255' : '210,170,255';
+      gr.addColorStop(0,`rgba(${cc},0)`); gr.addColorStop(1,`rgba(${cc},${0.25+0.6*d0})`);
+      ctx.strokeStyle = gr; ctx.lineWidth = 0.6 + 1.6*d0; ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    });
+    ctx.restore();
+    const tun = ctx.createRadialGradient(cx,cy,0,cx,cy,Math.max(w,h)*0.7);
+    tun.addColorStop(0,`rgba(120,160,255,${0.18*warp})`); tun.addColorStop(1,'rgba(40,20,120,0)');
+    ctx.fillStyle = tun; ctx.fillRect(0,0,w,h);
+  } else {
+    BG.forEach(s => { ctx.fillStyle = `rgba(255,255,255,${0.45+0.45*Math.sin(s.ph+t/800)})`;
+      ctx.fillRect(6+s.x*(w-12), 6+s.y*(h-12), s.s, s.s); });
+  }
+  // vue zoomée sur le Soleil (plein hublot)
+  if(g.zoomed){
+    drawZoom(ctx, w/2, cy, g.dSol/2, t, Math.hypot(w,h));
+    ctx.fillStyle='#fff'; ctx.font=`bold 15px ${FONT}`; ctx.textAlign='left';
+    ctx.fillText('🔍 Soleil — zoom ×' + zoomFactor(w,h), 26, 34);
+    ctx.font=`12px ${FONT}`; ctx.fillStyle='rgba(255,255,255,.75)';
+    ctx.fillText('lentille gravitationnelle (effet très exagéré)', 26, h-22);
+    drawHubOverlays(ctx, g, w, h, cx, cy);
+    ctx.restore(); drawFrame(ctx,w,h); return;
+  }
+  // étoile cible
+  drawStar(ctx, cx, cy, Math.max(1.5,starR), TEMP, t, false);
+  if(ST.phase==='idle'){ ctx.fillStyle='rgba(255,255,255,.85)'; ctx.font=`15px ${FONT}`; ctx.textAlign='left';
+    ctx.fillText('← ' + NOM, cx+12, cy+5); }
+  // Soleil (comparaison, même échelle)
+  if(ST.sol){
+    const xs = sunX(g,w), rS = Math.max(1.5, g.dSol/2);
+    drawStar(ctx, xs, cy, rS, TSOL, t+3000, true);
+    ctx.fillStyle='#fff'; ctx.font=`bold 15px ${FONT}`; ctx.textAlign='center';
+    ctx.fillText('Soleil', xs, Math.min(h-20, cy + Math.max(rS,6) + 24));
+    ctx.fillText(NOM, cx, Math.min(h-20, cy + Math.max(g.dEt/2,6) + 24));
+  }
+  if(flash>0){ ctx.fillStyle=`rgba(255,255,255,${0.85*flash})`; ctx.fillRect(0,0,w,h); }
+  // loupe qui pivote puis s'ouvre (transition)
+  if(ST.sol && ST.zoom>0 && ST.zoom<1) drawLoupe(ctx, g, w, h, cy, t);
+  drawHubOverlays(ctx, g, w, h, cx, cy);
+  ctx.restore(); drawFrame(ctx,w,h);
+}
+function drawHubOverlays(ctx, g, w, h, cx, cy){
+  // échelle (en mètres)
+  if(ST.phase==='orbit'){
+    const m = niceScale(g.mpx*w*0.22), L = m/g.mpx, x0 = w-26-L, y0 = h-26;
+    ctx.strokeStyle='#fff'; ctx.lineWidth=2.5; wline(ctx,x0,y0,x0+L,y0,31,.5);
+    wline(ctx,x0,y0-6,x0,y0+6,32,.3); wline(ctx,x0+L,y0-6,x0+L,y0+6,33,.3);
+    ctx.fillStyle='#fff'; ctx.font=`14px ${FONT}`; ctx.textAlign='center'; ctx.fillText(sciLabel(m)+' m', x0+L/2, y0-10);
+  }
+  // scan laser du télémètre
+  if(ST.scan>=0) drawScan(ctx, g, w, h, cx, cy);
+  // repères (aimantés)
+  if(ST.ready){
+    ['#ffa94d','#74c0fc'].forEach((c,i) => {
+      const X = ST.mk[i]*w; ctx.strokeStyle=c; ctx.lineWidth=(ST.act===i)?3:2; ctx.setLineDash([7,5]);
+      ctx.beginPath(); ctx.moveTo(X,14); ctx.lineTo(X,h-14); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle=c; ctx.beginPath(); ctx.moveTo(X-9,12); ctx.lineTo(X+9,12); ctx.lineTo(X,26); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(X-9,h-12); ctx.lineTo(X+9,h-12); ctx.lineTo(X,h-26); ctx.fill();
+    });
+    $('lecD').value = fmtE(Math.abs(ST.mk[1]-ST.mk[0])*w*g.mpx, 3);
+  }
+}
+function drawFrame(ctx,w,h){
+  // cadre xkcd + rivets
+  ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(5,5,w-10,h-10,28); ctx.stroke();
+  ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(11,11,w-22,h-22,22); ctx.stroke();
+  [[18,18],[w-18,18],[18,h-18],[w-18,h-18]].forEach(([x,y]) => { ctx.fillStyle='#b8b8b8';
+    ctx.beginPath(); ctx.arc(x,y,5,0,6.2832); ctx.fill(); ctx.stroke(); });
+}
+function zoomFactor(w,h){ const b = Math.min(w*0.40, h*0.60), r = RAY/RSOL;
+  const dSol = r>=1 ? b*0.85/r : b*0.85; const z = b/dSol; return z<10 ? z.toFixed(1).replace('.',',') : String(Math.round(z)); }
+// scène zoomée : Soleil + étoiles de fond déviées (lentille gravitationnelle)
+function drawZoom(ctx, x, y, rs, t, span){
+  ctx.fillStyle = '#070a1c'; ctx.fillRect(x-span, y-span, 2*span, 2*span);
+  const E = 1.45*rs;
+  ctx.save(); ctx.globalCompositeOperation='lighter';
+  LENS.forEach(p => {
+    let bu = ((p.u + p.vu*t/9000 + 3.5) % 7 + 7) % 7 - 3.5;
+    const bx = bu*rs*1.15, by = p.v*rs*1.15, b = Math.hypot(bx,by) || 0.01, dx = bx/b, dy = by/b;
+    const D = Math.sqrt(b*b + 4*E*E);
+    [[ (b+D)/2, 1 ], [ (b-D)/2, .55 ]].forEach(([th, al]) => {
+      const X = x + dx*th, Y = y + dy*th, st = Math.min(7, Math.abs(th/b));
+      ctx.save(); ctx.translate(X,Y); ctx.rotate(Math.atan2(dy,dx));
+      ctx.fillStyle = p.c<.6 ? `rgba(220,230,255,${al})` : `rgba(255,220,190,${al})`;
+      ctx.beginPath(); ctx.ellipse(0,0, p.s, p.s*st, 0, 0, 6.2832); ctx.fill(); ctx.restore();
+    });
+  });
+  // anneau d'Einstein
+  ctx.shadowColor='rgba(170,200,255,.9)'; ctx.shadowBlur=18; ctx.strokeStyle='rgba(170,200,255,.18)'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.arc(x,y,E,0,6.2832); ctx.stroke(); ctx.shadowBlur=0;
+  ctx.restore();
+  drawStar(ctx, x, y, rs, TSOL, t+3000, false);
+}
+// loupe (verre + manche) : arrive en pivotant sur le Soleil, puis s'agrandit jusqu'à remplir le hublot
+function drawLoupe(ctx, g, w, h, cy, t){
+  const z = ST.zoom, xs = sunX(g,w), Rend = Math.hypot(w,h)/2 + 20, rFin = Math.min(w*0.40,h*0.60)/2;
+  let lx, ly, lr, ang, rs, rim;
+  if(z<0.55){ const u = ease(z/0.55);
+    lx = w+80 + (xs-(w+80))*u; ly = h+80 + (cy-(h+80))*u; lr = 18 + (h*0.2-18)*u; ang = 1.4 - 1.95*u; rs = lr*0.42; rim = 1; }
+  else { const u = ease((z-0.55)/0.45);
+    lx = xs + (w/2-xs)*u; ly = cy; lr = h*0.2 + (Rend-h*0.2)*u; ang = -0.55; rs = h*0.2*0.42 + (rFin - h*0.2*0.42)*u; rim = 1-u; }
+  // manche (derrière le verre)
+  if(rim>0.02){ ctx.save(); ctx.globalAlpha = rim; ctx.translate(lx,ly); ctx.rotate(ang);
+    ctx.fillStyle='#8b5a2b'; ctx.strokeStyle='#1b1b1b'; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.roundRect(lr*0.95, -lr*0.16, lr*1.5, lr*0.32, lr*0.12); ctx.fill(); ctx.stroke(); ctx.restore(); }
+  // contenu du verre
+  ctx.save(); ctx.beginPath(); ctx.arc(lx,ly,lr,0,6.2832); ctx.clip();
+  drawZoom(ctx, lx, ly, rs, t, Rend*2);
+  if(rim>0.02){ const gl = ctx.createLinearGradient(lx-lr,ly-lr,lx+lr,ly+lr);
+    gl.addColorStop(0,`rgba(255,255,255,${0.22*rim})`); gl.addColorStop(.5,'rgba(255,255,255,0)'); ctx.fillStyle=gl; ctx.fillRect(lx-lr,ly-lr,2*lr,2*lr); }
+  ctx.restore();
+  // monture
+  if(rim>0.02){ ctx.save(); ctx.globalAlpha = rim; ctx.strokeStyle='#1b1b1b'; ctx.lineWidth=7;
+    ctx.beginPath(); ctx.arc(lx,ly,lr,0,6.2832); ctx.stroke(); ctx.strokeStyle='#c9a227'; ctx.lineWidth=3; ctx.stroke(); ctx.restore(); }
+}
+function drawScan(ctx, g, w, h, cx, cy){
+  const r = g.dEt/2, N = 16, q = Math.min(1, ST.scan), row = Math.min(N-1, Math.floor(q*N)), f = q*N - row;
+  const yOf = k => cy - r + (k+0.5)/N*2*r;
+  // lignes déjà balayées (cordes de l'étoile)
+  ctx.save(); ctx.globalCompositeOperation='lighter';
+  for(let k=0;k<row || (q>=1 && k<N);k++){ const y = yOf(k), hw = Math.sqrt(Math.max(0,r*r-(y-cy)*(y-cy)));
+    ctx.strokeStyle='rgba(80,255,140,.45)'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(cx-hw,y); ctx.lineTo(cx+hw,y); ctx.stroke(); }
+  if(q<1){
+    const y = yOf(row), hw = Math.sqrt(Math.max(0,r*r-(y-cy)*(y-cy))) + r*0.08;
+    const x = row%2 ? cx+hw-2*hw*f : cx-hw+2*hw*f, sx = w*0.5, sy = h-16;
+    ctx.shadowColor='rgba(255,40,40,1)'; ctx.shadowBlur=12;
+    ctx.strokeStyle='rgba(255,60,60,.9)'; ctx.lineWidth=2.2; ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(x,y); ctx.stroke();
+    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(x,y,3.5,0,6.2832); ctx.fill();
+    ctx.fillStyle='rgba(255,80,80,.5)'; ctx.beginPath(); ctx.arc(x,y,9,0,6.2832); ctx.fill();
+    ctx.shadowBlur=0; ctx.fillStyle='#ccc'; ctx.beginPath(); ctx.arc(sx,sy,6,0,6.2832); ctx.fill();
+  }
+  ctx.restore();
+  // HUD
+  ctx.font = `bold ${Math.max(12, Math.min(16, w/50))}px ${MONO}`; ctx.textAlign='left'; ctx.fillStyle='#3dfc6a';
+  if(q<1){ const n = Math.round(q*20); ctx.fillText(`SCAN LASER [${'█'.repeat(n)}${'·'.repeat(20-n)}] ${Math.round(q*100)} %`, 24, 34); }
+  else { const a = Math.max(0, 1-(performance.now()-ST.scanEnd)/1600); if(a>0){ ctx.globalAlpha = a;
+    ctx.fillText('◉ CIBLE VERROUILLÉE — repères en place', 24, 34); ctx.globalAlpha = 1; } else ST.scan = -1; }
+}
+
+// ══════════════════════════════════════════
+//  SPECTROMÈTRE
+// ══════════════════════════════════════════
+const C2 = 1.4388e7, LM = 2.898e6/TEMP;
+const LMAX = Math.max(1500, Math.ceil(LM*3.2/500)*500);
+const RAIES = [[393.4,.45,7],[396.8,.42,7],[410.2,.22,6],[434.0,.28,6],[486.1,.33,7],[517.2,.18,6],
+               [527.0,.14,5],[589.3,.32,8],[656.3,.38,8]];
+function planck(l){ return l<=0 ? 0 : 100*Math.pow(LM/l,5)*(Math.exp(C2/(LM*TEMP))-1)/(Math.exp(C2/(l*TEMP))-1); }
+function absorb(l){ let a = 1; RAIES.forEach(([c,d,s]) => { a *= 1 - d*Math.exp(-((l-c)/s)*((l-c)/s)); }); return a; }
+function absorbFine(l){ let a = 1; RAIES.forEach(([c,d,s]) => { const u = (l-c)/(s*0.28); a *= 1 - Math.min(.92,d*1.9)*Math.exp(-u*u); }); return a; }
+function mesure(l){ return planck(l)*absorb(l) + 0.6*Math.sin(l*0.37) + 0.35*Math.sin(l*1.13+1); }
+const spec = $('spec'); let SP = null;
+const SM = {l:56, r:18, t:18, b:98};
+function lamToX(l){ return SM.l + l/LMAX*(SP.w-SM.l-SM.r); }
+function xToLam(x){ return (x-SM.l)/(SP.w-SM.l-SM.r)*LMAX; }
+function drawSpec(){
+  if(!ST.spec) return;
+  SP = setupCanvas(spec, Math.round(Math.max(280, Math.min(360, (spec.clientWidth||600)*0.46))));
+  const {ctx,w,h} = SP, X0 = SM.l, Y0 = h-SM.b, W = w-SM.l-SM.r, Hh = h-SM.t-SM.b;
+  ctx.fillStyle='#fffef8'; ctx.fillRect(0,0,w,h);
+  const step = LMAX<=2000?100:LMAX<=4000?250:500, lab = LMAX<=2000?200:LMAX<=4000?500:1000;
+  ctx.strokeStyle='#e4e2d8'; ctx.lineWidth=1;
+  for(let l=step;l<=LMAX;l+=step){ const x=lamToX(l); ctx.beginPath(); ctx.moveTo(x,SM.t); ctx.lineTo(x,Y0); ctx.stroke(); }
+  for(let p=10;p<=100;p+=10){ const y=Y0-p/110*Hh; ctx.beginPath(); ctx.moveTo(X0,y); ctx.lineTo(X0+W,y); ctx.stroke(); }
+  ctx.strokeStyle='#1b1b1b'; ctx.lineWidth=2.5; wline(ctx,X0,Y0,X0+W,Y0,51,.7); wline(ctx,X0,Y0,X0,SM.t,52,.7);
+  ctx.fillStyle='#1b1b1b'; ctx.font=`13px ${FONT}`; ctx.textAlign='center';
+  for(let l=0;l<=LMAX;l+=lab){ const x=lamToX(l); ctx.fillText(l, x, Y0+17); ctx.beginPath(); ctx.moveTo(x,Y0); ctx.lineTo(x,Y0+5); ctx.stroke(); }
+  ctx.textAlign='right'; for(let p=0;p<=100;p+=20){ ctx.fillText(p, X0-7, Y0-p/110*Hh+4); }
+  ctx.textAlign='center'; ctx.fillText('longueur d\'onde λ (nm)', X0+W/2, Y0+35);
+  ctx.save(); ctx.translate(14, SM.t+Hh/2); ctx.rotate(-Math.PI/2); ctx.fillText('flux relatif (%)',0,0); ctx.restore();
+  // spectre mesuré (tracé progressif)
+  const nPix = Math.floor(W*ST.prog);
+  if(nPix>1){
+    ctx.strokeStyle='#1b1b1b'; ctx.lineWidth=2; ctx.beginPath();
+    for(let i=0;i<=nPix;i+=1){ const y = Y0 - Math.max(0,mesure(xToLam(X0+i)))/110*Hh; i ? ctx.lineTo(X0+i,y) : ctx.moveTo(X0+i,y); }
+    ctx.stroke();
+    if(ST.prog<1){ const x = X0+nPix, y = Y0 - Math.max(0,mesure(xToLam(x)))/110*Hh;
+      ctx.fillStyle='#3dfc6a'; ctx.shadowColor='#3dfc6a'; ctx.shadowBlur=10; ctx.beginPath(); ctx.arc(x,y,4,0,6.2832); ctx.fill(); ctx.shadowBlur=0; }
+  }
+  // modélisation corps noir
+  if(ST.model){
+    const nM = Math.floor(W*ST.modProg); ctx.strokeStyle='rgba(192,57,43,.9)'; ctx.lineWidth=3; ctx.setLineDash([9,6]);
+    ctx.beginPath(); for(let i=0;i<=nM;i+=2){ const y = Y0 - planck(xToLam(X0+i))/110*Hh; i ? ctx.lineTo(X0+i,y) : ctx.moveTo(X0+i,y); }
+    ctx.stroke(); ctx.setLineDash([]);
+    if(ST.modProg>=1){ ctx.fillStyle='#c0392b'; ctx.font=`bold 13px ${FONT}`; ctx.textAlign='right';
+      ctx.fillText('- - modèle du corps noir', X0+W-6, SM.t+14); }
+  }
+  // bande : spectre de la lumière reçue (380-750 nm, raies d'absorption)
+  if(ST.prog>=1){
+    const yb = Y0+46, hb = 24, l0 = 380, l1 = 750, bx = l => X0 + (l-l0)/(l1-l0)*W;
+    for(let i=0;i<=W;i++){ const l = l0+i/W*(l1-l0); ctx.fillStyle = lamRGB(l); ctx.fillRect(X0+i, yb, 1.5, hb); }
+    for(let i=0;i<=W;i++){ const l = l0+i/W*(l1-l0), a = absorbFine(l); if(a<0.97){ ctx.fillStyle=`rgba(0,0,0,${Math.min(1,(1-a)*1.15)})`; ctx.fillRect(X0+i, yb, 1.5, hb); } }
+    ctx.strokeStyle='#1b1b1b'; ctx.lineWidth=2; ctx.strokeRect(X0, yb, W, hb);
+    ctx.fillStyle='#1b1b1b'; ctx.font=`12px ${FONT}`; ctx.textAlign='center';
+    [400,450,500,550,600,650,700].forEach(l => { ctx.fillText(l, bx(l), yb+hb+14); });
+    ctx.textAlign='left'; ctx.fillText('spectre de la lumière reçue (nm)', X0, yb-5);
+  }
+  // curseur
+  if(ST.lam!==null && ST.prog>=1){
+    const x = lamToX(ST.lam); ctx.strokeStyle='#c0392b'; ctx.lineWidth=2; ctx.setLineDash([5,4]);
+    ctx.beginPath(); ctx.moveTo(x,SM.t); ctx.lineTo(x,Y0); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle='#c0392b'; ctx.beginPath(); ctx.moveTo(x-8,SM.t-2); ctx.lineTo(x+8,SM.t-2); ctx.lineTo(x,SM.t+10); ctx.fill();
+    $('lecL').value = Math.round(ST.lam);
+  }
+}
+// terminal
+const term = $('term'); let termBusy = false, termRun = 0;
+function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+async function tline(html, speed=10){
+  const run = termRun;
+  const div = document.createElement('div'); term.appendChild(div);
+  const tmp = document.createElement('div'); tmp.innerHTML = html; const txt = tmp.textContent;
+  for(let i=1;i<=txt.length;i+=2){ if(run!==termRun) throw 'stop'; div.textContent = txt.slice(0,i); term.scrollTop = term.scrollHeight; await sleep(speed); }
+  if(run!==termRun) throw 'stop';
+  div.innerHTML = html; term.scrollTop = term.scrollHeight;
+}
+async function tbar(label, ms){
+  const run = termRun;
+  const div = document.createElement('div'); term.appendChild(div);
+  for(let k=0;k<=20;k++){ if(run!==termRun) throw 'stop'; div.textContent = `${label} [${'#'.repeat(k)}${'-'.repeat(20-k)}] ${k*5}%`; term.scrollTop = term.scrollHeight; await sleep(ms/20); }
+}
+async function bootSpectro(){ try{ await bootSpectro0(); }catch(e){ termBusy = false; } }
+async function bootSpectro0(){
+  termBusy = true; const run = termRun;
+  await tline(`<span class="c">sonde@icare</span>:<span class="w">~$</span> ./spectro --cible "${NOM}"`, 14);
+  await tline('<span class="y">[ OK ]</span> Ouverture de la fente d\'entrée');
+  await tline('<span class="y">[ OK ]</span> Réseau de diffraction aligné');
+  await tbar('Acquisition du flux', 1100);
+  await tline('<span class="y">[ OK ]</span> 2048 points enregistrés — tracé du spectre...');
+  await new Promise(res => { const t0 = performance.now(); (function a(t){ ST.prog = Math.min(1,(t-t0)/1600); drawSpec();
+    (ST.prog<1 && run===termRun) ? requestAnimationFrame(a) : res(); })(t0); });
+  await tline('<span class="y">[ OK ]</span> Raies d\'absorption détectées dans le visible');
+  await tline('<span class="c">sonde@icare</span>:<span class="w">~$</span> <span class="cur">&nbsp;</span>', 5);
+  document.querySelectorAll('[data-l]').forEach(b => b.disabled = false); $('bMod').disabled = false;
+  termBusy = false;
+}
+async function runModel(){ try{ await runModel0(); }catch(e){ termBusy = false; } }
+async function runModel0(){
+  if(termBusy) return; termBusy = true; const run = termRun; term.lastChild && term.lastChild.remove();
+  await tline(`<span class="c">sonde@icare</span>:<span class="w">~$</span> ./modele --corps-noir --ajuster`, 12);
+  await tbar('Ajustement de la loi de Planck', 900);
+  ST.model = true;
+  await new Promise(res => { const t0 = performance.now(); (function a(t){ ST.modProg = Math.min(1,(t-t0)/1300); drawSpec();
+    (ST.modProg<1 && run===termRun) ? requestAnimationFrame(a) : res(); })(t0); });
+  await tline('<span class="y">[ OK ]</span> Modèle superposé (pointillés rouges)');
+  await tline('<span class="c">sonde@icare</span>:<span class="w">~$</span> <span class="cur">&nbsp;</span>', 5);
+  termBusy = false;
+}
+
+// ══════════════════════════════════════════
+//  INTERACTIONS
+// ══════════════════════════════════════════
+$('bApp').onclick = () => {
+  if(ST.phase!=='idle') return;
+  $('bApp').disabled = true; ST.phase = 'travel';
+  say(`Passage en <b>hyperespace</b>… accroche-toi !`);
+  const t0 = performance.now(), D = 5200, run = termRun;
+  (function anim(t){
+    if(run!==termRun) return;
+    ST.tv = Math.min(1,(t-t0)/D);
+    HYP.forEach(p => { p.d += p.v*0.018*(0.2+ (ST.tv<0.8 ? Math.min(1,ST.tv/0.12) : 0.2)); if(p.d>1){ p.d = 0.02+Math.random()*0.1; p.a = Math.random()*6.283; } });
+    if(ST.tv<1) requestAnimationFrame(anim);
+    else { ST.phase = 'orbit'; jour = 2;
+      $('bSpec').disabled = false; $('bTel').disabled = false; if(+P.c) $('bSol').disabled = false;
+      pow('KRAKA-BOOM !', 'En orbite autour de ' + NOM, ['#e8392b','#ffd43b']);
+      say(`Sortie d'hyperespace : <b>${NOM}</b> est là, immense. Le <b>🌈 spectromètre</b> et le <b>📏 télémètre</b> sont en ligne. À toi de mesurer… et de calculer.`); }
+  })(t0);
+};
+$('bSpec').onclick = () => {
+  ST.spec = !ST.spec; $('bSpec').classList.toggle('on', ST.spec);
+  const pnl = $('specPanel'); pnl.classList.toggle('hidden', !ST.spec);
+  if(ST.spec){
+    pnl.classList.remove('slide'); void pnl.offsetWidth; pnl.classList.add('slide');
+    if(ST.lam===null) ST.lam = Math.round(LMAX*0.85);
+    drawSpec();
+    if(!ST.specInit){ ST.specInit = true; bootSpectro();
+      say(`Le spectromètre analyse la lumière de <b>${NOM}</b>. Quand le spectre est tracé, fais glisser le <b>curseur rouge</b> (ou ◀ ▶) pour lire une longueur d'onde.`); }
+  }
+};
+$('bMod').onclick = () => { if(!ST.model) runModel(); else { ST.model = !ST.model; drawSpec(); }
+  $('bMod').classList.toggle('on', !ST.model ? false : true); };
+$('bTel').onclick = () => {
+  ST.tel = !ST.tel; $('bTel').classList.toggle('on', ST.tel); $('telCtrl').classList.toggle('hidden', !ST.tel || !ST.ready);
+  if(ST.tel && !ST.ready && ST.scan<0){
+    say(`Télémètre en marche : le laser balaie la surface de <b>${NOM}</b>…`);
+    const t0 = performance.now(), D = 2600, run = termRun;
+    (function a(t){ if(run!==termRun) return; ST.scan = Math.min(1,(t-t0)/D);
+      if(ST.scan<1) requestAnimationFrame(a);
+      else { ST.scanEnd = performance.now(); ST.ready = true; $('telCtrl').classList.toggle('hidden', !ST.tel);
+        say(`Cible verrouillée ! Place les <b>deux repères</b> sur les bords de l'étoile (ils s'aimantent 🧲) : le télémètre affiche la distance qui les sépare.`); }
+    })(t0);
+  }
+  if(!ST.tel) ST.ready = ST.ready; // les repères restent mémorisés
+};
+$('bSol').onclick = () => {
+  ST.sol = !ST.sol; $('bSol').classList.toggle('on', ST.sol);
+  ST.zoom = 0; $('bZoom').classList.toggle('hidden', !ST.sol); $('bZoom').classList.remove('on');
+  $('bZoom').textContent = '🔍 ZOOM SUR LE SOLEIL';
+  if(ST.sol) pow('WHOAAA !', 'Le Soleil, à la même échelle', ['#f08c00','#fff3bf']);
+  say(ST.sol ? `Et voici notre <b>Soleil</b>, dessiné à la même échelle. Alors, qui est le géant ?`
+             : `Retour au hublot : seule <b>${NOM}</b> est visible.`);
+};
+$('bZoom').onclick = () => {
+  if(ST.zoom>0 && ST.zoom<1) return;
+  if(ST.zoom>=1){ ST.zoom = 0; $('bZoom').classList.remove('on'); $('bZoom').textContent = '🔍 ZOOM SUR LE SOLEIL';
+    say(`Retour à la vue d'ensemble : <b>${NOM}</b> et le Soleil, à la même échelle.`); return; }
+  say(`La loupe de la sonde pivote vers le Soleil…`);
+  const t0 = performance.now(), D = 2200, run = termRun;
+  (function a(t){ if(run!==termRun || !ST.sol) return; ST.zoom = Math.min(1,(t-t0)/D);
+    if(ST.zoom<1) requestAnimationFrame(a);
+    else { $('bZoom').classList.add('on'); $('bZoom').textContent = '↩ VUE D\'ENSEMBLE';
+      say(`Le <b>Soleil</b> vu de près ! Sa lumière tord celle des étoiles derrière lui. C'est ici, et seulement ici, que le télémètre peut mesurer son diamètre.`); }
+  })(t0);
+};
+// recommencer
+$('bReset').onclick = () => {
+  Object.assign(ST, {phase:'idle', tv:0, sol:false, zoom:0, tel:false, scan:-1, ready:false, mk:[0.16,0.84], act:0,
+    spec:false, specInit:false, prog:0, model:false, modProg:0, lam:null});
+  termRun++; term.innerHTML = ''; jour = 1; closePow();
+  ['bSpec','bTel','bSol','bMod'].forEach(id => { $(id).disabled = true; $(id).classList.remove('on'); });
+  document.querySelectorAll('[data-l]').forEach(b => b.disabled = true);
+  $('bApp').disabled = false; $('bZoom').classList.add('hidden'); $('telCtrl').classList.add('hidden');
+  $('specPanel').classList.add('hidden'); $('lecL').value = '—'; $('lecD').value = '—'; selMk(0);
+  HYP.forEach(p => { p.d = Math.random(); });
+  say(`Nouvelle mission ! Cap sur <b>${NOM}</b>. Appuie sur <b>🚀 EN ROUTE !</b>`);
+};
+// repères
+function selMk(i){ ST.act=i; $('mA').classList.toggle('sel',i===0); $('mB').classList.toggle('sel',i===1); }
+$('mA').onclick = () => selMk(0); $('mB').onclick = () => selMk(1);
+$('bMag').onclick = () => { ST.mag = !ST.mag; $('bMag').classList.toggle('on', ST.mag); $('bMag').textContent = '🧲 Aimant : ' + (ST.mag?'ON':'OFF'); };
+function placeMk(fr, snap){
+  fr = Math.max(0.02, Math.min(0.98, fr));
+  if(snap && ST.mag){ const g = geometry(HUB.w, HUB.h), tg = snapTargets(g, HUB.w);
+    let best = null; tg.forEach(v => { if(Math.abs(v-fr)*HUB.w < 12 && (best===null || Math.abs(v-fr) < Math.abs(best-fr))) best = v; });
+    if(best!==null) fr = best; }
+  ST.mk[ST.act] = fr;
+}
+document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => placeMk(ST.mk[ST.act] + (+b.dataset.d)/HUB.w, Math.abs(+b.dataset.d)>1));
+document.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { ST.lam = Math.max(0, Math.min(LMAX, ST.lam + (+b.dataset.l))); drawSpec(); });
+let drag = null;
+hub.addEventListener('pointerdown', e => {
+  if(!ST.ready || !ST.tel) return; const r = hub.getBoundingClientRect(), x = (e.clientX-r.left)/r.width;
+  const i = Math.abs(x-ST.mk[0]) <= Math.abs(x-ST.mk[1]) ? 0 : 1;
+  if(Math.abs(x-ST.mk[i])*r.width < 40){ drag='mk'; selMk(i); hub.setPointerCapture(e.pointerId); }
+});
+hub.addEventListener('pointermove', e => { if(drag!=='mk') return; const r = hub.getBoundingClientRect(); placeMk((e.clientX-r.left)/r.width, true); });
+spec.addEventListener('pointerdown', e => { if(ST.prog<1) return; drag='lam'; spec.setPointerCapture(e.pointerId); moveLam(e); });
+spec.addEventListener('pointermove', e => { if(drag==='lam') moveLam(e); });
+function moveLam(e){ const r = spec.getBoundingClientRect(); ST.lam = Math.max(0, Math.min(LMAX, xToLam(e.clientX-r.left))); drawSpec(); }
+['pointerup','pointercancel'].forEach(t => { hub.addEventListener(t, ()=>drag=null); spec.addEventListener(t, ()=>drag=null); });
+['lecD','lecL'].forEach(id => $(id).addEventListener('focus', e => e.target.select()));
+window.addEventListener('resize', () => { NEB = null; drawSpec(); });
+
+// boucle d'animation du hublot (halo, éruptions, scintillement)
+(function loop(t){ drawHub(t); requestAnimationFrame(loop); })(performance.now());
+</script>
+</body>
+</html>
