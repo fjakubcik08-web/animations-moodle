@@ -207,6 +207,7 @@
   <div id="topbar">
     <div class="titre" id="titre-anim">Éditeur Python</div>
     <div class="statut" id="statut">Python non chargé</div>
+    <div id="version" title="Version de l'éditeur" style="font-size:11px;opacity:.75;margin-left:10px;white-space:nowrap;"></div>
   </div>
 
   <div id="main">
@@ -233,6 +234,7 @@
 <script>
 /* ================== Décodage des paramètres (XOR + base64, clé propre à cet outil) ================== */
 const XOR_KEY = "PYEDIT_FJ_2026";
+const VERSION_EDITEUR = "v2 · 13/12/2026";   // à changer à chaque mise à jour du fichier
 
 function xorBytes(bytes) {
   const out = new Uint8Array(bytes.length);
@@ -318,6 +320,7 @@ const chargementTexteEl = document.getElementById("chargement-texte");
 
 editeur.value = params.code;
 if (params.title) titreEl.textContent = params.title;
+document.getElementById("version").textContent = VERSION_EDITEUR + (params.cs ? " · cs" : "");
 
 /* ================== CodeMirror : coloration Python + auto-complétion ================== */
 const cm = CodeMirror.fromTextArea(editeur, {
