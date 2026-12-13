@@ -25,6 +25,8 @@ html,body{margin:0;padding:0;background:#fff;overflow-x:hidden;overflow-y:auto;f
 .grp[hidden]{display:none}
 .gb{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 .gl{font-size:11px;color:#777;margin-top:4px}
+#scIn{font-family:var(--font);font-size:14px;width:13em;border:1.5px solid #888;border-radius:6px;padding:2px 6px}
+#scMsg.ok{color:#2b8a3e;font-weight:bold} #scMsg.ko{color:#c92a2a;font-weight:bold}
 #expPanel{align-items:flex-end;gap:8px 12px}
 .ef.fn{flex-direction:row;align-items:center;gap:4px}
 .ef.fn[hidden]{display:none}
@@ -80,6 +82,8 @@ html,body{margin:0;padding:0;background:#fff;overflow-x:hidden;overflow-y:auto;f
 #fenMes{max-height:170px;overflow-y:auto}
 #fenBody .row{font-size:14px;margin:3px 0}
 #fenBody .row input{width:5.2em;font-size:14px}
+#fenBody .row button.pc{font-family:var(--font);font-size:12px;padding:0 5px;border:1.5px solid var(--ink);border-radius:6px;background:#fff;cursor:pointer;touch-action:none}
+#fenBody .row button.pc:active{background:#ffe8a3}
 @media (max-width:760px){ #fen{font-size:13px;width:235px} #fenBody .row{font-size:13px;gap:4px} #fenBody .row input{width:4.4em;font-size:13px} #fenMes{max-height:130px} }
 #fen.min #fenBody{display:none}
 </style>
@@ -103,6 +107,7 @@ html,body{margin:0;padding:0;background:#fff;overflow-x:hidden;overflow-y:auto;f
     <div class="panel" data-tab="chrono">
       <div class="grp"><div class="gb"><button class="btn" id="go">▶ Départ</button></div><div class="gl">Prise de vue</div></div>
       <div class="grp"><div class="gb"><button class="btn" id="jpg">📷 Export JPG</button></div><div class="gl">Image</div></div>
+      <div class="grp" id="scGrp"><div class="gb"><input id="scIn" placeholder="Colle un code ici" autocomplete="off"><button class="btn" id="scGo">▶ Exécuter</button></div><div class="gl" id="scMsg">Code</div></div>
     </div>
     <div class="panel" data-tab="mes">
       <div class="grp"><div class="gb"><button class="btn" data-tool="d">📏 Distance</button></div><div class="gl">Mesures</div></div>
@@ -138,7 +143,7 @@ const DEF = {
   a:4.14e11, e:0.08, P:1.45e8, M0:180, rot:0, // elliptique (a demi-grand axe m, P période s, M0 anomalie moyenne de départ)
   acc:0, dir:0,                      // rectiligne (v, f communs)
   dt:0, n:0, i0:0, h0:0, num:1, pre:"M", tr:0,
-  fd:"sey", sec:2, deco:"auto", ev:0, mc:0, es:1, ctrl:"dvktowepgrfx", sdt:1, tu:"s", ax:0, ti:"", fi:1, go:0, esv:1, cd:"", s:0, tv:5, tl:0.08, tw:0.12, wo:0, m:1, ef:0, exp:0, lu:"m", vc:0
+  fd:"sey", sec:2, deco:"auto", ev:0, mc:0, es:1, ctrl:"dvktowepgrfxc", sdt:1, tu:"s", ax:0, ti:"", fi:1, go:0, esv:1, cd:"", s:0, tv:5, tl:0.08, tw:0.12, wo:0, m:1, ef:0, exp:0, lu:"m", vc:0, md:1, sc:""
 };
 function decodeP(s){
   s = s.replace(/-/g,"+").replace(/_/g,"/"); while(s.length % 4) s += "=";
@@ -712,16 +717,16 @@ function hitObj(sx, sy, onlyVec){
 }
 
 /* ======================= OUTILS ======================= */
-const HINT_NAV = " (Glisser sur une zone vide : déplacer · molette : zoomer)";
+const HINT_NAV = "  (Zone vide : glisser = déplacer · molette = zoomer)";
 const HINTS = {
-  d:"Survole un point (il s'illumine), clique dessus puis clique sur un autre point : la distance s'affiche dans la fenêtre Mesures.",
-  v:"Appuie sur un point puis fais glisser pour tracer le vecteur vitesse. Pour le retoucher, fais glisser sa pointe.",
-  k:"Choisis le nom de la force (ex. P, R, T, F_T/L), puis appuie sur un point et fais glisser. Le nom se change aussi dans la fenêtre Mesures.",
-  t:"Fais glisser un vecteur pour en placer une copie ailleurs (elle s'accroche aux points et aux pointes). Une copie ou un Δv se déplace directement.",
-  o:"Comme Translater, mais c'est l'opposé (−v) qui est déplacé : fais glisser un vecteur et lâche-le où tu veux (il s'accroche aux points et aux pointes).",
-  w:"Clique sur un point ou une pointe de vecteur, puis sur une autre pointe : le vecteur Δv est tracé entre les deux.",
+  d:"① Clique sur un point ② clique sur un autre point → la distance s'affiche dans ℹ Mesures.",
+  v:"① Appuie sur un point et fais glisser (la direction s'aimante sur les points) ② ajuste la longueur avec −1% / +1% dans ℹ Mesures.",
+  k:"① Écris le nom de la force (P, R, F_T/L…) ② appuie sur un point et fais glisser ③ ajuste la longueur avec −1% / +1% dans ℹ Mesures.",
+  t:"① Attrape un vecteur par sa tige ② lâche sa copie où tu veux (elle s'accroche aux points et aux pointes).",
+  o:"① Attrape un vecteur par sa tige ② lâche son opposé (−v) où tu veux (il s'accroche aux points et aux pointes).",
+  w:"① Clique sur un point ou une pointe ② clique sur une autre pointe → Δv est tracé entre les deux ③ ajuste avec −1% / +1% si besoin.",
   e:"Clique sur un segment ou un vecteur pour l'effacer.",
-  p:"Fais glisser la feuille pour la déplacer. Molette, ＋ / － ou deux doigts pour zoomer."
+  p:"Fais glisser la feuille pour te déplacer · molette, ＋ / － ou deux doigts pour zoomer."
 };
 const CTRL = String(P.ctrl);
 document.querySelectorAll("[data-tool]").forEach(b => { if(!CTRL.includes(b.dataset.tool)) b.hidden = true; });
@@ -837,7 +842,7 @@ cv.addEventListener("pointerdown", e => {
     objs.push(c); drag = {kind:"move", o:c, gx:WX(m.sx) - c.ox, gy:WY(m.sy) - c.oy}; refresh(); return;
   }
   if(tool === "w"){
-    const list = tipTargets().concat(pointTargets()), t = nearest(m.sx, m.sy, list);
+    const list = pointTargets().concat(tipTargets()), t = nearest(m.sx, m.sy, list);
     if(!pend){ if(t) pend = {at:t, sx:m.sx, sy:m.sy}; else { panMaybe(); return; } }
     else { finishDv(m); }
     draw(); return;
@@ -854,7 +859,22 @@ cv.addEventListener("pointermove", e => {
   }
   if(drag && drag.kind === "panMaybe" && Math.hypot(m.sx - drag.sx, m.sy - drag.sy) > 5){ drag.kind = "pan"; cv.style.cursor = "grabbing"; }
   if(drag && drag.kind === "pan"){ view.cx = drag.cx - (m.sx - drag.sx)/C()*MC; view.cy = drag.cy + (m.sy - drag.sy)/C()*MC; draw(); return; }
-  if(drag && drag.kind === "tip"){ drag.o.tx = WX(m.sx); drag.o.ty = WY(m.sy); drag.o.fresh = false; hover = null; touchLast(drag.o.id); refresh(); return; }
+  if(drag && drag.kind === "tip"){
+    let tx = WX(m.sx), ty = WY(m.sy); hover = null;
+    if(P.md && drag.o.type === "v"){            // aimant : la direction se cale sur un point de la chronophoto
+      const O = PTS[drag.o.p], ox = X(O.x), oy = Y(O.y), L = Math.hypot(m.sx - ox, m.sy - oy);
+      if(L > 12){
+        const ux = (m.sx - ox)/L, uy = (m.sy - oy)/L; let best = null, bd = 7;
+        for(const t of pointTargets()){ if(t.i === drag.o.p) continue;
+          const px = X(t.x) - ox, py = Y(t.y) - oy, along = px*ux + py*uy; if(along < 8) continue;
+          const perp = Math.abs(px*uy - py*ux) * L / Math.max(along, L);   // écart ramené à la pointe
+          if(perp < bd){ bd = perp; best = t; } }
+        if(best){ const dx = best.x - O.x, dy = best.y - O.y, Lw = Math.hypot(dx, dy), lw = L/C()*MC;
+          tx = O.x + dx/Lw*lw; ty = O.y + dy/Lw*lw; hover = best; }
+      }
+    }
+    drag.o.tx = tx; drag.o.ty = ty; drag.o.fresh = false; touchLast(drag.o.id); refresh(); return;
+  }
   if(drag && drag.kind === "move"){
     let ox = WX(m.sx) - drag.gx, oy = WY(m.sy) - drag.gy;
     const t = nearest(X(ox), Y(oy), pointTargets().concat(tipTargets(drag.o.id)).concat(originTargets(drag.o.id)));
@@ -866,7 +886,7 @@ cv.addEventListener("pointermove", e => {
   // survol
   let list = [];
   if(tool === "d" || tool === "v") list = pointTargets();
-  else if(tool === "w") list = tipTargets().concat(pointTargets());
+  else if(tool === "w") list = pointTargets().concat(tipTargets());
   else if(tool === "t") list = [];
   hover = list.length ? nearest(m.sx, m.sy, list) : null;
   const hp = nearest(m.sx, m.sy, pointTargets());
@@ -895,7 +915,7 @@ cv.addEventListener("pointerleave", () => { if(!drag){ hover = null; mouse = pen
 
 function addSeg(i, j){ if(objs.some(o => o.type === "seg" && ((o.a === i && o.b === j) || (o.a === j && o.b === i)))) return; snap(); const id = nextId++; objs.push({id, type:"seg", a:Math.min(i,j), b:Math.max(i,j)}); touchLast(id); refresh(); }
 function finishDv(m){
-  const s = pend.at, list = tipTargets().concat(pointTargets()), t = nearest(m.sx, m.sy, list);
+  const s = pend.at, list = pointTargets().concat(tipTargets()), t = nearest(m.sx, m.sy, list);
   const ex = t ? t.x : WX(m.sx), ey = t ? t.y : WY(m.sy);
   if(Math.hypot(X(ex) - X(s.x), Y(ey) - Y(s.y)) > 4){
     let ni = "";
@@ -939,14 +959,14 @@ function rowHTML(o, withX){
   if(o.type === "f"){
     const g = geom(o), nc = Math.hypot(g.dx, g.dy)/MC, ef = P.ef > 0 ? P.ef : efStudent;
     let s = '<div class="row"' + (related(o) ? '' : ' style="opacity:.45"') + '><span style="color:' + COL.f + '">' + vecHTML(symOf(o), vecIdx(o)) + '</span>' +
-      ' <input class="fnm" data-id="' + o.id + '" value="' + String(o.nm).replace(/"/g, "&quot;") + '" title="Nom de la force (_ pour un indice)" style="width:3.6em"> : <input readonly value="' + fmt(nc) + '"> carreaux';
+      ' <input class="fnm" data-id="' + o.id + '" value="' + String(o.nm).replace(/"/g, "&quot;") + '" title="Nom de la force (_ pour un indice)" style="width:3.6em"> : <input readonly value="' + fmt(nc) + '"> carreaux <button class="pc" data-id="' + o.id + '" data-k="-1" title="Raccourcir de 1 %">−1%</button><button class="pc" data-id="' + o.id + '" data-k="1" title="Allonger de 1 %">+1%</button>';
     if(P.vc && ef > 0) s += ' ↔ <input readonly value="' + fmt(nc*ef) + '"> N';
     return s + X_ + '</div>';
   }
   if(o.type === "v" || o.type === "dv"){
     const g = geom(o), nc = Math.hypot(g.dx, g.dy)/MC;
     const lab = vecHTML(o.type === "dv" ? "Δv" : "v", P.num || o.type === "dv" ? vecIdx(o) : null);
-    let s = '<div class="row"' + (related(o) ? '' : ' style="opacity:.45"') + '><span style="color:' + colOf(o) + '">' + lab + '</span> : <input readonly value="' + fmt(nc) + '"> carreaux';
+    let s = '<div class="row"' + (related(o) ? '' : ' style="opacity:.45"') + '><span style="color:' + colOf(o) + '">' + lab + '</span> : <input readonly value="' + fmt(nc) + '"> carreaux <button class="pc" data-id="' + o.id + '" data-k="-1" title="Raccourcir de 1 %">−1%</button><button class="pc" data-id="' + o.id + '" data-k="1" title="Allonger de 1 %">+1%</button>';
     if(P.vc && ev > 0) s += ' ↔ <input readonly value="' + fmt(nc*ev) + '"> ' + VUNIT;
     return s + X_ + '</div>';
   }
@@ -954,6 +974,11 @@ function rowHTML(o, withX){
 }
 function wire(el){
   el.querySelectorAll("input[readonly]").forEach(i => i.addEventListener("focus", () => i.select()));
+  el.querySelectorAll("button.pc").forEach(b => b.addEventListener("pointerdown", e => {
+    e.preventDefault(); const id = +b.dataset.id, f = 1 + (+b.dataset.k)/100;
+    snap(); scaleVec(id, f);
+    pcTimer = setTimeout(function rep(){ scaleVec(id, f); pcTimer = setTimeout(rep, 90); }, 420);   // appui long = répétition
+  }));
   el.querySelectorAll("input.fnm").forEach(i => {
     i.addEventListener("input", () => { const o = byId(+i.dataset.id); if(o){ o.nm = i.value.trim() || "F"; draw(); } });
     i.addEventListener("change", () => refresh());
@@ -961,6 +986,14 @@ function wire(el){
   el.querySelectorAll(".x").forEach(b => b.addEventListener("click", () => removeObj(+b.dataset.id)));
 }
 function buildMes(){ buildFen(); }
+let pcTimer = null;
+window.addEventListener("pointerup", () => { clearTimeout(pcTimer); pcTimer = null; });
+window.addEventListener("pointercancel", () => { clearTimeout(pcTimer); pcTimer = null; });
+function scaleVec(id, f){
+  const o = byId(id); if(!o) return; const g = geom(o);
+  if(o.type === "dv"){ o.dx *= f; o.dy *= f; } else { o.tx = g.ox + g.dx*f; o.ty = g.oy + g.dy*f; }
+  touchLast(o.id); refresh();
+}
 /* ---------- fenêtre d'info mobile ---------- */
 let lastIds = [];
 function touchLast(id){ lastIds = [id].concat(lastIds.filter(i => i !== id)); }
@@ -1125,6 +1158,93 @@ function expertURL(){
   return "?" + q.toString();
 }
 
+/* ======================= CODES-SCRIPTS (constructions automatiques) ======================= */
+const SC_KEY = "PBayle-ChronoScript#26";
+function scDecode(str){
+  str = String(str || "").trim();
+  if(/^CV-/i.test(str)){
+    let b = str.slice(3).replace(/-/g, "+").replace(/_/g, "/"); while(b.length % 4) b += "=";
+    const bin = atob(b), k = new TextEncoder().encode(SC_KEY), u = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i) ^ k[i % k.length];
+    return new TextDecoder().decode(u);
+  }
+  if(P.exp) return str;            // en mode expert, on peut taper le script en clair
+  throw new Error("code");
+}
+function scNorm(t){
+  return t.replace(/Δ|∆|δ/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/Δ|∆|δ/g, "d").replace(/delta\s*/g, "d").replace(/[−–]/g, "-").replace(/→/g, "").replace(/\s+/g, " ").trim();
+}
+function scIdx(n){ const k = parseInt(n, 10) - P.i0; if(!(k >= 0 && k < PTS.length)) throw new Error("point " + n); return k; }
+function scEv(){ const ev = P.ev > 0 ? P.ev : evStudent; if(!(ev > 0)) throw new Error("échelle des vitesses"); return ev*VU; }
+function scVexact(k){ if(k+1 >= PTS.length) throw new Error("v" + PTS[k].name); const e = scEv();
+  return [(PTS[k+1].x - PTS[k].x)/DT/e*MC, (PTS[k+1].y - PTS[k].y)/DT/e*MC]; }
+function scV(k){                                   // vecteur vitesse exact en Mk (remplace celui de l'élève)
+  const [dx, dy] = scVexact(k); let o = objs.find(q => q.type === "v" && q.p === k);
+  if(!o){ o = {id:nextId++, type:"v", p:k}; objs.push(o); }
+  o.tx = PTS[k].x + dx; o.ty = PTS[k].y + dy; touchLast(o.id); return o;
+}
+function scGetV(k){ return objs.find(q => q.type === "v" && q.p === k) || scV(k); }
+function scCopy(src, ox, oy, neg, pi){ const c = {id:nextId++, type:"c", src:src.id, ox, oy, pi:(pi === undefined ? -1 : pi)}; if(neg) c.neg = true; objs.push(c); return c; }
+// une commande -> une action (renvoie une fonction, exécutée ensuite pas à pas)
+function scParse(raw){
+  const line = scNorm(raw);
+  let m;
+  if((m = line.match(/^trac\w*\s+(?:le\s+)?d\s*v\s*(\d+)(?:.*?\ben\s+m\s*(\d+))?/))){
+    const k = scIdx(m[1]), at = m[2] !== undefined ? scIdx(m[2]) : k;
+    return () => { const a = scVexact(k), b = scVexact(k+1);
+      const o = {id:nextId++, type:"dv", ox:PTS[at].x, oy:PTS[at].y, dx:b[0]-a[0], dy:b[1]-a[1], ni:PTS[k].name}; objs.push(o); touchLast(o.id); };
+  }
+  if((m = line.match(/^construi\w*\s+(?:le\s+vecteur\s+)?v\s*(\d+)\s*-\s*v\s*(\d+)(?:.*?\ben\s+m\s*(\d+))?/))){
+    const a = scIdx(m[1]), b = scIdx(m[2]), at = m[3] !== undefined ? scIdx(m[3]) : b;
+    return () => { const va = scGetV(a), vb = scGetV(b), ga = geom(va), gb = geom(vb);
+      const c1 = scCopy(va, PTS[at].x, PTS[at].y, false, at);                       // va déplacé en M
+      scCopy(vb, PTS[at].x + ga.dx, PTS[at].y + ga.dy, true);                         // −vb à la pointe de va
+      touchLast(c1.id); };
+  }
+  if((m = line.match(/^trac\w*\s+(?:le\s+vecteur\s+)?v\s*(\d+)/))){ const k = scIdx(m[1]); return () => { scV(k); }; }
+  if((m = line.match(/^(?:translat|deplac)\w*\s+v\s*(\d+)\s+en\s+m\s*(\d+)/))){
+    const a = scIdx(m[1]), at = scIdx(m[2]); return () => { scCopy(scGetV(a), PTS[at].x, PTS[at].y, false, at); }; }
+  if((m = line.match(/^oppos\w*\s+v\s*(\d+)\s+en\s+m\s*(\d+)/))){
+    const a = scIdx(m[1]), at = scIdx(m[2]); return () => { scCopy(scGetV(a), PTS[at].x, PTS[at].y, true, at); }; }
+  if((m = line.match(/^(?:distance|mesur\w*)\s+m\s*(\d+)\s*m\s*(\d+)/))){
+    const a = scIdx(m[1]), b = scIdx(m[2]); return () => { if(a !== b && !objs.some(o => o.type === "seg" && ((o.a === a && o.b === b) || (o.a === b && o.b === a)))){
+      const o = {id:nextId++, type:"seg", a:Math.min(a,b), b:Math.max(a,b)}; objs.push(o); touchLast(o.id); } }; }
+  if((m = line.match(/^force\s+(?:en\s+)?m\s*(\d+)(?:\s+(\S+))?/))){
+    const k = scIdx(m[1]), nm = m[2] ? raw.trim().split(/\s+/).pop() : "F";
+    return () => { const ef = P.ef > 0 ? P.ef : efStudent; if(!(ef > 0)) throw new Error("échelle des forces");
+      const o = {id:nextId++, type:"f", p:k, tx:PTS[k].x + FOR[k][0]/ef*MC, ty:PTS[k].y + FOR[k][1]/ef*MC, nm}; objs.push(o); touchLast(o.id); };
+  }
+  if((m = line.match(/^focus\s+(?:en\s+)?m\s*(\d+)/))){ const k = scIdx(m[1]); return () => { focusI = k; focusLabel(); }; }
+  if(/^trajectoire/.test(line)) return () => { trOn = true; trb.classList.add("on"); };
+  if(/^axes?/.test(line)) return () => { axOn = true; axb.classList.add("on"); };
+  if(/^(efface|tout effacer)/.test(line)) return () => { objs = []; };
+  throw new Error("« " + line + " »");
+}
+function runScript(str, quiet){
+  const msg = document.getElementById("scMsg");
+  const say = (t, cls) => { msg.textContent = t; msg.className = "gl " + (cls || ""); };
+  let acts;
+  try{
+    const lines = scDecode(str).split(/[;\n]+/).filter(l => l.trim());
+    acts = lines.map(scParse);
+  }catch(err){ say(err.message === "code" ? "✖ Code invalide" : "✖ Incompris : " + err.message, "ko"); return; }
+  if(!acts.length){ say("✖ Code vide", "ko"); return; }
+  if(anim) return;
+  shown = PTS.length; snap();
+  let i = 0;
+  const step = () => {
+    try{ acts[i](); }catch(err){ say("✖ Impossible : " + err.message, "ko"); refresh(); return; }
+    i++; refresh(); if(!quiet) flash();
+    if(i < acts.length) setTimeout(step, quiet ? 0 : 380);
+    else say("✔ " + acts.length + " action" + (acts.length > 1 ? "s" : "") + " réalisée" + (acts.length > 1 ? "s" : ""), "ok");
+  };
+  step();
+}
+document.getElementById("scGo").addEventListener("click", () => runScript(document.getElementById("scIn").value));
+document.getElementById("scIn").addEventListener("keydown", e => { if(e.key === "Enter") runScript(e.target.value); });
+if(!CTRL.includes("c")){ document.getElementById("scGrp").hidden = true; document.getElementById("scGo").hidden = true; }
+
 /* ======================= RUBAN ======================= */
 document.getElementById("jpg").addEventListener("click", () => {
   const h0 = hover; hover = null; draw();
@@ -1156,6 +1276,7 @@ buildEch(); showPos(); secLabel(); buildMes();
 const firstTool = ["d","v","k","t","o","w","e","p"].find(t => CTRL.includes(t));
 new ResizeObserver(resize).observe(wrap);
 resize(); setTool(firstTool || null); ribbonInit();
+if(P.sc) setTimeout(() => runScript(P.sc, true), 50);      // construction préchargée par le professeur
 window.__chrono = {P, PTS, DT, MC};   // pour vérification automatique
 </script>
 </body>
