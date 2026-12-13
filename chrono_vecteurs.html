@@ -54,7 +54,7 @@ html,body{margin:0;padding:0;background:#fff;overflow-x:hidden;overflow-y:auto;f
 .vec{position:relative;display:inline-block;font-style:italic}
 .vec::before{content:'\2192';position:absolute;left:0;right:0;top:-.78em;font-size:.75em;text-align:center;font-style:normal}
 .muted{color:#777;font-size:14px}
-#fen{position:absolute;top:8px;right:8px;width:270px;max-width:52%;background:rgba(255,253,246,.96);border:2px solid var(--ink);
+#fen{position:absolute;top:8px;right:8px;width:350px;max-width:62%;background:rgba(255,253,246,.96);border:2px solid var(--ink);
   border-radius:10px 4px 12px 6px/6px 12px 4px 10px;box-shadow:3px 3px 0 rgba(0,0,0,.25);font-size:14px;z-index:5}
 #fen[hidden]{display:none}
 #fin{margin-top:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
@@ -85,7 +85,7 @@ html,body{margin:0;padding:0;background:#fff;overflow-x:hidden;overflow-y:auto;f
 #fenBody .row input{width:5.2em;font-size:14px}
 #fenBody .row button.pc{font-family:var(--font);font-size:12px;padding:0 5px;border:1.5px solid var(--ink);border-radius:6px;background:#fff;cursor:pointer;touch-action:none}
 #fenBody .row button.pc:active{background:#ffe8a3}
-@media (max-width:760px){ #fen{font-size:13px;width:235px} #fenBody .row{font-size:13px;gap:4px} #fenBody .row input{width:4.4em;font-size:13px} #fenMes{max-height:130px} }
+@media (max-width:760px){ #fen{font-size:13px;width:300px;max-width:75%} #fenBody .row{font-size:13px;gap:4px} #fenBody .row input{width:4.4em;font-size:13px} #fenMes{max-height:130px} }
 #fen.min #fenBody{display:none}
 </style>
 </head>
@@ -993,7 +993,7 @@ window.addEventListener("pointercancel", () => { clearTimeout(pcTimer); pcTimer 
 function scaleVec(id, f){
   const o = byId(id); if(!o) return; const g = geom(o);
   if(o.type === "dv"){ o.dx *= f; o.dy *= f; } else { o.tx = g.ox + g.dx*f; o.ty = g.oy + g.dy*f; }
-  touchLast(o.id); refresh();
+  refresh();                                        // pas de touchLast : la ligne ne bouge pas
 }
 /* ---------- fenêtre d'info mobile ---------- */
 let lastIds = [];
@@ -1009,7 +1009,7 @@ function buildFen(){
   const rows = order.map(o => rowHTML(o, true)).join("");
   h += rows;
   if(!h) h = '<span class="muted">' + (axOn ? "Survole un point ou fais une mesure." : "Fais une mesure : elle s'affichera ici.") + '</span>';
-  el.innerHTML = h; wire(el);
+  const sc = el.scrollTop; el.innerHTML = h; el.scrollTop = sc; wire(el);   // l'ascenseur reste en place
 }
 function refresh(){ buildMes(); draw(); if(!document.getElementById("codes").hidden) showCodes(); try{ scAutoState(); }catch(e){} }
 (function(){
