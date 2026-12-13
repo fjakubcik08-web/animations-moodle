@@ -304,6 +304,7 @@ if (qs.has("code")) params.code = qs.get("code");
 if (qs.has("edit")) params.edit = qs.get("edit") !== "0";
 if (qs.has("title")) params.title = qs.get("title");
 if (qs.has("vars")) params.vars = qs.get("vars").split(",").map(s => s.trim()).filter(Boolean);
+if (qs.has("cs")) params.cs = qs.get("cs") !== "0";
 if (qs.has("structure")) params.structure = qs.get("structure").split(",").map(s => s.trim()).filter(Boolean);
 
 const editeur = document.getElementById("editeur");
@@ -519,6 +520,24 @@ except Exception:
 import matplotlib
 matplotlib.use("AGG")
 `);
+      // Option cs (capture au show, désactivée par défaut) : plt.show() enregistre la figure
+      // tout de suite, pour qu'un plt.close() placé juste après ne la fasse pas disparaître.
+      if (params.cs) {
+        await pyodide.runPythonAsync(`
+import io as _io, base64 as _b64
+import matplotlib.pyplot as _plt
+_fj_imgs = []
+def _fj_show(*a, **k):
+    for _n in _plt.get_fignums():
+        _f = _plt.figure(_n)
+        _buf = _io.BytesIO()
+        _f.savefig(_buf, format='png', bbox_inches='tight')
+        _buf.seek(0)
+        _fj_imgs.append(_b64.b64encode(_buf.read()).decode('ascii'))
+    _plt.close('all')
+_plt.show = _fj_show
+`);
+      }
     }
     if (/import\s+numpy|from\s+numpy/.test(code) && !/import\s+matplotlib|from\s+matplotlib/.test(code)) {
       statutEl.textContent = "Chargement de numpy…";
@@ -532,7 +551,8 @@ matplotlib.use("AGG")
     if (/import\s+matplotlib|from\s+matplotlib/.test(code)) {
       const figsCode = `
 import io, base64
-_imgs = []
+_imgs = list(globals().get("_fj_imgs", []))
+_fj_imgs = []
 try:
     import matplotlib.pyplot as _plt
     for _num in _plt.get_fignums():
