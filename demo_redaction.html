@@ -45,7 +45,7 @@
   .go{background:var(--bleu);color:#fff;border:none;border-radius:6px;padding:8px 18px;font-size:1em;cursor:pointer}
   .go:hover{filter:brightness(1.1)}
   #bilan{font-weight:600}
-  .code{margin-left:auto;font-family:Consolas,monospace;font-size:1.1em;background:#fff;border:2px dashed var(--bleu);border-radius:6px;padding:4px 12px;user-select:all;display:none}
+  .code{margin-left:auto;font-family:Consolas,monospace;font-size:1.1em;background:#fff;border:2px dashed var(--bleu);border-radius:6px;padding:4px 12px;display:none}
   .ligne{display:flex;gap:10px;align-items:baseline;padding:5px 8px;margin:3px 0;border-left:4px solid var(--bord);background:var(--gris);border-radius:0 5px 5px 0;font-family:Consolas,"Courier New",monospace;font-size:.95em}
   .ligne.ok{border-color:var(--ok);background:#effaf3}
   .ligne.ko{border-color:var(--ko);background:#fdf0f0}
@@ -607,7 +607,7 @@ $('verif').onclick=()=>{
   $('resJalons').innerHTML = '';   // liste des étapes attendues jamais affichée
   $('bilan').textContent=`Étapes attendues : ${nOk} / ${JAL.length}`+(nKo?` · ${nKo} ligne${nKo>1?'s':''} fausse${nKo>1?'s':''}`:'')+(nOk===JAL.length&&!nKo?' — bravo !':'');
   $('bilan').style.color=nOk===JAL.length&&!nKo?'var(--ok)':'var(--txt)';
-  if(EX.s!==undefined&&EX.s>=0){ $('code').textContent='Code : '+codeFin(EX.s,nOk,Math.min(nKo,3)); $('code').style.display='inline-block'; }
+  if(EX.s!==undefined&&EX.s>=0){ $('code').innerHTML='<span style="user-select:none;-webkit-user-select:none">Code : </span><span id="codeval" title="un clic sélectionne le code" style="user-select:all;-webkit-user-select:all;cursor:pointer"></span>'; $('codeval').textContent=codeFin(EX.s,nOk,Math.min(nKo,3)); $('code').style.display='inline-block'; }
   if(EX.fb===0) $('bilan').textContent='';      // mode test : seul le code est affiché
 };
 </script>
