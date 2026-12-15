@@ -138,7 +138,7 @@
   #btn-executer:not(:disabled):hover {
     background: var(--bleu-fonce);
   }
-  #btn-effacer {
+  #btn-effacer, #btn-depart {
     background: #fff;
     color: var(--gris-texte);
     border: 1px solid var(--gris-bord);
@@ -148,7 +148,7 @@
     font-weight: 600;
     cursor: pointer;
   }
-  #btn-effacer:hover {
+  #btn-effacer:hover, #btn-depart:hover {
     background: var(--gris-fond);
   }
   .zone-code-verif {
@@ -187,6 +187,37 @@
     color: #475569;
     z-index: 10;
   }
+  #fenetre-depart {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(15,23,42,0.55);
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+  }
+  #fenetre-depart .boite {
+    background: #fff;
+    border-radius: 10px;
+    padding: 20px 24px;
+    max-width: 420px;
+    margin: 16px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+  }
+  #depart-titre { font-size: 17px; font-weight: 700; color: var(--rouge); }
+  #fenetre-depart p { font-size: 14px; margin: 10px 0 18px; }
+  #fenetre-depart .boutons { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+  #fenetre-depart button {
+    border-radius: 6px;
+    padding: 9px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--gris-bord);
+    background: #fff;
+    color: var(--gris-texte);
+  }
+  #fenetre-depart #depart-oui { background: var(--rouge); border-color: var(--rouge); color: #fff; }
   .spinner {
     width: 28px; height: 28px;
     border: 3px solid var(--gris-bord);
@@ -202,6 +233,17 @@
   <div id="chargement">
     <div class="spinner"></div>
     <div id="chargement-texte">Chargement de l'environnement Python…</div>
+  </div>
+
+  <div id="fenetre-depart" role="dialog" aria-modal="true" aria-labelledby="depart-titre">
+    <div class="boite">
+      <div id="depart-titre">⚠ Vous allez tout perdre. Êtes-vous sûr ?</div>
+      <p>Votre code sera remplacé par le programme de départ.</p>
+      <div class="boutons">
+        <button id="depart-non">Non, je garde mon code</button>
+        <button id="depart-oui">Oui, tout effacer</button>
+      </div>
+    </div>
   </div>
 
   <div id="topbar">
@@ -224,6 +266,7 @@
   <div id="barre-actions">
     <button id="btn-executer" disabled>▶ Exécuter</button>
     <button id="btn-effacer">✕ Effacer</button>
+    <button id="btn-depart" title="Remet le programme de départ dans l'éditeur">↺ Code de départ</button>
     <div class="zone-code-verif">
       <label for="code-verif">Code :</label>
       <input id="code-verif" type="text" readonly value="——————" onclick="this.select()">
@@ -234,7 +277,7 @@
 <script>
 /* ================== Décodage des paramètres (XOR + base64, clé propre à cet outil) ================== */
 const XOR_KEY = "PYEDIT_FJ_2026";
-const VERSION_EDITEUR = "v2 · 13/12/2026";   // à changer à chaque mise à jour du fichier
+const VERSION_EDITEUR = "v4 · 15/12/2026";   // à changer à chaque mise à jour du fichier
 
 function xorBytes(bytes) {
   const out = new Uint8Array(bytes.length);
@@ -601,6 +644,29 @@ btnExecuter.addEventListener("click", executer);
 
 const btnEffacer = document.getElementById("btn-effacer");
 btnEffacer.addEventListener("click", () => {
+  sortieEl.innerHTML = "";
+  codeVerifEl.value = "——————";
+});
+
+/* ================== ↺ Code de départ : fenêtre de confirmation dans la page (pas de confirm(), risqué sous SEB) ==================
+   Ctrl+Z dans l'éditeur annule le rechargement. */
+const btnDepart = document.getElementById("btn-depart");
+const fenetreDepart = document.getElementById("fenetre-depart");
+const btnDepartNon = document.getElementById("depart-non");
+
+function fermerFenetreDepart() { fenetreDepart.style.display = "none"; }
+
+if (params.edit === false) btnDepart.style.display = "none";
+btnDepart.addEventListener("click", () => {
+  if (enExecution) return;
+  fenetreDepart.style.display = "flex";
+  btnDepartNon.focus();
+});
+btnDepartNon.addEventListener("click", fermerFenetreDepart);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fermerFenetreDepart(); });
+document.getElementById("depart-oui").addEventListener("click", () => {
+  fermerFenetreDepart();
+  cm.setValue(params.code);
   sortieEl.innerHTML = "";
   codeVerifEl.value = "——————";
 });
