@@ -9,10 +9,32 @@
   .wrap{max-width:860px;margin:0 auto;padding:8px}
   svg{width:100%;height:auto;display:block;background:#fdfdfb;border:2px solid #222;border-radius:14px 10px 16px 9px}
   text{font-family:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;fill:#222}
+  /* ---- option « tracé de vecteurs » ---- */
+  #trace{display:none;margin-top:8px;font:15px system-ui,sans-serif;color:#222}
+  #trace .rang{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+  #trace button{font:600 15px system-ui,sans-serif;padding:7px 14px;border-radius:9px;border:2px solid #cbd5e1;background:#fff;color:#222;cursor:pointer}
+  #trace button.vec{font:italic 19px "Cambria Math","Times New Roman",serif;padding:8px 16px 4px}
+  #trace button.vec.sel{background:#fef9c3;border-color:#222}
+  #trace button.vec.fait::after{content:" ✓";font:600 14px system-ui;color:#555}
+  #trace #tr-valider{background:#1f5fa8;border-color:#1f5fa8;color:#fff}
+  #trace .nv{position:relative;display:inline-block}
+  #trace .nv::before{content:"→";position:absolute;left:0;right:0;top:-.72em;text-align:center;font:normal 15px system-ui}
+  #trace .code input{font:700 15px Consolas,monospace;width:118px;padding:5px 8px;border:1px dashed #1f5fa8;border-radius:6px;background:#eff6ff;text-align:center}
+  #trace .code{display:inline-flex;gap:6px;align-items:center;margin-right:14px;font-family:system-ui}
+  #trace .code .nv{font:italic 18px "Cambria Math","Times New Roman",serif}
+  #trace .aide{font-size:14px;color:#475569}
+  svg.actif{touch-action:none;cursor:crosshair}
 </style>
 </head>
 <body>
-<div class="wrap"><svg id="sch" viewBox="0 0 800 480" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="wrap"><svg id="sch" viewBox="0 0 800 480" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="trace">
+  <div class="rang"><span>Vecteurs à tracer :</span><span id="tr-vecs" class="rang" style="margin:0"></span>
+    <button id="tr-effacer" type="button">✕ Effacer</button><button id="tr-valider" type="button">Valider</button></div>
+  <div class="aide">Choisis un vecteur, pose le doigt (ou la souris) sur son point d’application, puis glisse jusqu’à sa pointe. La longueur ne compte pas.</div>
+  <div id="tr-statut" class="aide"></div>
+  <div id="tr-codes" class="rang"></div>
+</div></div>
 <script>
 /* ================== Paramètres (XOR + base64 dans ?p=) ================== */
 const KEY="PBayle-SchemaSit#xk";
@@ -47,7 +69,14 @@ const DEF={
   cd:"", cL:"", cD:"", cY:"", cX:"", cU:"",   // cotes : écart, longueur, distance écran, déviation, impact, tension
   pS:"", pP:"",   // noms du point de sortie et du point d'impact
   dd:null, dL:null, dD:null, dX:null, dev:null, // dimensions DESSINÉES (unité du décor), déviation (0..0,9)
-  tr:0            // 1 : trajectoire qualitative en pointillés
+  tr:0,           // 1 : trajectoire qualitative en pointillés
+  /* ---- option « tracé de vecteurs par l'élève » (tous les décors ; "" = option absente) ----
+     tv : "nom:type:point;nom:type:point…"   ex. "E:E:plaques;F:Fe:A;a:a:A"
+       type  : E (champ), Fe (force électrique), P (poids, g : vers le bas), a (accélération), v0, v (tangente), ou un angle en degrés
+       point : depart, O, sortie, impact, plaques (n'importe où entre les plaques), libre (partout), ou un nom défini dans pts
+     pts : points d'application définis "nom:Tf" (f = fraction de la trajectoire) ou "nom:x,y" (unités du décor, depuis O)
+     tt : tolérance d'angle (°) ; gs : graine des codes ; fb : 1 = vert/rouge (entraînement) */
+  tv:"", pts:"", tt:12, gs:"demo", fb:0
 };
 const Q=new URLSearchParams(location.search);
 let DEC0={}; if(Q.get('p')){try{DEC0=decodeP(Q.get('p'));}catch(e){console.warn('p invalide',e);}}
@@ -97,6 +126,10 @@ function vecteurNom(s,x,y,o={}){            // nom avec flèche au-dessus
   const b=t.getBBox(); const ya=b.y-3, xa=b.x+1, xb=b.x+Math.min(b.width,18)+3;
   ligne(xa,ya,xb,ya,{w:1.5}); ligne(xb,ya,xb-5,ya-3.5,{w:1.5}); ligne(xb,ya,xb-5,ya+3.5,{w:1.5});
 }
+
+/* ================== Option tracé : lecture des paramètres ================== */
+const vecteursATracer=()=>String(P.tv||'').split(';').map(v=>v.split(':').map(x=>x.trim())).filter(v=>v[0]&&v[1]).map(([n,t,p])=>({n,t,p:p||'libre'}));
+const aTracer=t=>vecteursATracer().some(v=>v.t===t);
 
 /* ================== Géométrie commune ================== */
 const W=800,H=480,SOL=416,K=64;            // K : pixels par unité du décor (64 px = 2 grands carreaux)
@@ -213,7 +246,7 @@ function dessinerE(dec){
   const D=dec.dim, d=num(P.dd,D.d), L=num(P.dL,D.L), Dd=num(P.dD,D.D??0), X=num(P.dX,D.X??0.7*L);
   const part=PART[P.q]||PART.proton, o=(P.o==='centre'||P.o==='plaque')?P.o:dec.def.o;
   let pas=num(P.gp,D.pas); const unite=P.gu||D.unite, T=12, YC=236;
-  const c={YC};
+  const c={YC}; G.c=c;
   if(dec.vertical){
     c.S=Math.min(K/pas,(W-150-dec.x0)/d,300/L);
     c.xA=dec.x0; c.xB=c.xA+d*c.S; const Hp=L*c.S, gap=9, plusG=P.pp!=='droite'; G.Ox=G.Mx=c.xA; G.Oy=G.My=YC;
@@ -223,7 +256,7 @@ function dessinerE(dec){
     if(+P.sg){ rangSignes(c.xA-T-15,YC-Hp/2,c.xA-T-15,YC+Hp/2,plusG?'+':'−'); rangSignes(c.xB+T+15,YC-Hp/2,c.xB+T+15,YC+Hp/2,plusG?'−':'+'); }
     if(P.pA) texte(P.pA,c.xA-T/2,YC-Hp/2-18,{size:21,italic:true,anchor:'middle'});
     if(P.pB) texte(P.pB,c.xB+T/2,YC-Hp/2-18,{size:21,italic:true,anchor:'middle'});
-    if(P.E){ const x1=plusG?c.xA+16:c.xB-16, x2=plusG?c.xB-16:c.xA+16;
+    if(P.E&&!aTracer('E')){ const x1=plusG?c.xA+16:c.xB-16, x2=plusG?c.xB-16:c.xA+16;
       for(const f of [-0.3,0.3]) fleche(x1,YC+Hp*f,x2,YC+Hp*f,{w:2,c:VIOLET,s:11});
       vecteurNom(P.E,(c.xA+c.xB)/2,YC-Hp*0.3-20,{anchor:'middle'}); }
     if(P.cd){ const y=YC+Hp/2+34; tirets(c.xA,YC+Hp/2,c.xA,y+6); tirets(c.xB,YC+Hp/2,c.xB,y+6); cote(c.xA,y,c.xB,y,P.cd,{dy:16}); }
@@ -243,7 +276,7 @@ function dessinerE(dec){
     if(P.pA) texte(P.pA,c.xe+10,c.yTop-T/2,{size:21,italic:true});
     if(P.pB) texte(P.pB,c.xe+10,c.yBot+T/2,{size:21,italic:true});
     const sF=(plusH?1:-1)*(PART[P.q]||PART.proton).s;   // +1 : force vers le bas de l'écran
-    if(P.E){ const dir=plusH?1:-1, xs=[0.5,0.7,0.9].map(f=>c.xa+(c.xe-c.xa)*f);
+    if(P.E&&!aTracer('E')){ const dir=plusH?1:-1, xs=[0.5,0.7,0.9].map(f=>c.xa+(c.xe-c.xa)*f);
       for(const x of xs) fleche(x,YC-dir*(d*c.S/2-14),x,YC+dir*(d*c.S/2-14),{w:2,c:VIOLET,s:11});
       vecteurNom(P.E,xs[0]-12,o==='plaque'?YC:YC-sF*d*c.S/4,{anchor:'end'}); }
     const xr=c.xe+((P.pA||P.pB)?44:26);
@@ -279,7 +312,7 @@ function dessinerE(dec){
   // particule, vitesse, angle
   particule(G.Mx,G.My,P.q);
   if(P.M) texte(P.M,G.Mx-6,G.My-26,{size:21,italic:true,anchor:'end'});
-  if(P.v){ const a=(P.a?+P.aDeg:0)*Math.PI/180, Lv=(c.xs?72:105), vx=G.Mx+Lv*Math.cos(a), vy=G.My-Lv*Math.sin(a);
+  if(P.v&&!aTracer('v0')){ const a=(P.a?+P.aDeg:0)*Math.PI/180, Lv=(c.xs?72:105), vx=G.Mx+Lv*Math.cos(a), vy=G.My-Lv*Math.sin(a);
     fleche(G.Mx+14*Math.cos(a),G.My-14*Math.sin(a),vx,vy,{w:3,c:'#1f5fa8',s:15}); vecteurNom(P.v,vx+6,vy-16,{});
     if(P.a){ let dd='';for(let i=0;i<=12;i++){const t=a*i/12;dd+=(i?'L':'M')+(G.Mx+52*Math.cos(t))+','+(G.My-52*Math.sin(t))+' ';}
       el('path',{d:dd,fill:'none',stroke:'#222','stroke-width':1.6}); texte(lettre(P.a),G.Mx+66*Math.cos(a/2)+2,G.My-66*Math.sin(a/2),{size:22,italic:true}); } }
@@ -366,8 +399,8 @@ function dessiner(){
   // vitesse initiale
   const a=(P.a?P.aDeg:0)*Math.PI/180, Lv=115;
   const vx=G.Mx+Lv*Math.cos(a), vy=G.My-Lv*Math.sin(a);
-  fleche(G.Mx,G.My,vx,vy,{w:3,c:'#1f5fa8',s:15});
-  vecteurNom(P.v,vx+8,vy-14,{});
+  if(!aTracer('v0')){ fleche(G.Mx,G.My,vx,vy,{w:3,c:'#1f5fa8',s:15});
+  vecteurNom(P.v,vx+8,vy-14,{}); }
   if(P.a){
     ligne(G.Mx,G.My,G.Mx+95,G.My,{w:1.2,dash:'6 5'});
     let d='';for(let i=0;i<=12;i++){const t=a*i/12;d+=(i?'L':'M')+(G.Mx+52*Math.cos(t))+','+(G.My-52*Math.sin(t))+' ';}
@@ -376,7 +409,147 @@ function dessiner(){
   }
 
 }
-dessiner();
+
+/* ================== Option « tracé de vecteurs par l'élève » : commune à tous les décors ================== */
+const COUL_V={E:VIOLET,Fe:'#dc2626',P:'#15803d',a:'#ea580c',v0:'#1f5fa8',v:'#1f5fa8'};
+const TR={V:[],sel:0,drag:null,verdict:null,calque:null};
+// point de la trajectoire qualitative : f = 0 au départ, 1 à la sortie des plaques (ou à l'impact)
+function surTraj(f){
+  const dec=DECORS[P.d]||DECORS.aucun, c=G.c, ta=Math.tan((P.a?+P.aDeg:0)*Math.PI/180);
+  if(dec.champE){
+    if(dec.vertical) return {x:c.xA+f*(c.xB-c.xA),y:c.YC};
+    if(c.xs) return f<=1 ? {x:G.Ox+f*(c.xe-G.Ox),y:G.Oy+f*f*(c.sortie.y-G.Oy)}
+                         : {x:c.xe+(f-1)*(c.xs-c.xe),y:c.sortie.y+(f-1)*(c.impact.y-c.sortie.y)};
+    const X=c.impact.x-G.Ox; return {x:G.Ox+f*X,y:G.Oy-ta*X*f*(1-f)};
+  }
+  const X=G.cible?G.cible.x-G.Mx:480, Y=G.cible?G.My-G.cible.y:G.My-SOL;   // Y vers le haut
+  return {x:G.Mx+f*X,y:G.My-(ta*X*f-(ta*X-Y)*f*f)};
+}
+function pointsDefinis(){
+  const dec=DECORS[P.d]||DECORS.aucun, u=dec.champE?G.c.S:K, sy=P.yd==='bas'?1:-1;
+  return String(P.pts||'').split(';').map(t=>t.split(':').map(x=>x.trim())).filter(t=>t[0]&&t[1]).map(([n,d])=>{
+    if(/^T/i.test(d)){ const f=parseFloat(d.slice(1))||0; return {n,f,traj:1,...surTraj(f)}; }
+    const [x,y]=d.split(',').map(Number); return {n,x:G.Ox+(x||0)*u,y:G.Oy+sy*(y||0)*u}; });
+}
+function pointNomme(nom){
+  const def=pointsDefinis().find(q=>q.n===nom); if(def) return def;
+  const c=G.c||{};
+  if(nom==='depart'||nom===P.M) return {x:G.Mx,y:G.My,f:0};
+  if(nom==='O') return {x:G.Ox,y:G.Oy};
+  if(nom==='sortie'&&c.sortie) return {...c.sortie,f:1};
+  if(nom==='impact'){ if(c.impact) return {...c.impact,f:c.xs?2:1}; if(G.cible) return {x:G.cible.x,y:G.cible.y,f:1}; }
+  return null;                                   // plaques / libre
+}
+function zonePlaques(){
+  const dec=DECORS[P.d]||DECORS.aucun, c=G.c; if(!dec.champE) return null;
+  return dec.vertical ? [c.xA,c.YC-num(P.dL,dec.dim.L)*c.S/2,c.xB,c.YC+num(P.dL,dec.dim.L)*c.S/2] : [c.xa,c.yTop,c.xe,c.yBot];
+}
+function directionAttendue(v){                   // degrés, 0 = vers la droite, 90 = vers le haut de l'écran
+  const dec=DECORS[P.d]||DECORS.aucun, sg=(PART[P.q]||PART.proton).s;
+  const champ=dec.vertical?(P.pp!=='droite'?0:180):(P.pp!=='bas'?270:90);
+  const t=v.t, lancer=P.a?+P.aDeg:0;
+  if(t==='E') return champ;
+  if(t==='Fe'||(t==='a'&&dec.champE)) return sg>0?champ:champ+180;
+  if(t==='P'||t==='a') return 270;
+  if(t==='v0') return lancer;
+  if(t==='v'){ const q=pointNomme(v.p), f=q&&q.f!=null?q.f:0;
+    const A=surTraj(Math.max(0,f-(f>=1?0.002:0))), B=surTraj(f>=1?f:f+0.002); return Math.atan2(A.y-B.y,B.x-A.x)*180/Math.PI; }
+  return parseFloat(t)||0;
+}
+function hash6(s){ let h=2166136261; for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}
+  return h.toString(36).toUpperCase().padStart(6,'0').slice(0,6); }
+function juger(i){                                // 'OK', 'DIR' (bonne direction, mauvais point), 'OPP' (sens contraire) ou ''
+  const v=TR.V[i]; if(!v.o) return '';
+  const an=Math.atan2(v.o.y-v.b.y,v.b.x-v.o.x)*180/Math.PI;
+  const ec=Math.abs(((an-directionAttendue(v))%360+540)%360-180); if(ec>=180-num(P.tt,12)) return 'OPP'; if(ec>num(P.tt,12)) return '';
+  const q=pointNomme(v.p); if(q) return Math.hypot(v.o.x-q.x,v.o.y-q.y)<=14?'OK':'DIR';
+  if(v.p==='plaques'){ const z=zonePlaques(), dans=p=>p.x>=z[0]-6&&p.x<=z[2]+6&&p.y>=z[1]-6&&p.y<=z[3]+6; return z&&dans(v.o)&&dans(v.b)?'OK':'DIR'; }
+  return 'OK';
+}
+function codeVecteur(i){
+  const v=TR.V[i], r=juger(i);
+  const fin=r||('X|'+(v.o?[v.o.x,v.o.y,v.b.x,v.b.y].map(Math.round).join(','):'vide'));
+  return `V${i+1}-`+hash6(`TRACE|${P.gs}|${i}|${fin}`);
+}
+const nomHtml=n=>{const m=/^([A-Za-zα-ω])(\d+|[a-zA-Z]+)$/.exec(n); return m?`<span class="nv">${m[1]}</span><sub>${m[2]}</sub>`:`<span class="nv">${lettre(n)}</span>`;};
+const $=id=>document.getElementById(id);
+function invaliderTrace(){ TR.verdict=null; $('tr-codes').innerHTML=''; $('tr-statut').textContent=''; }
+function barreTrace(){
+  $('tr-vecs').innerHTML='';
+  TR.V.forEach((v,i)=>{ const b=document.createElement('button'); b.type='button'; b.className='vec'+(i===TR.sel?' sel':'')+(v.o?' fait':'');
+    b.innerHTML=nomHtml(v.n); b.style.color=v.c; b.onclick=()=>{TR.sel=i;barreTrace();dessinerTrace();}; $('tr-vecs').appendChild(b); });
+}
+function dessinerTrace(){
+  const g=TR.calque; g.innerHTML='';
+  TR.V.forEach((v,i)=>{ if(!v.o) return;
+    seed=777+i*91; const c=TR.verdict&&+P.fb?(TR.verdict[i]==='OK'?'#16a34a':'#dc2626'):v.c;
+    // vecteurs superposés (même origine, même direction) : décalés à l'affichage seulement, nom de l'autre côté
+    const ang=w=>Math.atan2(w.b.y-w.o.y,w.b.x-w.o.x), A0=ang(v);
+    const rangV=TR.V.slice(0,i).filter(w=>w.o&&Math.hypot(w.o.x-v.o.x,w.o.y-v.o.y)<8&&Math.cos(ang(w)-A0)>0.97).length;
+    const sx=Math.sin(A0)*8*rangV, sy=-Math.cos(A0)*8*rangV, cote1=rangV%2?-1:1;
+    const o={x:v.o.x+sx,y:v.o.y+sy}, b={x:v.b.x+sx,y:v.b.y+sy};
+    const o2={w:4,c,s:16,p:g}; fleche(o.x,o.y,b.x,b.y,o2);
+    const l=Math.hypot(b.x-o.x,b.y-o.y)||1, ux=(b.x-o.x)/l, uy=(b.y-o.y)/l;
+    const tx=Math.max(16,Math.min(W-34,b.x+ux*16-uy*16*cote1)), ty=Math.max(G.top+26,Math.min(H-14,b.y+uy*10+ux*16*cote1));
+    const m=/^([A-Za-zα-ω])(\d+|[a-zA-Z]+)$/.exec(v.n);
+    const t=el('text',{x:tx,y:ty,'font-size':24,'font-style':'italic','text-anchor':'middle','dominant-baseline':'middle',style:`fill:${c};paint-order:stroke;stroke:#fdfdfb;stroke-width:4px`},g);
+    t.textContent=m?m[1]:lettre(v.n); if(m){const s=el('tspan',{'font-size':16,dy:6},t);s.textContent=m[2];}
+    const x0=tx-9, y0=ty-17; for(const [a1,b1,a2,b2] of [[x0,y0,x0+18,y0],[x0+18,y0,x0+13,y0-4],[x0+18,y0,x0+13,y0+4]]) el('line',{x1:a1,y1:b1,x2:a2,y2:b2,stroke:c,'stroke-width':1.8,'stroke-linecap':'round'},g);
+    el('circle',{cx:o.x,cy:o.y,r:4,fill:c},g);
+    if(i===TR.sel) for(const q of [o,b]) el('circle',{cx:q.x,cy:q.y,r:10,fill:'none',stroke:c,'stroke-width':1.4,'stroke-dasharray':'3 3'},g); });
+}
+function aimant(p){                               // l'origine se colle au point remarquable le plus proche
+  const L=[...pointsDefinis(),...['depart','O'].map(pointNomme)];
+  if(P.pS&&pointNomme('sortie')) L.push(pointNomme('sortie'));
+  if((P.pP||P.pC)&&pointNomme('impact')) L.push(pointNomme('impact'));
+  const q=L.filter(Boolean).map(a=>({a,d:Math.hypot(a.x-p.x,a.y-p.y)})).sort((x,y)=>x.d-y.d)[0];
+  return q&&q.d<20?{x:q.a.x,y:q.a.y}:p;
+}
+function redresser(o,b){                          // à moins de 5° de l'horizontale / verticale : bien droit
+  const dx=b.x-o.x, dy=b.y-o.y, t=Math.tan(5*Math.PI/180);
+  return Math.abs(dy)<Math.abs(dx)*t?{x:b.x,y:o.y}:Math.abs(dx)<Math.abs(dy)*t?{x:o.x,y:b.y}:b;
+}
+function posSvg(e){ const r=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  return {x:Math.max(6,Math.min(W-6,r.x)),y:Math.max(G.top+6,Math.min(H-6,r.y))}; }
+function prepareTrace(){
+  const actif=!!vecteursATracer().length; $('trace').style.display=actif?'block':'none'; svg.classList.toggle('actif',actif);
+  if(!actif) return;
+  const dec=DECORS[P.d]||DECORS.aucun;
+  if(!dec.champE&&+P.tr){ let d=''; for(let i=0;i<=40;i++){const q=surTraj(i/40);d+=(i?'L':'M')+q.x+','+q.y+' ';} el('path',{d,fill:'none',stroke:'#1f5fa8','stroke-width':1.8,'stroke-dasharray':'7 6'}); }
+  for(const q of pointsDefinis()){
+    if(dec.champE&&q.traj) particule(q.x,q.y,P.q); else cercle(q.x,q.y,4.5,{f:'#222'});
+    texte(q.n,q.x+15,q.y+19,{size:21,italic:true}); }
+  TR.V=vecteursATracer().map(v=>({...v,c:COUL_V[v.t]||'#be185d',o:null,b:null})); TR.sel=0; TR.drag=null;
+  TR.calque=el('g',{id:'calque-trace'}); invaliderTrace(); barreTrace();
+}
+svg.addEventListener('pointerdown',e=>{
+  if(!TR.V.length||!P.tv) return; e.preventDefault(); svg.setPointerCapture(e.pointerId);
+  const p=posSvg(e); let best=null;                // poignées : pointes de tous les vecteurs, origine du vecteur choisi
+  TR.V.forEach((v,i)=>{ if(!v.o) return; for(const k of (i===TR.sel?['b','o']:['b'])){ const d=Math.hypot(v[k].x-p.x,v[k].y-p.y); if(d<15&&(!best||d<best.d)) best={i,k,d}; } });
+  const surPoint=aimant(p)!==p;                    // vecteur pas encore tracé + départ sur un point défini : on trace, on ne déplace pas
+  if(best&&!(surPoint&&!TR.V[TR.sel].o)){ TR.sel=best.i; TR.drag={i:best.i,k:best.k}; }
+  else { const v=TR.V[TR.sel]; v.o=aimant(p); v.b={...p}; TR.drag={i:TR.sel,k:'b',neuf:1}; }
+  invaliderTrace(); barreTrace(); dessinerTrace();
+});
+svg.addEventListener('pointermove',e=>{ if(!TR.drag) return; const p=posSvg(e), v=TR.V[TR.drag.i];
+  if(TR.drag.k==='b') v.b=redresser(v.o,p);
+  else { const o=aimant(p), dx=v.b.x-v.o.x, dy=v.b.y-v.o.y; v.o=o; v.b={x:o.x+dx,y:o.y+dy}; }
+  dessinerTrace(); });
+function finTrace(){ if(!TR.drag) return; const d=TR.drag, v=TR.V[d.i]; TR.drag=null;
+  if(Math.hypot(v.b.x-v.o.x,v.b.y-v.o.y)<25){ v.o=v.b=null; }
+  else if(d.neuf){ const s=TR.V.findIndex(x=>!x.o); if(s>=0) TR.sel=s; }
+  barreTrace(); dessinerTrace(); }
+svg.addEventListener('pointerup',finTrace); svg.addEventListener('pointercancel',finTrace);
+$('tr-effacer').onclick=()=>{ TR.V.forEach(v=>{v.o=v.b=null;}); TR.sel=0; invaliderTrace(); barreTrace(); dessinerTrace(); };
+$('tr-valider').onclick=()=>{
+  TR.verdict=TR.V.map((v,i)=>juger(i)); const reste=TR.V.filter(v=>!v.o).length;
+  $('tr-statut').textContent=(reste?`Attention : ${reste} vecteur${reste>1?'s':''} non tracé${reste>1?'s':''}. `:'')+
+    (+P.fb?`${TR.verdict.filter(r=>r==='OK').length} / ${TR.V.length} vecteur(s) correct(s).`:'Recopie les codes dans Moodle (clic dans le code puis Ctrl+C).');
+  $('tr-codes').innerHTML=TR.V.map((v,i)=>`<span class="code">Code de ${nomHtml(v.n)} : <input readonly value="${codeVecteur(i)}" onfocus="this.select()" onclick="this.select()"></span>`).join('');
+  dessinerTrace();
+};
+function rendre(){ dessiner(); prepareTrace(); }
+rendre();
 
 /* ================== Menu secret (seulement si l'URL n'a AUCUN paramètre) ================== */
 function encodeP(o){ const raw=new TextEncoder().encode(JSON.stringify(o)), k=new TextEncoder().encode(KEY);
@@ -403,18 +576,22 @@ const SPEC=[ // [clé JS, argument Python, libellé, type, groupe]
  ['pS','point_sortie','Point de sortie','txt','Champ E'], ['pP','point_impact',"Point d'impact",'txt','Champ E'],
  ['dd','ecart_dessin','Écart dessiné','num','Champ E'], ['dL','longueur_dessin','Longueur dessinée','num','Champ E'],
  ['dD','distance_dessin','Distance écran dessinée','num','Champ E'], ['dX','impact_dessin','Impact dessiné','num','Champ E'],
- ['dev','deviation_dessin','Déviation dessinée (0–0,9)','num','Champ E']
+ ['dev','deviation_dessin','Déviation dessinée (0–0,9)','num','Champ E'],
+ ['tv','','Vecteurs à tracer (nom:type:point;…)','txt','Tracé par l’élève'], ['pts','','Points d’application (A:T0.5;B:3,2)','txt','Tracé par l’élève'],
+ ['tt','','Tolérance (°)','num','Tracé par l’élève'], ['fb','','Vert / rouge','chk','Tracé par l’élève']
 ];
 const lire=k=>k==='ax0'?P.ax[0]:k==='ax1'?P.ax[1]:P[k];
 const pyv=v=>typeof v==='string'?JSON.stringify(v):(v===true?'True':v===false?'False':String(v));
 function appelPython(){
   const ref=defautsDecor(P.d), args=[JSON.stringify(P.d)], vu=new Set(['d']), diff=k=>{const a=P[k],b=ref[k];return String(a??'')!==String(b??'');};
-  for(const [k,py,,t] of SPEC){ if(vu.has(py)) continue;
+  for(const [k,py,,t] of SPEC){ if(!py||vu.has(py)) continue;
     if(py==='axes'){ if(P.ax[0]!==ref.ax[0]||P.ax[1]!==ref.ax[1]) args.push(`axes=(${pyv(P.ax[0])}, ${pyv(P.ax[1])})`); }
     else if(py==='cible_dessin'){ if(diff('cx')||diff('cy')) args.push(`cible_dessin=(${num(P.cx,0)}, ${num(P.cy,0)})`); }
     else if(py==='plaques'){ if(diff('pA')||diff('pB')) args.push(`plaques=(${pyv(P.pA)}, ${pyv(P.pB)})`); }
     else if(diff(k)){ args.push(`${py}=${t==='chk'?(+P[k]?'True':'False'):t==='num'?num(P[k],'None'):pyv(P[k])}`); }
     vu.add(py); }
+  if(P.tv){ let o=''; if(P.pts) o+=`, points=${pyv(P.pts)}`; if(+P.tt!==12) o+=`, tol=${num(P.tt,12)}`; if(+P.fb) o+=', feedback=True';
+    return `sch, rep_v = schema_tracer(schema_params(${args.join(', ')}), ${pyv(P.tv)}${o})`; }
   return `sch = schema_iframe(schema_params(${args.join(', ')}))`;
 }
 function majSortie(){ const o={}; const ref=defautsDecor(P.d);
@@ -440,7 +617,7 @@ function menu(){
     if(k==='d'){ P=defautsDecor(v); remplir(); }
     else if(k==='ax0') P.ax=[v,P.ax[1]]; else if(k==='ax1') P.ax=[P.ax[0],v];
     else P[k]=(e.type==='number')?(v===''?null:+v):v;
-    dessiner(); majSortie(); }));
+    rendre(); majSortie(); }));
   remplir(); majSortie();
 }
 if(!location.search) menu();
