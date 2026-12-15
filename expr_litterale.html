@@ -296,6 +296,14 @@ function parse(str) {
       }
       const parts = splitId(name);
       if (parts && parts.length > 1) {
+        // option pc (absente -> inchange) : « mv0² » se lit m·v0² (la puissance ne porte que sur la derniere grandeur collee)
+        if (P.pc && peek() && peek().t === '^') {
+          next();
+          const ps = parts.slice(), der = { k: 'pow', a: leaf(ps.pop()), b: unary() };
+          let g = leaf(ps[0]);
+          for (let q = 1; q < ps.length; q++) g = { k: 'bin', op: '*', a: g, b: leaf(ps[q]) };
+          return { k: 'bin', op: '*', a: g, b: der };
+        }
         let e = leaf(parts[0]);
         for (let q = 1; q < parts.length; q++) e = { k: 'bin', op: '*', a: e, b: leaf(parts[q]) };
         return e;
