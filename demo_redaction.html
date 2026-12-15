@@ -230,7 +230,7 @@ const close=(a,b,tol)=>isFinite(a)&&isFinite(b)&&Math.abs(a-b)<=tol*Math.max(1,M
 /* ===================== Lecture d'une ligne ===================== */
 /* ===================== Connecteurs logiques (liste unique) ===================== */
 const CONNECTEURS=["on sait que","au sommet","on a","or","donc","soit","soit encore","d'où","et","ainsi","alors","par conséquent","comme","avec","car","puisque","puis","de plus","enfin","finalement",
-  "il vient","on en déduit que","on en déduit","on obtient","on trouve","ce qui donne","c'est-à-dire","de même","par intégration","en intégrant","après intégration","sachant que","on peut écrire","on remarque que","selon x","selon y","suivant x","suivant y","sur l'axe x","sur l'axe y"];
+  "il vient","on en déduit que","on en déduit","on obtient","on trouve","ce qui donne","c'est-à-dire","de même","par intégration","en intégrant","après intégration","sachant que","on peut écrire","on remarque que","selon x","selon y","suivant x","suivant y","sur l'axe x","sur l'axe y",...(EX.cx||[])];   // cx : connecteurs ajoutés par l'exercice (ex. "au final")
 const CONN_ALT=CONNECTEURS.slice().sort((a,b)=>b.length-a.length).map(c=>c.replace(/['’]/g,"['’]\\s*").replace(/é/g,'[ée]').replace(/ù/g,'[uù]').replace(/-/g,'[\\s-]').replace(/\s+/g,'\\s+')).join('|');
 const MID_ALT=CONNECTEURS.filter(c=>!["comme","avec","car","puisque","on a","sachant que"].includes(c)).sort((a,b)=>b.length-a.length).map(c=>c.replace(/['’]/g,"['’]\\s*").replace(/é/g,'[ée]').replace(/ù/g,'[uù]').replace(/-/g,'[\\s-]').replace(/\s+/g,'\\s+')).join('|');
 const CONNECT=new RegExp("^\\s*("+CONN_ALT+")(?![A-Za-zÀ-ÿ])\\s*[,:]?\\s*","i");
@@ -359,7 +359,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 $('titre').textContent=EX.titre; $('consigne').textContent=EX.consigne;
 $('aide').innerHTML = EX.aide || `Tu peux aussi tout taper au clavier : <code>dvy/dt</code> · <code>vy(0)</code> · <code>v0 sin(alpha)</code> · <code>t^2</code> ou <code>t²</code> · le <code>*</code> est facultatif. Astuce : sélectionne une grandeur puis clique sur d( )/dt pour l'entourer.`;
-const JAL=(EX.jalons||[]).map(j=>({l:j.l,J:j.cst?{k:'cst',q:j.cst}:j.ci?{k:'ci',q:j.ci}:j.pt0?{k:'pt'}:
+const JAL=(EX.jalons||[]).map(j=>({l:j.l,ou:(j.ou||[]).map(lireLigne),J:j.cst?{k:'cst',q:j.cst}:j.ci?{k:'ci',q:j.ci}:j.pt0?{k:'pt'}:
   j.pt?(()=>{PTMODE=true;try{return lireLigne(j.s);}finally{PTMODE=false;}})():lireLigne(j.s)}));
 
 
@@ -461,6 +461,8 @@ function majApercu(){
     return `<div class="al">${l.trim()?ligneJolie(l):''}</div>`;}).join('');
 }
 $('txt').addEventListener('input',majApercu);
+if(EX.ph) $('txt').placeholder=EX.ph;                       // ph : texte grisé ; tx : trame de rédaction pré-remplie
+if(EX.tx){ $('txt').value=EX.tx; setTimeout(majApercu,0); }
 
 /* ===================== Autocomplétion ===================== */
 const SUGG=[
@@ -595,7 +597,7 @@ $('verif').onclick=()=>{
   const S=echantillons(), B_={}, res=[];
   B_.__src={};B_.__det=new Set();B_.__ci=new Set();
   for(const raw of lignes) res.push({raw,...verifierLigne(raw,S,B_)});
-  const atteints=JAL.map(j=>res.some(r=>r.Ls.some(L=>jalonAtteint(j.J,L))));
+  const atteints=JAL.map(j=>res.some(r=>r.Ls.some(L=>[j.J,...j.ou].some(J=>jalonAtteint(J,L)))));
   const nOk=atteints.filter(Boolean).length, nKo=res.filter(r=>r.st==='ko').length;
 
   $('resLignes').innerHTML = EX.fb>=1 ? '<h3>Analyse ligne par ligne</h3>'+res.map(r=> r.st==='conn' ?
