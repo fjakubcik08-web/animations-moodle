@@ -67,6 +67,12 @@
   .touches button.fn{background:#eaf2fb}
   .touches button.act{font-family:var(--font);background:#ffcf33}
   .touches button.sec{font-family:var(--font);background:#fff}
+  .touches button.ang{font-family:var(--mono);font-weight:bold;background:#e8f6e8;min-width:62px}
+  .touches button.ang.deg{background:#ffe1d6}
+  .touches button.ang .gros{font-size:1.05em}
+  .touches button.ang .petit{font-size:.62em;font-weight:normal;opacity:.6;margin-left:4px;vertical-align:sub}
+  .modeang{float:right;font-family:var(--mono);font-weight:bold;padding:0 8px;border-radius:6px;background:#e8f6e8;color:#222}
+  .modeang.deg{background:#ffe1d6}
   .note{margin-top:8px;color:var(--gris);font-size:13px}
 
   /* ---------- états du robot ---------- */
@@ -142,7 +148,7 @@
     <div class="droite">
       <div class="console">
         <div class="barre"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i>
-          &nbsp;Console de Robox — style Python 3</div>
+          &nbsp;Console de Robox — style Python 3<span class="modeang" id="modeAng">DEG</span></div>
         <div class="hist" id="hist"></div>
         <div class="saisie"><span class="p">&gt;&gt;&gt;</span>
           <input id="cmd" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Commande"></div>
@@ -162,6 +168,7 @@
         <button class="fn" data-i="cos(">cos</button>
         <button class="fn" data-i="tan(">tan</button>
         <button class="fn" data-i="radians(">radians</button>
+        <button class="ang" id="bAng" title="Unité des angles pour sin, cos, tan, asin, acos, atan">DEG</button>
         <button class="fn" data-i="log(">log</button>
         <button class="fn" data-i="log10(">log10</button>
         <button class="fn" data-i="exp(">exp</button>
@@ -381,6 +388,11 @@ function cmp(op,a,b){
    3. FONCTIONS (math déjà importé + fonctions de base)
    ===================================================================== */
 const flags={trig:null};
+/* ---- mode des angles : DEG par défaut ; RAD avec le bouton, ou ?rad=1 (ou ?deg=0) dans l'URL ---- */
+let DEG=true;
+try{ const q=new URLSearchParams(location.search); if(q.get('rad')==='1'||q.get('deg')==='0') DEG=false; }catch(e){}
+const nett=r=>(DEG&&isFinite(r))?+r.toPrecision(15):r;               // sin(30°) = 0.5 et pas 0.49999999999999994
+const inA=x=>DEG?x*Math.PI/180:x, outA=x=>DEG?x*180/Math.PI:x;
 function needArgs(name,args,min,max){
   if(args.length<min||args.length>max){
     if(min===max) throw new PyErr('TypeError',`${name}() takes exactly ${min===1?'one argument':min+' arguments'} (${args.length} given)`);
@@ -422,8 +434,10 @@ const BUILTINS={
   sqrt:realF('sqrt',Math.sqrt,x=>x>=0),
   exp:realF('exp',Math.exp), expm1:realF('expm1',Math.expm1),
   log10:realF('log10',Math.log10,x=>x>0), log2:realF('log2',Math.log2,x=>x>0), log1p:realF('log1p',Math.log1p,x=>x>-1),
-  sin:realF('sin',Math.sin,x=>isFinite(x)), cos:realF('cos',Math.cos,x=>isFinite(x)), tan:realF('tan',Math.tan,x=>isFinite(x)),
-  asin:realF('asin',Math.asin,x=>x>=-1&&x<=1), acos:realF('acos',Math.acos,x=>x>=-1&&x<=1), atan:realF('atan',Math.atan),
+  sin:realF('sin',x=>nett(Math.sin(inA(x))),x=>isFinite(x)), cos:realF('cos',x=>nett(Math.cos(inA(x))),x=>isFinite(x)),
+  tan:realF('tan',x=>{ if(DEG&&Math.abs(((x%180)+180)%180-90)<1e-12) return Infinity; return nett(Math.tan(inA(x))); },x=>isFinite(x)),
+  asin:realF('asin',x=>nett(outA(Math.asin(x))),x=>x>=-1&&x<=1), acos:realF('acos',x=>nett(outA(Math.acos(x))),x=>x>=-1&&x<=1),
+  atan:realF('atan',x=>nett(outA(Math.atan(x)))),
   sinh:realF('sinh',Math.sinh), cosh:realF('cosh',Math.cosh), tanh:realF('tanh',Math.tanh),
   asinh:realF('asinh',Math.asinh), acosh:realF('acosh',Math.acosh,x=>x>=1), atanh:realF('atanh',Math.atanh,x=>x>-1&&x<1),
   degrees:realF('degrees',x=>x*180/Math.PI), radians:realF('radians',x=>x*Math.PI/180),
@@ -435,7 +449,7 @@ const BUILTINS={
     const b=toF(args[1]); if(!(b>0)) throw new PyErr('ValueError','math domain error');
     if(b===1) throw new PyErr('ZeroDivisionError','float division by zero');
     return F(Math.log(x)/Math.log(b)); }},
-  atan2:{t:'func',name:'atan2',call:a=>{ needArgs('atan2',a,2,2); return F(Math.atan2(toF(a[0]),toF(a[1]))); }},
+  atan2:{t:'func',name:'atan2',call:a=>{ needArgs('atan2',a,2,2); return F(nett(outA(Math.atan2(toF(a[0]),toF(a[1]))))); }},
   hypot:{t:'func',name:'hypot',call:a=>F(Math.hypot(...a.map(toF)))},
   pow:{t:'func',name:'pow',call:a=>{ needArgs('pow',a,2,2); return pyPow(a[0],a[1]); }},
   abs:{t:'func',name:'abs',call:a=>{ needArgs('abs',a,1,1); const x=a[0];
@@ -824,7 +838,7 @@ function commenter(src,ctx,err){
     }
     if(t==='SyntaxError'){
       if(m==='invalid decimal literal') return say(['Python ne devine pas les multiplications ! Entre un nombre et une lettre, mets ',{t:'*',cls:'c-or'},' : ',{c:'2*x'},' et pas ',{c:'2x'},'.']);
-      if(m.startsWith('invalid character')){ const ch=(m.match(/'(.)'/u)||[])[1]; const h=CHAR_HINTS[ch];
+      if(m.startsWith('invalid character')){ const ch=(m.match(/'(.)'/u)||[])[1]; const h=(ch==='°'&&DEG)?['Pas de ° : je suis déjà en mode ',{t:'DEG',cls:'c-or'},', écris simplement ',{c:'sin(30)'},'.']:CHAR_HINTS[ch];
         return say(['Le caractère ',{c:ch||'?'},' n\'existe pas en Python. ',...(h||['Utilise uniquement les touches du clavier.'])]); }
       if(m.includes('was never closed')) return say(['Il manque une ',{t:'parenthèse fermante',cls:'c-or'},' ',{c:')'},'. Compte-les !']);
       if(m.includes("unmatched ')'")) return say(['Il y a une ',{c:')'},' en trop (ou une ',{c:'('},' oubliée).']);
@@ -864,7 +878,9 @@ function commenter(src,ctx,err){
   if(ctx.xor) { mood('perplexe'); return say([{t:'Attention !',cls:'c-ro'},' En Python ',{c:'^'},' n\'est PAS la puissance (c\'est un « ou exclusif » bit à bit). La puissance s\'écrit ',{c:'**'},' : ',{c:'2**3'},'.']); }
   if(x.t==='tuple'&&ctx.tuple&&/\d\s*,\s*\d/.test(src)) { mood('perplexe');
     return say([{t:'Attention à la virgule !',cls:'c-ro'},' Python a compris une ',{t:'liste de valeurs',cls:'c-vi'},'. Pour un nombre décimal, utilise le ',{t:'point',cls:'c-or'},' : ',{c:'3.5'},' et pas ',{c:'3,5'},'.']); }
-  if(ctx.trig){ const {name,x:a}=ctx.trig;
+  if(DEG&&/\b(sin|cos|tan)\s*\(\s*radians\s*\(/.test(src)){ mood('oh');
+    return say([{t:'Attention !',cls:'c-ro'},' Je suis en mode ',{t:'DEG',cls:'c-or'},' : écris directement ',{c:'sin(30)'},'. Avec ',{c:'radians( )'},' l\'angle est converti deux fois.']); }
+  if(ctx.trig&&!DEG){ const {name,x:a}=ctx.trig;
     if(Math.abs(a)>=7&&Number.isInteger(a)) { mood('oh');
       return say(['Petit rappel : ',{c:name},' travaille en ',{t:'radians',cls:'c-bl'},' ! Si ',{c:String(a)},' est un angle en degrés, écris ',{c:`${name}(radians(${a}))`},'.']); } }
   if(x.t==='float'){
@@ -919,10 +935,21 @@ $('bAide').addEventListener('click',()=>{ mood('content'); aide(); cmd.focus(); 
 function effacer(){ hist.innerHTML=''; line('info','# console effacée (les variables sont gardées)'); mood('neutre');
   say(['Écran tout propre ! ✨ Tes variables sont toujours dans ma mémoire.']); cmd.focus(); }
 $('bClear').addEventListener('click',effacer);
+function majAng(){ const b=$('bAng'), m=$('modeAng');
+  b.innerHTML=DEG?'<span class="gros">DEG</span><span class="petit">rad</span>':'<span class="gros">RAD</span><span class="petit">deg</span>';
+  m.textContent=DEG?'DEG':'RAD';
+  b.classList.toggle('deg',DEG); m.classList.toggle('deg',DEG); }
+$('bAng').addEventListener('click',()=>{ DEG=!DEG; majAng(); mood('content');
+  line('info',DEG?'# angles en degrés (DEG)':'# angles en radians (RAD)');
+  say(DEG?['Mode ',{t:'DEG',cls:'c-or'},' : sin, cos, tan prennent des ',{t:'degrés',cls:'c-or'},' et asin, acos, atan rendent des degrés. Ex. ',{c:'sin(30)'},' = 0.5']
+         :['Mode ',{t:'RAD',cls:'c-bl'},' (comme Python) : les angles sont en ',{t:'radians',cls:'c-bl'},'. Ex. ',{c:'sin(pi/6)'},' = 0.5']);
+  cmd.focus(); });
+majAng();
 
 /* ---- démarrage ---- */
 line('info','Robox 3 · calculatrice style Python · math déjà importé');
 line('info','Tape un calcul puis Entrée, ex. : 2**10   sqrt(2)   6.02e23*3   m = 2.5');
+line('info',DEG?'# angles en degrés (DEG) : sin(30) = 0.5':'# angles en radians (RAD)');
 mood('neutre');
 say(['Salut, moi c\'est ',{t:'Robox',cls:'c-bl'},' ! 🤖 Tape un calcul ',{t:'comme en Python',cls:'c-or'},' et appuie sur ',{t:'Entrée',cls:'c-bl'},'. Exemple : ',{c:'2**10'},'.']);
 cmd.focus();
