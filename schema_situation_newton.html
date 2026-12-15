@@ -24,10 +24,19 @@
   #trace .code .nv{font:italic 18px "Cambria Math","Times New Roman",serif}
   #trace .aide{font-size:14px;color:#475569}
   svg.actif{touch-action:none;cursor:crosshair}
+  /* ---- zoom ---- */
+  .wrap{position:relative}
+  #zoom{display:none;position:absolute;top:18px;right:20px;gap:6px}
+  #zoom button{min-width:42px;height:42px;padding:0 8px;font:700 20px system-ui,sans-serif;border:2px solid #222;border-radius:10px;background:rgba(255,255,255,.92);color:#222;cursor:pointer}
+  #zoom button:disabled{opacity:.35;cursor:default}
+  #zoom button.sel{background:#fef08a}
+  #zm-main{font-size:15px!important}
+  svg.main{touch-action:none;cursor:grab}
 </style>
 </head>
 <body>
 <div class="wrap"><svg id="sch" viewBox="0 0 800 480" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="zoom"><button id="zm-main" type="button" title="Déplacer le schéma">✋ Déplacer</button><button id="zm-moins" type="button" title="Dézoomer">−</button><button id="zm-plus" type="button" title="Zoomer">+</button></div>
 <div id="trace">
   <div class="rang"><span>Vecteurs à tracer :</span><span id="tr-vecs" class="rang" style="margin:0"></span>
     <button id="tr-effacer" type="button">✕ Effacer</button><button id="tr-valider" type="button">Valider</button></div>
@@ -76,7 +85,8 @@ const DEF={
        point : depart, O, sortie, impact, plaques (n'importe où entre les plaques), libre (partout), ou un nom défini dans pts
      pts : points d'application définis "nom:Tf" (f = fraction de la trajectoire) ou "nom:x,y" (unités du décor, depuis O)
      tt : tolérance d'angle (°) ; gs : graine des codes ; fb : 1 = vert/rouge (entraînement) */
-  tv:"", pts:"", tt:12, gs:"demo", fb:0
+  tv:"", pts:"", tt:12, gs:"demo", fb:0,
+  zm:0            // zoom : 0 = automatique (présent si tracé de vecteurs), 1 = toujours, -1 = jamais
 };
 const Q=new URLSearchParams(location.search);
 let DEC0={}; if(Q.get('p')){try{DEC0=decodeP(Q.get('p'));}catch(e){console.warn('p invalide',e);}}
@@ -523,7 +533,7 @@ function prepareTrace(){
   TR.calque=el('g',{id:'calque-trace'}); invaliderTrace(); barreTrace();
 }
 svg.addEventListener('pointerdown',e=>{
-  if(!TR.V.length||!P.tv) return; e.preventDefault(); svg.setPointerCapture(e.pointerId);
+  if(ZM.main||!TR.V.length||!P.tv) return; e.preventDefault(); svg.setPointerCapture(e.pointerId);
   const p=posSvg(e); let best=null;                // poignées : pointes de tous les vecteurs, origine du vecteur choisi
   TR.V.forEach((v,i)=>{ if(!v.o) return; for(const k of (i===TR.sel?['b','o']:['b'])){ const d=Math.hypot(v[k].x-p.x,v[k].y-p.y); if(d<15&&(!best||d<best.d)) best={i,k,d}; } });
   const surPoint=aimant(p)!==p;                    // vecteur pas encore tracé + départ sur un point défini : on trace, on ne déplace pas
@@ -548,7 +558,30 @@ $('tr-valider').onclick=()=>{
   $('tr-codes').innerHTML=TR.V.map((v,i)=>`<span class="code">Code de ${nomHtml(v.n)} : <input readonly value="${codeVecteur(i)}" onfocus="this.select()" onclick="this.select()"></span>`).join('');
   dessinerTrace();
 };
-function rendre(){ dessiner(); prepareTrace(); }
+/* ================== Zoom (boutons + / − et mode « Déplacer ») : ne change ni les positions ni les codes ================== */
+const ZM={z:1,x:0,y:0,main:false,drag:null};
+const zoomPresent=()=>+P.zm===1||(+P.zm!==-1&&!!P.tv);
+function vueZoom(){
+  const w=W/ZM.z, h=(H-G.top)/ZM.z;
+  ZM.x=Math.max(0,Math.min(W-w,ZM.x)); ZM.y=Math.max(G.top,Math.min(H-h,ZM.y));
+  svg.setAttribute('viewBox',`${ZM.x} ${ZM.y} ${w} ${h}`);
+  if(ZM.z===1) ZM.main=false;
+  $('zm-moins').disabled=ZM.z<=1; $('zm-plus').disabled=ZM.z>=4;
+  $('zm-main').style.display=ZM.z>1?'':'none'; $('zm-main').classList.toggle('sel',ZM.main); svg.classList.toggle('main',ZM.main);
+}
+function zoomer(k){
+  const z=Math.max(1,Math.min(4,ZM.z*k)), w=W/ZM.z, h=(H-G.top)/ZM.z;
+  let cx=ZM.x+w/2, cy=ZM.y+h/2;                    // on garde le centre de la vue…
+  if(ZM.z===1){ const q=pointsDefinis()[0]||{x:G.Mx+90,y:G.My}; cx=q.x; cy=q.y; }   // …au 1er zoom : point d'application ou départ
+  ZM.z=z; ZM.x=cx-W/z/2; ZM.y=cy-(H-G.top)/z/2; vueZoom();
+}
+$('zm-plus').onclick=()=>zoomer(1.5); $('zm-moins').onclick=()=>zoomer(ZM.z<1.6?0:1/1.5);
+$('zm-main').onclick=()=>{ ZM.main=!ZM.main; vueZoom(); };
+svg.addEventListener('pointerdown',e=>{ if(!ZM.main) return; e.preventDefault(); svg.setPointerCapture(e.pointerId); ZM.drag={px:e.clientX,py:e.clientY,x:ZM.x,y:ZM.y}; });
+svg.addEventListener('pointermove',e=>{ const d=ZM.drag; if(!d) return; const k=svg.getScreenCTM().a; ZM.x=d.x-(e.clientX-d.px)/k; ZM.y=d.y-(e.clientY-d.py)/k; vueZoom(); });
+for(const t of ['pointerup','pointercancel']) svg.addEventListener(t,()=>{ZM.drag=null;});
+function prepareZoom(){ $('zoom').style.display=zoomPresent()?'flex':'none'; if(!zoomPresent()) return; ZM.z=1; ZM.x=0; ZM.y=G.top; ZM.main=false; vueZoom(); }
+function rendre(){ dessiner(); prepareTrace(); prepareZoom(); }
 rendre();
 
 /* ================== Menu secret (seulement si l'URL n'a AUCUN paramètre) ================== */
@@ -578,7 +611,7 @@ const SPEC=[ // [clé JS, argument Python, libellé, type, groupe]
  ['dD','distance_dessin','Distance écran dessinée','num','Champ E'], ['dX','impact_dessin','Impact dessiné','num','Champ E'],
  ['dev','deviation_dessin','Déviation dessinée (0–0,9)','num','Champ E'],
  ['tv','','Vecteurs à tracer (nom:type:point;…)','txt','Tracé par l’élève'], ['pts','','Points d’application (A:T0.5;B:3,2)','txt','Tracé par l’élève'],
- ['tt','','Tolérance (°)','num','Tracé par l’élève'], ['fb','','Vert / rouge','chk','Tracé par l’élève']
+ ['tt','','Tolérance (°)','num','Tracé par l’élève'], ['fb','','Vert / rouge','chk','Tracé par l’élève'], ['zm','','Zoom (0 auto, 1 toujours, -1 jamais)','num','Tracé par l’élève']
 ];
 const lire=k=>k==='ax0'?P.ax[0]:k==='ax1'?P.ax[1]:P[k];
 const pyv=v=>typeof v==='string'?JSON.stringify(v):(v===true?'True':v===false?'False':String(v));
