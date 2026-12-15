@@ -504,8 +504,9 @@ tbody tr.row-sel td { background: #eef3fc; }
         <div style="display:flex;flex-direction:column;gap:4px;">
           <span style="font-size:11px;color:#888;font-weight:bold;">CODE M — Mesures</span>
           <div style="display:flex;align-items:center;gap:6px;">
-            <span id="dlg-code-m" style="font-family:monospace;font-size:18px;font-weight:bold;
-                  color:#0F6E56;letter-spacing:2px;flex:1;">—</span>
+            <input id="dlg-code-m" class="code-sel" readonly value="—" onfocus="this.select()" onclick="this.select()"
+                  style="font-family:monospace;font-size:18px;font-weight:bold;color:#0F6E56;letter-spacing:2px;flex:1;
+                  min-width:0;border:1px solid #ddd;border-radius:4px;padding:2px 6px;background:#fafafa;">
             <button onclick="copyCode('dlg-code-m',this)"
               style="padding:4px 10px;background:#0F6E56;color:#fff;border:none;
                      border-radius:4px;cursor:pointer;font-size:11px;transition:all 0.15s;">Copier</button>
@@ -514,8 +515,9 @@ tbody tr.row-sel td { background: #eef3fc; }
         <div style="display:flex;flex-direction:column;gap:4px;">
           <span style="font-size:11px;color:#888;font-weight:bold;">CODE N — Noms des colonnes</span>
           <div style="display:flex;align-items:center;gap:6px;">
-            <span id="dlg-code-n" style="font-family:monospace;font-size:18px;font-weight:bold;
-                  color:#185FA5;letter-spacing:2px;flex:1;">—</span>
+            <input id="dlg-code-n" class="code-sel" readonly value="—" onfocus="this.select()" onclick="this.select()"
+                  style="font-family:monospace;font-size:18px;font-weight:bold;color:#185FA5;letter-spacing:2px;flex:1;
+                  min-width:0;border:1px solid #ddd;border-radius:4px;padding:2px 6px;background:#fafafa;">
             <button onclick="copyCode('dlg-code-n',this)"
               style="padding:4px 10px;background:#185FA5;color:#fff;border:none;
                      border-radius:4px;cursor:pointer;font-size:11px;transition:all 0.15s;">Copier</button>
@@ -524,8 +526,9 @@ tbody tr.row-sel td { background: #eef3fc; }
         <div style="display:flex;flex-direction:column;gap:4px;">
           <span style="font-size:11px;color:#888;font-weight:bold;">CODE U — Unités</span>
           <div style="display:flex;align-items:center;gap:6px;">
-            <span id="dlg-code-u" style="font-family:monospace;font-size:18px;font-weight:bold;
-                  color:#8e44ad;letter-spacing:2px;flex:1;">—</span>
+            <input id="dlg-code-u" class="code-sel" readonly value="—" onfocus="this.select()" onclick="this.select()"
+                  style="font-family:monospace;font-size:18px;font-weight:bold;color:#8e44ad;letter-spacing:2px;flex:1;
+                  min-width:0;border:1px solid #ddd;border-radius:4px;padding:2px 6px;background:#fafafa;">
             <button onclick="copyCode('dlg-code-u',this)"
               style="padding:4px 10px;background:#8e44ad;color:#fff;border:none;
                      border-radius:4px;cursor:pointer;font-size:11px;transition:all 0.15s;">Copier</button>
@@ -534,15 +537,16 @@ tbody tr.row-sel td { background: #eef3fc; }
         <div style="display:flex;flex-direction:column;gap:4px;">
           <span style="font-size:11px;color:#888;font-weight:bold;">CODE C — Courbe</span>
           <div style="display:flex;align-items:center;gap:6px;">
-            <span id="dlg-code-c" style="font-family:monospace;font-size:18px;font-weight:bold;
-                  color:#c0392b;letter-spacing:2px;flex:1;">—</span>
+            <input id="dlg-code-c" class="code-sel" readonly value="—" onfocus="this.select()" onclick="this.select()"
+                  style="font-family:monospace;font-size:18px;font-weight:bold;color:#c0392b;letter-spacing:2px;flex:1;
+                  min-width:0;border:1px solid #ddd;border-radius:4px;padding:2px 6px;background:#fafafa;">
             <button onclick="copyCode('dlg-code-c',this)"
               style="padding:4px 10px;background:#c0392b;color:#fff;border:none;
                      border-radius:4px;cursor:pointer;font-size:11px;transition:all 0.15s;">Copier</button>
           </div>
         </div>
         <div style="font-size:11px;color:#aaa;border-top:1px solid #eee;padding-top:8px;">
-          Cliquez "Copier" ou sélectionnez le code pour le coller dans Moodle.
+          Clique sur un code (il se sélectionne) puis <b>Ctrl+C</b>, et colle-le dans Moodle avec <b>Ctrl+V</b>.
         </div>
       </div>
     </div>
@@ -1239,11 +1243,21 @@ function copySelectionToClipboard() {
     navigator.clipboard.writeText(txt2).then(() => showMsg('Copie !','ok')).catch(() => fallbackCopy(txt2, () => showMsg('Copie !','ok')));
   } else { fallbackCopy(txt2, () => showMsg('Copie !','ok')); }
 }
+function texteSelectionne() {
+  // vrai si l'élève a sélectionné du texte (un code, un titre...) ou si une fenêtre (codes, aide) est ouverte :
+  // dans ce cas Ctrl+C / Ctrl+A doivent garder leur comportement normal (indispensable sous SEB)
+  const dlg = document.getElementById('codes-dlg');
+  if (dlg && dlg.style.display === 'flex') return true;
+  const sel = window.getSelection ? window.getSelection().toString() : '';
+  if (sel && sel.trim()) return true;
+  const a = document.activeElement;
+  return !!(a && a.matches && a.matches('input.code-sel'));
+}
 document.addEventListener('keydown', e => {
-  if ((e.ctrlKey||e.metaKey) && e.key==='c' && cellSelection) {
+  if ((e.ctrlKey||e.metaKey) && e.key==='c' && cellSelection && !texteSelectionne()) {
     e.preventDefault(); copySelectionToClipboard();
   }
-  if ((e.ctrlKey||e.metaKey) && e.key==='a') {
+  if ((e.ctrlKey||e.metaKey) && e.key==='a' && !texteSelectionne()) {
     e.preventDefault();
     setSelection(0, 0, nRows-1, nCols-1);
   }
@@ -1491,15 +1505,15 @@ function doImportHTML() {
 // ══════════════════════════════════════════
 function openCodesDlg() {
   const xCol=getXCol(), yCols=getYCols();
-  document.getElementById('dlg-code-m').textContent = computeM() || '—';
-  document.getElementById('dlg-code-n').textContent = computeN() || '—';
-  document.getElementById('dlg-code-u').textContent = computeU() || '—';
-  document.getElementById('dlg-code-c').textContent =
+  document.getElementById('dlg-code-m').value = computeM() || '—';
+  document.getElementById('dlg-code-n').value = computeN() || '—';
+  document.getElementById('dlg-code-u').value = computeU() || '—';
+  document.getElementById('dlg-code-c').value =
     (xCol!==null&&yCols.length) ? (computeC(xCol,yCols)||'—') : '—';
   document.getElementById('codes-dlg').style.display = 'flex';
 }
 function copyCode(id, btn) {
-  const v = document.getElementById(id).textContent;
+  const v = document.getElementById(id).value;
   if (!v || v === '—') return;
   function flash() {
     const orig = btn.textContent;
