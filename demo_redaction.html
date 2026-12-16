@@ -343,7 +343,7 @@ function memeForme(A1,B1,A2,B2){ // A1-B1 proportionnel à A2-B2
   return r!==null;
 }
 const egal=(A,B)=>{for(let i=0;i<12;i++){const x=freeCtx();if(!close(ev(A,x),ev(B,x),1e-7))return false;}return true;};
-function jalonAtteint(J,L){
+function jalonAtteint(J,L){   // jalon {txt:"motif"} : phrase attendue (ex. « on projette selon l'axe des x »), testée à part
   if(J.k==='cst') return !!(L.det&&L.det.includes(J.q));
   if(J.k==='pt') return L.k==='pt';
   if(J.k==='tpt') return L.k==='tpt';
@@ -359,7 +359,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 $('titre').textContent=EX.titre; $('consigne').textContent=EX.consigne;
 $('aide').innerHTML = EX.aide || `Tu peux aussi tout taper au clavier : <code>dvy/dt</code> · <code>vy(0)</code> · <code>v0 sin(alpha)</code> · <code>t^2</code> ou <code>t²</code> · le <code>*</code> est facultatif. Astuce : sélectionne une grandeur puis clique sur d( )/dt pour l'entourer.`;
-const JAL=(EX.jalons||[]).map(j=>({l:j.l,ou:(j.ou||[]).map(lireLigne),J:j.cst?{k:'cst',q:j.cst}:j.ci?{k:'ci',q:j.ci}:j.pt0?{k:'pt'}:
+const JAL=(EX.jalons||[]).map(j=>({l:j.l,vec:!!j.vec,txt:j.txt?new RegExp(j.txt,'i'):null,ou:(j.ou||[]).map(lireLigne),J:j.txt?{k:'txt'}:j.cst?{k:'cst',q:j.cst}:j.ci?{k:'ci',q:j.ci}:j.pt0?{k:'pt'}:
   j.pt?(()=>{PTMODE=true;try{return lireLigne(j.s);}finally{PTMODE=false;}})():lireLigne(j.s)}));
 
 
@@ -373,7 +373,7 @@ function lexJoli(s){
     const r=s.slice(i);
     if(/^\s/.test(r)){i++;continue;}
     if((m=/^§([A-Za-z0-9]+)/.exec(r))){T.push({k:'der',v:m[1]});i+=m[0].length;continue;}
-    if((m=/^([A-Za-z0-9]+)\s*→/.exec(r))){T.push({k:'vec',v:m[1]});i+=m[0].length;continue;}   // P→, OG→, 0→ : vecteur
+    if((m=/^([A-Za-z0-9]+)\s*→/.exec(r))){if(EX.vp){const vn=Object.keys(EX.vp).sort((a,b)=>b.length-a.length).find(x=>m[1].endsWith(x)&&m[1]!==x),pre=vn&&decoupe(m[1].slice(0,-vn.length));if(pre){pre.forEach(e=>T.push({k:'id',v:e.n,t:e.k,s:e.s}));m[1]=vn;}}T.push({k:'vec',v:m[1]});i+=m[0].length;continue;}   // P→, OG→, 0→ : vecteur
     if((m=/^\d+([.,]\d+)?/.exec(r))){T.push({k:'num',v:m[0].replace('.',',')});i+=m[0].length;continue;}
     if((m=/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9]*/.exec(r))){
       const w0=m[0]; i+=w0.length;
@@ -422,6 +422,7 @@ function rendreItems(items){
       A.push({atom:true,h:hh,nu:hh,fn:it.t==='f'?it.v:null}); }
     else if(it.k==='vec') A.push({atom:true,h:vecH(it.v)});
     else if(it.k==='der') A.push({atom:true,h:fracH('d'+joli(it.v),'d<i>t</i>')});
+    else if(it.k==='txt'&&(EX.mots||[]).includes(it.v.toLowerCase())) A.push({h:`<span class="ph">${esc(it.v)}</span>`});   // mots : vocabulaire courant, non souligné
     else if(it.k==='txt') A.push({h:`<span class="bad" title="mot non reconnu">${esc(it.v)}</span>`});
     else A.push({op:it.v});
   }
@@ -440,6 +441,8 @@ function rendreItems(items){
 }
 function ligneJolie(raw){ // découpe d'abord sur les connecteurs en milieu de ligne
   const MC=new RegExp("(\\s+(?:"+MID_ALT+")\\s+)","i");
+  const tete=EX.vp?CONN_RE.exec(raw):null;                     // vp : « On projette selon l'axe des x » reste entier
+  if(tete&&tete[0].trim()){const reste=raw.slice(tete[0].length);return ligneJolie1(tete[0])+(reste.trim()?ligneJolie(reste):'');}
   return raw.split(MC).map((x,j)=>j%2?`<span class="cn" style="margin-left:.35em">${esc(x.trim())}</span>`:ligneJolie1(x)).join('');
 }
 function ligneJolie1(raw){
@@ -568,6 +571,15 @@ function codeFin(seed,nOk,nKo){
 }
 // une ligne peut contenir plusieurs étapes : « ax = 0 donc dvx/dt = 0 donc vx = cst »
 const MID_RE=new RegExp("\\s+(?:"+MID_ALT+")\\s+","i");
+/* option vp (absente -> inchangé) : vecteurs colinéaires à l'axe, {"a":"az","F":"Fz","E":"Ez"}.
+   « ΣF→ = m a→ » est vérifiée par projection sur l'axe ; jalon {s:"m*az = Fz", vec:1} : atteint seulement par une ligne vectorielle */
+function projVec(seg){
+  if(!EX.vp||!/→/.test(seg)) return null;
+  if(seg.split('=').some(c=>!/→/.test(c))) return null;        // vecteur = scalaire : non vérifié
+  let s=seg.replace(/[Σ∑]/g,' ').replace(/→\s*ext\b/g,'→');
+  for(const n of Object.keys(EX.vp).sort((a,b)=>b.length-a.length)) s=s.replace(new RegExp(n+'\\s*→','g'),' '+EX.vp[n]+' ');
+  return /→/.test(s)?null:s;
+}
 function verifierLigne(raw,S,B_){
   if(!B_.__src){B_.__src={};B_.__det=new Set();}
   if(!B_.__ci) B_.__ci=new Set();
@@ -581,7 +593,7 @@ function verifierLigne(raw,S,B_){
   const estVec=seg=>{const m=VEC.exec(seg.replace(/\(.*?\)/g,''));return !!m&&!ENT.some(e=>e.s===m[2]);};
   for(const seg of segs){
     let s1,m1='';
-    try{T0MODE=t0;PTMODE=!!B_.__pt;let L;try{L=lireLigne(seg);}finally{T0MODE=false;PTMODE=false;}const avant=new Set(B_.__det),avCI=new Set(B_.__ci);s1=verifLigne(L,S,B_);
+    try{T0MODE=t0;PTMODE=!!B_.__pt;let L;const pv=projVec(seg);try{L=lireLigne(pv||seg);}finally{T0MODE=false;PTMODE=false;}if(pv)L.vec=true;const avant=new Set(B_.__det),avCI=new Set(B_.__ci);s1=verifLigne(L,S,B_);
       L.det=[...B_.__det].filter(x=>!avant.has(x)); L.ci=[...B_.__ci].filter(x=>!avCI.has(x));
       if(s1==='nc')m1='trop de constantes';
       if(s1==='ncst'){s1='nc';m1="constante non introduite par une primitive juste";}
@@ -597,7 +609,7 @@ $('verif').onclick=()=>{
   const S=echantillons(), B_={}, res=[];
   B_.__src={};B_.__det=new Set();B_.__ci=new Set();
   for(const raw of lignes) res.push({raw,...verifierLigne(raw,S,B_)});
-  const atteints=JAL.map(j=>res.some(r=>r.Ls.some(L=>[j.J,...j.ou].some(J=>jalonAtteint(J,L)))));
+  const atteints=JAL.map(j=>j.txt?lignes.some(l=>j.txt.test(l)):res.some(r=>r.Ls.some(L=>!!L.vec===j.vec&&[j.J,...j.ou].some(J=>jalonAtteint(J,L)))));
   const nOk=atteints.filter(Boolean).length, nKo=res.filter(r=>r.st==='ko').length;
 
   $('resLignes').innerHTML = EX.fb>=1 ? '<h3>Analyse ligne par ligne</h3>'+res.map(r=> r.st==='conn' ?
