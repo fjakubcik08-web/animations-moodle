@@ -86,6 +86,7 @@ const DEF={
      pts : points d'application définis "nom:Tf" (f = fraction de la trajectoire) ou "nom:x,y" (unités du décor, depuis O)
      tt : tolérance d'angle (°) ; gs : graine des codes ; fb : 1 = vert/rouge (entraînement) */
   tv:"", pts:"", tt:12, gs:"demo", fb:0,
+  tj:0,           // 1 : lancers, trajectoire en pointillés et points de pts visibles, sans tracé par l'élève ("S:sommet" = point le plus haut)
   zm:0            // zoom : 0 = automatique (présent si tracé de vecteurs), 1 = toujours, -1 = jamais
 };
 const Q=new URLSearchParams(location.search);
@@ -438,6 +439,8 @@ function surTraj(f){
 function pointsDefinis(){
   const dec=DECORS[P.d]||DECORS.aucun, u=dec.champE?G.c.S:K, sy=P.yd==='bas'?1:-1;
   return String(P.pts||'').split(';').map(t=>t.split(':').map(x=>x.trim())).filter(t=>t[0]&&t[1]).map(([n,d])=>{
+    if(d==='sommet'){ const X=G.cible?G.cible.x-G.Mx:480, Y=G.cible?G.My-G.cible.y:G.My-SOL, h=Math.tan((P.a?+P.aDeg:0)*Math.PI/180)*X, f=h>0?h/(2*(h-Y)):0;
+      return {n,f,traj:1,...surTraj(f)}; }
     if(/^T/i.test(d)){ const f=parseFloat(d.slice(1))||0; return {n,f,traj:1,...surTraj(f)}; }
     const [x,y]=d.split(',').map(Number); return {n,x:G.Ox+(x||0)*u,y:G.Oy+sy*(y||0)*u}; });
 }
@@ -523,6 +526,10 @@ function posSvg(e){ const r=new DOMPoint(e.clientX,e.clientY).matrixTransform(sv
   return {x:Math.max(6,Math.min(W-6,r.x)),y:Math.max(G.top+6,Math.min(H-6,r.y))}; }
 function prepareTrace(){
   const actif=!!vecteursATracer().length; $('trace').style.display=actif?'block':'none'; svg.classList.toggle('actif',actif);
+  if(+P.tj&&!actif&&!(DECORS[P.d]||DECORS.aucun).champE){
+    let d=''; for(let i=0;i<=40;i++){const q=surTraj(i/40);d+=(i?'L':'M')+q.x+','+q.y+' ';}
+    el('path',{d,fill:'none',stroke:'#1f5fa8','stroke-width':2,'stroke-dasharray':'7 6'});
+    for(const q of pointsDefinis()){ cercle(q.x,q.y,4.5,{f:'#222'}); texte(q.n,q.x+(q.f===1?12:0),q.y-18,{size:22,italic:true,anchor:q.f===1?'start':'middle'}); } }
   if(!actif) return;
   const dec=DECORS[P.d]||DECORS.aucun;
   if(!dec.champE&&+P.tr){ let d=''; for(let i=0;i<=40;i++){const q=surTraj(i/40);d+=(i?'L':'M')+q.x+','+q.y+' ';} el('path',{d,fill:'none',stroke:'#1f5fa8','stroke-width':1.8,'stroke-dasharray':'7 6'}); }

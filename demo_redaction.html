@@ -136,6 +136,7 @@ function decoupe(w){
   return out;
 }
 function normaliser(s){ // commun vérification / aperçu
+  if(PTV2) s=s.replace(/√/g,' sqrt ');
   s=s.replace(/[×·]/g,'*').replace(/([A-Za-z0-9)²³½α-ωΑ-Ω])\.(?=\s*[A-Za-z(α-ωΑ-Ω])/g,'$1*').replace(/[−–]/g,'-').replace(/÷/g,'/').replace(/²/g,'^2').replace(/³/g,'^3').replace(/½/g,' (1/2) ').replace(/’/g,"'");
   for(const [g,n] of Object.entries(GREC)) s=s.split(g).join(' '+n+' ');
   s=s.replace(/[_{}]/g,'');
@@ -169,6 +170,8 @@ function tokenise(s){
 
 /* ===================== Analyse syntaxique -> arbre ===================== */
 let T0MODE=false, PTMODE=false, PT_T=null;
+const PTV2=!!(EX.point&&EX.point.v2);   // point.v2=1 (absent -> inchangé) : « y = … = 0 », « … = 0 » sans y, racines écartées (point.r), √ tapé au clavier
+let BRUT=false;                          // lecture d'une ligne sans détection du point
 const PTST=!!(EX.point&&EX.point.st);   // point.st=1 : au point imposé, t vaut aussi la date du point (sommet…)   // PTMODE : grandeurs évaluées au point imposé (x = L)
 function parseExpr(src){
   const T=tokenise(prepare(src)); let p=0;
@@ -211,6 +214,7 @@ const MOD={}; for(const [k,v] of Object.entries(EX.modele)) MOD[k]=parseExpr(v);
 /* point imposé : EX.point = {q:"x", x:"L", t:"L/(v0*cos(alpha))"} -> « x = L » puis grandeurs à cet instant */
 const PT_X = EX.point ? parseExpr(EX.point.x) : null;
 if(EX.point) PT_T = parseExpr(EX.point.t);
+const PT_R=((EX.point&&EX.point.r)||[]).map(parseExpr);   // autres racines, vraies mais écartées (t = 0…)
 function q(name,P,t){return ev(MOD[name],{mode:'m',P,t,C:{}});}
 function ev(n,x){
   switch(n.k){
@@ -253,9 +257,16 @@ function lireLigne(raw){
   if((m=/^(.+?)\s+est\s+la\s+dérivée\s+de\s+(.+)$/i.exec(s)))           return{k:'prim',X:parseExpr(m[2]),Y:parseExpr(m[1])};
   const parts=s.split('=');
   if(parts.length<2) return{k:'conn'};
+  if(BRUT) return{k:'eq',M:parts.map(parseExpr)};
+  if(PTV2&&!PTMODE){                                               // « y = … = 0 » ou « … = 0 » : on se place au point
+    const M2=parts.map(parseExpr), qx=EX.point.q||'x', i0=M2.findIndex(U=>!(U.k==='q'&&U.v===qx)&&egal(U,PT_X));
+    if(i0>=0){ const R=M2.filter((_,i)=>i!==i0);
+      if(R.every(U=>(U.k==='q'&&U.v===qx)||(U.k==='d'&&U.v===EX.point.qd)||egal(U,MOD[qx]))) return{k:'pt',M:R}; }
+  }
   if(PTMODE&&PTST){                                                // « t = v0/g » : date du point imposé
     let T0=null; try{T0=tokenise(prepare(parts[0]));}catch(e){}
-    if(T0&&T0.length===1&&T0[0].k==='t') return{k:'tpt',E:parts.slice(1).map(parseExpr)};
+    if(T0&&T0.length===1&&T0[0].k==='t') { const E=parts.slice(1).map(parseExpr);
+      return PTV2&&E.length===1&&PT_R.some(R=>egal(E[0],R))?{k:'rac'}:{k:'tpt',E}; }
   }   // texte sans égalité (« On remplace dans y ») : neutre
   if(EX.point && parts.length===2 && !PTMODE){                    // « x = L » : on se place au point imposé
     const M2=parts.map(parseExpr), qx=EX.point.q||'x';
@@ -316,6 +327,7 @@ function verifPaire(A,B,S,B_){ // B_ : liaisons des constantes {nom:[valeur par 
 function verifLigne(L,S,B_){
   if(L.k==='conn') return 'conn';
   if(L.k==='pt'){ B_.__pt=true; return 'ok'; }
+  if(L.k==='rac') return 'ok';
   if(L.k==='tpt') return L.E.every(E=>S.PS.every(P=>{const x={mode:'m',P,t:0,C:{}};return close(ev(E,x),ev(PT_T,x),1e-6);}))?'ok':'ko';
   if(L.k==='prim'){
     const C=pi=>{const o={};for(const c of cstsOf(L.X))o[c]=B_[c]?B_[c][pi]:0;return o;};
@@ -344,6 +356,7 @@ function memeForme(A1,B1,A2,B2){ // A1-B1 proportionnel à A2-B2
 }
 const egal=(A,B)=>{for(let i=0;i<12;i++){const x=freeCtx();if(!close(ev(A,x),ev(B,x),1e-7))return false;}return true;};
 function jalonAtteint(J,L){   // jalon {txt:"motif"} : phrase attendue (ex. « on projette selon l'axe des x »), testée à part
+  if(J.brut){ L=L.brut; if(!L) return false; }   // jalon {s, brut:1} : forme de la ligne telle qu'écrite (t inconnu)
   if(J.k==='cst') return !!(L.det&&L.det.includes(J.q));
   if(J.k==='pt') return L.k==='pt';
   if(J.k==='tpt') return L.k==='tpt';
@@ -359,7 +372,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 $('titre').textContent=EX.titre; $('consigne').textContent=EX.consigne;
 $('aide').innerHTML = EX.aide || `Tu peux aussi tout taper au clavier : <code>dvy/dt</code> · <code>vy(0)</code> · <code>v0 sin(alpha)</code> · <code>t^2</code> ou <code>t²</code> · le <code>*</code> est facultatif. Astuce : sélectionne une grandeur puis clique sur d( )/dt pour l'entourer.`;
-const JAL=(EX.jalons||[]).map(j=>({l:j.l,vec:!!j.vec,txt:j.txt?new RegExp(j.txt,'i'):null,ou:(j.ou||[]).map(lireLigne),J:j.txt?{k:'txt'}:j.cst?{k:'cst',q:j.cst}:j.ci?{k:'ci',q:j.ci}:j.pt0?{k:'pt'}:
+const lireBrut=x=>{BRUT=true;try{return{...lireLigne(x),brut:1};}finally{BRUT=false;}};
+const JAL=(EX.jalons||[]).map(j=>({l:j.l,vec:!!j.vec,txt:j.txt?new RegExp(j.txt,'i'):null,ou:(j.ou||[]).map(j.brut?lireBrut:lireLigne),J:j.brut?lireBrut(j.s):j.txt?{k:'txt'}:j.cst?{k:'cst',q:j.cst}:j.ci?{k:'ci',q:j.ci}:j.pt0?{k:'pt'}:
   j.pt?(()=>{PTMODE=true;try{return lireLigne(j.s);}finally{PTMODE=false;}})():lireLigne(j.s)}));
 
 
@@ -429,6 +443,7 @@ function rendreItems(items){
   // 2) puissances
   for(let j=0;j<A.length;j++) if(A[j].op==='^'&&A[j-1]&&A[j+1]&&A[j+1].atom){
     A[j-1]={atom:true,h:A[j-1].h+`<sup>${A[j+1].nu??A[j+1].h}</sup>`};A.splice(j,2);j--;}
+  if(PTV2) for(let j=0;j+1<A.length;j++) if(A[j].fn&&A[j+1].atom&&!A[j+1].fn) A.splice(j,2,{atom:true,h:A[j].h+' '+A[j+1].h});   // sin(θ)/g : le sinus entier au numérateur
   // 3) fractions a/b
   for(let j=0;j<A.length;j++) if(A[j].op==='/'&&A[j-1]&&A[j-1].atom&&A[j+1]&&A[j+1].atom){
     A[j-1]={atom:true,h:fracH(A[j-1].nu??A[j-1].h,A[j+1].nu??A[j+1].h)};A.splice(j,2);j--;}
@@ -597,6 +612,10 @@ function verifierLigne(raw,S,B_){
       L.det=[...B_.__det].filter(x=>!avant.has(x)); L.ci=[...B_.__ci].filter(x=>!avCI.has(x));
       if(s1==='nc')m1='trop de constantes';
       if(s1==='ncst'){s1='nc';m1="constante non introduite par une primitive juste";}
+      if(PTV2&&s1==='ko'&&B_.__pt){                                // relation vraie à toute date (vy = dy/dt = -g t) : reste juste au point
+        let G=null;BRUT=true;try{G=lireLigne(seg);}catch(e){}finally{BRUT=false;}
+        if(G&&G.k==='eq'&&!G.M.some(m=>cstsOf(m).length)&&verifLigne(G,S,B_)==='ok'){s1='ok';m1='';L=G;} }
+      if(PTV2&&s1==='ok'){BRUT=true;try{L.brut=lireLigne(seg);}catch(e){}finally{BRUT=false;}}
       if(s1==='ok') Ls.push(L);}
     catch(e){s1='nc';m1=e.message;}
     if(s1==='nc'&&estVec(seg.replace(/→/g,''))){s1='vec';m1='relation vectorielle : non vérifiée';}
