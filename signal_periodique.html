@@ -54,6 +54,14 @@ html,body{margin:0;background:#eef2f7}
 #jbtn:active{transform:translate(2px,2px);box-shadow:none}
 #jbtn:disabled{cursor:not-allowed;transform:none}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+#vbar{display:none;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 4px 4px;font-family:"Comic Sans MS","Comic Neue","Segoe Print",cursive;font-size:14px;color:#1f2a44}
+#vbar button{font:inherit;padding:4px 10px;border:2px solid #1f2a44;border-radius:8px;background:#fff7d6;cursor:pointer;box-shadow:2px 2px 0 #1f2a44}
+#vbar button:active{transform:translate(2px,2px);box-shadow:none}
+#vbar button:disabled{opacity:.5;cursor:default;transform:none;box-shadow:2px 2px 0 #1f2a44}
+#vbar #vok{background:#cfe3ff}
+#vnb{font-weight:bold;white-space:nowrap}
+#vbar label{white-space:nowrap}
+#vcode{font:bold 16px Consolas,"Courier New",monospace;width:100px;text-align:center;padding:4px 6px;border:2px dashed #1f2a44;border-radius:8px;background:#fff;color:#1f2a44}
 canvas{display:block;width:100%;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.15)}
 </style>
 </head>
@@ -61,6 +69,7 @@ canvas{display:block;width:100%;border-radius:10px;box-shadow:0 1px 4px rgba(0,0
 <div id="wrap">
   <canvas id="cv"></canvas>
   <div id="abar"><button id="afix">✏️ Dessiner la flèche</button><button id="aclr">🧹 Effacer les flèches</button></div>
+  <div id="vbar"><button id="vadd"></button><span id="vnb"></span><button id="vundo">↩ Annuler</button><button id="vclr">🧹 Tout effacer</button><button id="vok">✔ Valider</button><label>Code : <input id="vcode" readonly autocomplete="off" aria-label="Code à recopier"></label></div>
   <div id="tools">
     <button id="tbtn">🛠 Outils ▾</button>
     <div id="tpanel">
@@ -95,7 +104,7 @@ canvas{display:block;width:100%;border-radius:10px;box-shadow:0 1px 4px rgba(0,0
 <script id="codec">
 /* p = base64url( XOR(SIG_KEY, "type=1;f=50;a1=1;...") ) */
 var SIG_KEY  = "Cahier#Signal-T1";
-var SIG_KEYS = ["type","f","a1","a2","a3","a4","nper","bruit","np","seed","grad","yl","curs","gs","zoom","dur","fl","jpg","ruler","rp"];
+var SIG_KEYS = ["type","f","a1","a2","a3","a4","nper","bruit","np","seed","grad","yl","curs","gs","zoom","dur","fl","jpg","ruler","rp","vl","nd","tol","sd"];
 function decodeP(p){
   try{
     var s = p.replace(/-/g,'+').replace(/_/g,'/');
@@ -121,7 +130,7 @@ function encodeP(o){
 (function(){
 "use strict";
 /* ---------- Paramètres ---------- */
-var DEF = {type:0, f:50, a1:1, a2:0.5, a3:0.3, a4:0.2, nper:4.5, bruit:0.2, np:0, seed:0, grad:1, yl:0, curs:0, gs:0, zoom:0, dur:0, fl:0, jpg:0, ruler:0, rp:5};
+var DEF = {type:0, f:50, a1:1, a2:0.5, a3:0.3, a4:0.2, nper:4.5, bruit:0.2, np:0, seed:0, grad:1, yl:0, curs:0, gs:0, zoom:0, dur:0, fl:0, jpg:0, ruler:0, rp:5, vl:0, nd:2, tol:6, sd:0};   // vl : 0 rien, 1 délimiter des motifs, 2 délimiter des périodes (nd fois, tol en %, sd = graine du code)
 var DEMO = new URLSearchParams(location.search).get('dev')==='1';   // mode dev seulement avec ?dev=1
 var DEF0 = Object.assign({}, DEF);            // défauts réels (élève)
 if(DEMO){ DEF.curs = 2; DEF.gs = 1; DEF.zoom = 1; DEF.dur = 1; DEF.fl = 1; DEF.jpg = 1; DEF.ruler = 1; }
@@ -148,6 +157,10 @@ function init(){
   P.jpg  = P.jpg ? 1 : 0;
   P.ruler= clamp(Math.round(P.ruler),0,2);
   if(!(P.rp>0)) P.rp = 5;
+  P.vl   = clamp(Math.round(P.vl),0,2);
+  P.nd   = clamp(Math.round(P.nd),1,6);
+  P.tol  = clamp(P.tol,0.5,30);
+  if(P.vl){ P.curs=2; P.fl=0; }              // mode « délimiter » : curseurs obligatoires, pas de flèche libre
   P.fl   = (P.fl && P.curs===2) ? 1 : 0;
   if(Math.abs(P.a1)+Math.abs(P.a2)+Math.abs(P.a3)+Math.abs(P.a4)===0) P.a1 = 1;
   var rng = mulberry32((P.seed|0) + 7919*(P.type+1) + 104729*(P.np+1));
@@ -246,6 +259,7 @@ function draw(){
     for(var i=0;i<=N;i++){ var x=pl.x+i, y=yc-sc*ys[i]+0.6*nz(x,5); if(i) ctx.lineTo(x,y); else ctx.moveTo(x,y); }
     ctx.stroke();
   });
+  if(P.vl===1) drawMotifs(ys,yc,sc);
   // axes
   ctx.strokeStyle=INK; ctx.lineWidth=2;
   var yb=pl.y+pl.h, xe=pl.x+pl.w+16;
@@ -295,13 +309,27 @@ function arrowLabel(a,b,y,col,dt){
   ctx.fillStyle='rgba(253,252,245,.92)'; ctx.fillRect(x-w/2-4,y-21,w+8,16);
   ctx.fillStyle=col; ctx.fillText(tx,x,y-6); ctx.restore();
 }
+function drawMotifs(ys,yc,sc){              // vl=1 : cadre pointillé semi-transparent + morceau de courbe surligné
+  function X(t){ return pl.x+t/TV*pl.w; }
+  frozen.forEach(function(f){
+    var a=X(f.t1), b=X(f.t2), y0=pl.y+14, yb=pl.y+pl.h;
+    ctx.save();
+    ctx.globalAlpha=.16; ctx.fillStyle=f.col; ctx.fillRect(a,y0,b-a,yb-y0); ctx.globalAlpha=1;
+    ctx.strokeStyle=f.col; ctx.lineWidth=2.4; ctx.lineCap='butt'; ctx.setLineDash([8,5]); ctx.strokeRect(a,y0,b-a,yb-y0-3);
+    ctx.setLineDash([]); ctx.beginPath(); ctx.rect(a,pl.y-10,b-a,pl.h+20); ctx.clip();
+    ctx.lineWidth=4.5; ctx.beginPath();
+    for(var i=0;i<ys.length;i++){ var x=pl.x+i, y=yc-sc*ys[i]+0.6*nz(x,5); if(i) ctx.lineTo(x,y); else ctx.moveTo(x,y); }
+    ctx.stroke(); ctx.restore();
+  });
+  frozen.forEach(function(f){ arrowLabel(X(f.t1),X(f.t2),pl.y+36+f.lvl*20,f.col,f.name); });
+}
 function drawCursors(){
   // flèches figées, puis flèche active
   var fac0,u0; if(TV<2e-3){fac0=1e6;u0='µs';} else if(TV<2){fac0=1e3;u0='ms';} else {fac0=1;u0='s';}
   function lab(dt){ return '\u0394t = '+(dt*fac0).toPrecision(4).replace('.',',')+' '+u0; }
   function X(t){ return pl.x+t/TV*pl.w; }
   ctx.save(); ctx.beginPath(); ctx.rect(pl.x-2,pl.y-30,pl.w+4,pl.h+32); ctx.clip();
-  frozen.forEach(function(f){ var y=pl.y+26+f.lvl*30, tx=f.name;                       // nom seul, pas de durée
+  if(P.vl!==1) frozen.forEach(function(f){ var y=pl.y+26+f.lvl*30, tx=f.name;                       // nom seul, pas de durée
     ctx.save(); ctx.strokeStyle=f.col; ctx.lineWidth=1.8; ctx.setLineDash([2,4]); ctx.lineCap='round';   // limites verticales
     [f.t1,f.t2].forEach(function(t){ var x=Math.round(X(t))+.5; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x,pl.y+pl.h); ctx.stroke(); });
     ctx.restore();
@@ -488,6 +516,8 @@ function avail(){
   if(rok!==rul.ok){ rul.on=rok; c8.checked=rok; rul.ok=rok; }
   if(!P.fl) frozen=[];
   abar();
+  if(P.vl){ [0,1].forEach(function(i){ on[i]=true; document.getElementById('c'+(i+1)).checked=true; }); }
+  vbar();
 }
 var nm=document.getElementById('nm'), nin=document.getElementById('nin'), pend=null;
 // export de la courbe (avec curseurs et flèches) en JPEG
@@ -515,6 +545,42 @@ document.getElementById('c6').addEventListener('change',function(e){
   if(flOn){ [0,1].forEach(function(i){ on[i]=true; document.getElementById('c'+(i+1)).checked=true; }); flT0=performance.now(); }
   abar(); draw();
 });
+/* ---------- Mode « délimiter » : nd motifs (vl=1) ou périodes (vl=2), puis un code ---------- */
+var vcode=document.getElementById('vcode');
+function vbar(){
+  document.getElementById('vbar').style.display = P.vl ? 'flex' : 'none';
+  if(!P.vl) return;
+  document.getElementById('vadd').textContent = P.vl===1 ? '✏️ Délimiter ce motif' : '✏️ Délimiter cette période';
+  document.getElementById('vnb').textContent = frozen.length+' / '+P.nd;
+  document.getElementById('vadd').disabled = frozen.length>=P.nd || !(on[0]&&on[1]);
+  document.getElementById('vundo').disabled = document.getElementById('vclr').disabled = !frozen.length;
+  document.getElementById('vok').disabled = frozen.length<P.nd;
+}
+function vchange(){ vcode.value=''; vbar(); draw(); }          // toute modification efface le code
+function vcount(){                           // nombre de délimitations justes, à des endroits différents
+  if(P.type===2) return 0;
+  var T0=1/P.f, n=0, last=-1e9;
+  frozen.filter(function(f){ return Math.abs(f.t2-f.t1-T0)<=P.tol/100*T0; })
+        .map(function(f){ return f.t1; }).sort(function(a,b){ return a-b; })
+        .forEach(function(t){ if(t-last>=0.1*T0){ n++; last=t; } });
+  return n;
+}
+function vhash(s){                           // miroir de sig_code() en Python
+  var h=2166136261, A='23456789ABCDEFGHJKLMNPQRSTUVWXYZ', c='';
+  for(var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619)>>>0; }
+  for(var j=0;j<7;j++){ c+=A[h&31]; h=Math.imul(h^(h>>>13),16777619)>>>0; }
+  return c.slice(0,4)+'-'+c.slice(4);
+}
+document.getElementById('vadd').addEventListener('click',function(){
+  var t1=cur[0]*TV, t2=cur[1]*TV, k=frozen.length; if(t1===t2 || k>=P.nd) return;
+  frozen.push({t1:Math.min(t1,t2), t2:Math.max(t1,t2), lvl:k, col:FCOL[k%FCOL.length], name:(P.vl===1?'motif ':'période ')+(k+1)});
+  vchange();
+});
+document.getElementById('vundo').addEventListener('click',function(){ frozen.pop(); vchange(); });
+document.getElementById('vclr').addEventListener('click',function(){ frozen=[]; vchange(); });
+document.getElementById('vok').addEventListener('click',function(){ vcode.value=vhash('SIG|'+P.sd+'|'+P.vl+'|'+P.nd+'|'+vcount()); });
+vcode.addEventListener('focus',function(){ vcode.select(); });
+vcode.addEventListener('click',function(){ vcode.select(); });
 var nmode='arrow';
 document.getElementById('afix').addEventListener('click',function(){
   var t1=cur[0]*TV, t2=cur[1]*TV; if(t1===t2) return;
@@ -534,7 +600,7 @@ document.getElementById('nok').addEventListener('click',nameOk);
 document.getElementById('nko').addEventListener('click',nameKo);
 nin.addEventListener('keydown',function(e){ if(e.key==='Enter') nameOk(); else if(e.key==='Escape') nameKo(); });
 document.getElementById('aclr').addEventListener('click',function(){ frozen=[]; flT0=performance.now(); abar(); draw(); });
-[0,1].forEach(function(i){ document.getElementById('c'+(i+1)).addEventListener('change',function(e){ on[i]=e.target.checked; if(on[0]&&on[1]&&flOn) flT0=performance.now(); abar(); draw(); }); });
+[0,1].forEach(function(i){ document.getElementById('c'+(i+1)).addEventListener('change',function(e){ on[i]=e.target.checked; if(on[0]&&on[1]&&flOn) flT0=performance.now(); abar(); vbar(); draw(); }); });
 document.getElementById('c3').addEventListener('change',function(e){ gsOn=e.target.checked; draw(); });
 avail();
 
@@ -546,7 +612,7 @@ if(DEMO){
          ['np','np (non pér.)','sel',['0 incommensurable','1 f qui dérive','2 amorti','3 forme qui dérive']],
          ['f','f (Hz)','num'],['nper','nper (1-20)','num'],['a1','a1','num'],['a2','a2','num'],['a3','a3','num'],['a4','a4','num'],
          ['bruit','bruit (0-1)','num'],['seed','seed','num'],['grad','grad','sel',['0 non gradué','1 gradué']],
-         ['yl','yl','sel',YL],['curs','curs','sel',['0','1','2']],['gs','gs','sel',['0','1']],['zoom','zoom','sel',['0','1']],['dur','dur','sel',['0','1']],['fl','fl (si curs=2)','sel',['0','1']],['jpg','jpg','sel',['0','1']],['ruler','ruler','sel',['0 aucune','1 fixe','2 collée (zoome)']],['rp','rp (cm/période)','num']];
+         ['yl','yl','sel',YL],['curs','curs','sel',['0','1','2']],['gs','gs','sel',['0','1']],['zoom','zoom','sel',['0','1']],['dur','dur','sel',['0','1']],['fl','fl (si curs=2)','sel',['0','1']],['jpg','jpg','sel',['0','1']],['ruler','ruler','sel',['0 aucune','1 fixe','2 collée (zoome)']],['rp','rp (cm/période)','num'],['vl','vl (délimiter)','sel',['0 non','1 motifs','2 périodes']],['nd','nd (combien)','num'],['tol','tol (%)','num'],['sd','sd (graine code)','num']];
   var box=document.getElementById('dfields');
   F.forEach(function(d){
     var l=document.createElement('label'), el;
@@ -579,7 +645,7 @@ if(DEMO){
 function layout(){
   dpr=window.devicePixelRatio||1;
   W=Math.max(300, document.getElementById('wrap').clientWidth-12);
-  H=Math.max(220, window.innerHeight-12);
+  H=Math.max(220, window.innerHeight-12-(P.vl ? document.getElementById('vbar').offsetHeight : 0));
   cv.style.height=H+'px'; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
   pl={x:ML, y:MT, w:W-ML-MR, h:H-MT-(P.fl?MBF:MB)};
   draw();
