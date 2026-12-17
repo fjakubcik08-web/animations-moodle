@@ -104,7 +104,7 @@ canvas{display:block;width:100%;border-radius:10px;box-shadow:0 1px 4px rgba(0,0
 <script id="codec">
 /* p = base64url( XOR(SIG_KEY, "type=1;f=50;a1=1;...") ) */
 var SIG_KEY  = "Cahier#Signal-T1";
-var SIG_KEYS = ["type","f","a1","a2","a3","a4","nper","bruit","np","seed","grad","yl","curs","gs","zoom","dur","fl","jpg","ruler","rp","vl","nd","tol","sd"];
+var SIG_KEYS = ["type","f","a1","a2","a3","a4","nper","bruit","np","seed","grad","yl","curs","gs","zoom","dur","fl","jpg","ruler","rp","vl","nd","tol","sd","dm"];
 function decodeP(p){
   try{
     var s = p.replace(/-/g,'+').replace(/_/g,'/');
@@ -130,7 +130,7 @@ function encodeP(o){
 (function(){
 "use strict";
 /* ---------- Paramètres ---------- */
-var DEF = {type:0, f:50, a1:1, a2:0.5, a3:0.3, a4:0.2, nper:4.5, bruit:0.2, np:0, seed:0, grad:1, yl:0, curs:0, gs:0, zoom:0, dur:0, fl:0, jpg:0, ruler:0, rp:5, vl:0, nd:2, tol:6, sd:0};   // vl : 0 rien, 1 délimiter des motifs, 2 délimiter des périodes (nd fois, tol en %, sd = graine du code)
+var DEF = {type:0, f:50, a1:1, a2:0.5, a3:0.3, a4:0.2, nper:4.5, bruit:0.2, np:0, seed:0, grad:1, yl:0, curs:0, gs:0, zoom:0, dur:0, fl:0, jpg:0, ruler:0, rp:5, vl:0, nd:2, tol:6, sd:0, dm:0};   // vl : 0 rien, 1 délimiter des motifs, 2 délimiter des périodes (nd fois, tol en %, sd = graine du code, dm=1 : le code distingue un même motif simplement décalé)
 var DEMO = new URLSearchParams(location.search).get('dev')==='1';   // mode dev seulement avec ?dev=1
 var DEF0 = Object.assign({}, DEF);            // défauts réels (élève)
 if(DEMO){ DEF.curs = 2; DEF.gs = 1; DEF.zoom = 1; DEF.dur = 1; DEF.fl = 1; DEF.jpg = 1; DEF.ruler = 1; }
@@ -160,6 +160,7 @@ function init(){
   P.vl   = clamp(Math.round(P.vl),0,2);
   P.nd   = clamp(Math.round(P.nd),1,6);
   P.tol  = clamp(P.tol,0.5,30);
+  P.dm   = P.dm ? 1 : 0;
   if(P.vl){ P.curs=2; P.fl=0; }              // mode « délimiter » : curseurs obligatoires, pas de flèche libre
   P.fl   = (P.fl && P.curs===2) ? 1 : 0;
   if(Math.abs(P.a1)+Math.abs(P.a2)+Math.abs(P.a3)+Math.abs(P.a4)===0) P.a1 = 1;
@@ -557,13 +558,23 @@ function vbar(){
   document.getElementById('vok').disabled = frozen.length<P.nd;
 }
 function vchange(){ vcode.value=''; vbar(); draw(); }          // toute modification efface le code
-function vcount(){                           // nombre de délimitations justes, à des endroits différents
-  if(P.type===2) return 0;
-  var T0=1/P.f, n=0, last=-1e9;
+function vlist(){                            // débuts des délimitations justes, à des endroits différents
+  if(P.type===2) return [];
+  var T0=1/P.f, L=[], last=-1e9;
   frozen.filter(function(f){ return Math.abs(f.t2-f.t1-T0)<=P.tol/100*T0; })
         .map(function(f){ return f.t1; }).sort(function(a,b){ return a-b; })
-        .forEach(function(t){ if(t-last>=0.1*T0){ n++; last=t; } });
-  return n;
+        .forEach(function(t){ if(t-last>=0.1*T0){ L.push(t); last=t; } });
+  return L;
+}
+function vdiff(L){                           // parmi elles, combien ne sont pas la même décalée de n périodes
+  var ph=L.map(function(t){ var u=t*P.f; return u-Math.floor(u); }).sort(function(a,b){ return a-b; }), best=0;
+  ph.forEach(function(_,s){
+    var K=[];
+    for(var i=0;i<ph.length;i++){ var u=ph[(s+i)%ph.length];
+      if(K.every(function(v){ var d=Math.abs(u-v); return Math.min(d,1-d)>=0.1; })) K.push(u); }
+    best=Math.max(best,K.length);
+  });
+  return best;
 }
 function vhash(s){                           // miroir de sig_code() en Python
   var h=2166136261, A='23456789ABCDEFGHJKLMNPQRSTUVWXYZ', c='';
@@ -578,7 +589,7 @@ document.getElementById('vadd').addEventListener('click',function(){
 });
 document.getElementById('vundo').addEventListener('click',function(){ frozen.pop(); vchange(); });
 document.getElementById('vclr').addEventListener('click',function(){ frozen=[]; vchange(); });
-document.getElementById('vok').addEventListener('click',function(){ vcode.value=vhash('SIG|'+P.sd+'|'+P.vl+'|'+P.nd+'|'+vcount()); });
+document.getElementById('vok').addEventListener('click',function(){ var L=vlist(); vcode.value=vhash('SIG|'+P.sd+'|'+P.vl+'|'+P.nd+'|'+L.length+(P.dm ? '|'+vdiff(L) : '')); });
 vcode.addEventListener('focus',function(){ vcode.select(); });
 vcode.addEventListener('click',function(){ vcode.select(); });
 var nmode='arrow';
@@ -612,7 +623,7 @@ if(DEMO){
          ['np','np (non pér.)','sel',['0 incommensurable','1 f qui dérive','2 amorti','3 forme qui dérive']],
          ['f','f (Hz)','num'],['nper','nper (1-20)','num'],['a1','a1','num'],['a2','a2','num'],['a3','a3','num'],['a4','a4','num'],
          ['bruit','bruit (0-1)','num'],['seed','seed','num'],['grad','grad','sel',['0 non gradué','1 gradué']],
-         ['yl','yl','sel',YL],['curs','curs','sel',['0','1','2']],['gs','gs','sel',['0','1']],['zoom','zoom','sel',['0','1']],['dur','dur','sel',['0','1']],['fl','fl (si curs=2)','sel',['0','1']],['jpg','jpg','sel',['0','1']],['ruler','ruler','sel',['0 aucune','1 fixe','2 collée (zoome)']],['rp','rp (cm/période)','num'],['vl','vl (délimiter)','sel',['0 non','1 motifs','2 périodes']],['nd','nd (combien)','num'],['tol','tol (%)','num'],['sd','sd (graine code)','num']];
+         ['yl','yl','sel',YL],['curs','curs','sel',['0','1','2']],['gs','gs','sel',['0','1']],['zoom','zoom','sel',['0','1']],['dur','dur','sel',['0','1']],['fl','fl (si curs=2)','sel',['0','1']],['jpg','jpg','sel',['0','1']],['ruler','ruler','sel',['0 aucune','1 fixe','2 collée (zoome)']],['rp','rp (cm/période)','num'],['vl','vl (délimiter)','sel',['0 non','1 motifs','2 périodes']],['nd','nd (combien)','num'],['tol','tol (%)','num'],['sd','sd (graine code)','num'],['dm','dm (même motif)','sel',['0','1']]];
   var box=document.getElementById('dfields');
   F.forEach(function(d){
     var l=document.createElement('label'), el;
