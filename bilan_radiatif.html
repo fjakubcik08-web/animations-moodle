@@ -465,7 +465,6 @@ function draw(f,t){
   ctx.fillStyle=g; ctx.fillRect(0,YA,W,YS-YA);
   wline([[0,YA],[W,YA]],11,"#6a8cb8",2.2,3);
   ctx.fillStyle="#6a8cb8"; ctx.font=`14px ${FONT}`; ctx.textAlign="left"; ctx.textBaseline="alphabetic";
-  ctx.fillStyle="#cfd8e6"; ctx.fillText("ESPACE",470,YA-8); ctx.fillStyle="#6a8cb8"; ctx.fillText("ATMOSPHÈRE",470,YA+22);
   drawDecor(t);
   // molécules de GES (nombre ∝ absorption IR)
   const nm=Math.round(X.ep*22), rm=rng(9);
@@ -481,6 +480,16 @@ function draw(f,t){
   // nuage (taille ∝ réflexion atm)
   cloud(150,200,0.55+1.2*X.aa, X.aa*1.4);
   const geo = drawFlows(f,t);
+  // limite de l'espace : trait lumineux pointillé + étiquette
+  ctx.save(); ctx.shadowColor="rgba(120,190,255,.9)"; ctx.shadowBlur=8;
+  ctx.strokeStyle="rgba(160,210,255,.95)"; ctx.lineWidth=3; ctx.setLineDash([14,8]); ctx.lineDashOffset=-t*12;
+  ctx.beginPath(); ctx.moveTo(0,YA); ctx.lineTo(W,YA); ctx.stroke(); ctx.restore();
+  { const lx=765, lw=190, lh=26;
+    wrect(lx-lw/2,YA-lh/2,lw,lh,77,"#1f4e8c","#a0d2ff",2);
+    ctx.fillStyle="#fff"; ctx.font=`bold 15px ${FONT}`; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText("Limite de l'espace",lx,YA+1);
+    ctx.font=`13px ${FONT}`; ctx.fillStyle="#cfd8e6"; ctx.fillText("▲ ESPACE",lx,YA-26);
+    ctx.fillStyle="#3d6496"; ctx.fillText("▼ ATMOSPHÈRE",lx,YA+28); }
   // étiquettes
   const F=f.F, xa=geo.xa;
   const FL={}; geo.Fl.forEach(A=>FL[A.id]=A);
@@ -492,7 +501,7 @@ function draw(f,t){
   p=on("ra",.58);      label(p[0],p[1],"ra","Réfléchi par l'atmosphère",f.Ra,F,t,SUN);
   p=on("rs",.76);      label(p[0],p[1],"rs","Réfléchi par le sol",f.Rs,F,t,SUN);
   p=on("aa",.55);      label(p[0],p[1],"aa","Solaire absorbé par l'atm.",f.Aa,F,t,SUN);
-  p=on("win",.88);     label(p[0],p[1],"win","Rayonnement terrestre non absorbé",f.win,F,t,IR);
+  p=on("win",.94);     label(p[0],p[1],"win","Rayonnement terrestre non absorbé",f.win,F,t,IR);
   p=on("eup",.55);     label(p[0],p[1],"eup","Émis par l'atm. vers l'espace",f.eup,F,t,IR);
   label(geo.xn,geo.yn,"eat","Émis par l'atmosphère",f.E,F,t,IR);
   // étiquettes reliées par un trait
