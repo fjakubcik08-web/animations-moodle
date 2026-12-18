@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mission solaire</title>
+<style>
+:root{--ink:#2b2b2b;--paper:#fdfbf4;--blue:#2f6db5;--blue2:#e8f0fb;--sun:#f2c200;
+  --font:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);font-family:var(--font);overflow-x:hidden;overflow-y:auto}
+body{padding:8px}
+h1{font-size:clamp(17px,2.6vw,24px);margin:2px 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h1 .tag{font-size:.6em;background:var(--blue);color:#fff;padding:2px 10px;border-radius:255px 15px 225px 15px/15px 225px 15px 255px}
+#cwrap{position:relative;width:100%;border:2.5px solid var(--ink);border-radius:255px 18px 225px 18px/18px 225px 18px 255px;
+  overflow:hidden;background:#14161c;box-shadow:4px 5px 0 rgba(0,0,0,.12)}
+canvas{display:block;width:100%}
+#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button{font-family:var(--font);font-size:14px;cursor:pointer;background:#fff;color:var(--ink);border:2px solid var(--ink);
+  padding:4px 12px;border-radius:255px 12px 225px 12px/12px 225px 12px 255px;box-shadow:2px 2px 0 var(--ink);
+  transition:transform .1s,box-shadow .1s,background .2s}
+button:hover{background:var(--blue2);transform:translateY(-1px)}
+button:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--ink)}
+button.go{background:#e3262f;color:#fff;font-weight:bold;font-size:16px}
+button.on{background:var(--blue);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+.card{margin-top:10px;background:#fff;border:2px solid var(--ink);padding:8px 12px 10px;
+  border-radius:255px 15px 225px 15px/15px 225px 15px 255px;box-shadow:3px 4px 0 rgba(0,0,0,.10)}
+.card h2{font-size:16px;margin:2px 0 6px;color:var(--blue)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px dashed #bbb;padding:4px 6px;text-align:center;vertical-align:middle}
+th{color:#555;font-weight:normal}
+td input{width:110px;font-family:Consolas,monospace;font-size:13px;text-align:center;border:1.5px solid #999;
+  border-radius:5px 2px 6px 3px;padding:2px 4px;background:#fbfbfb}
+.lock{color:#aaa;letter-spacing:2px}
+.small{font-size:12px;color:#666;margin-top:4px}
+.hide{display:none!important}
+#warp{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;
+  background:repeating-linear-gradient(180deg,transparent 0 23px,rgba(255,255,255,.22) 23px 24px,transparent 24px 61px,rgba(180,210,255,.18) 61px 62px);}
+#warp::before,#warp::after{content:"";position:absolute;inset:0;
+  background:repeating-linear-gradient(90deg,transparent 0 140px,rgba(255,255,255,.55) 140px 190px,transparent 190px 420px);
+  -webkit-mask:repeating-linear-gradient(180deg,transparent 0 37px,#000 37px 39px,transparent 39px 97px);
+          mask:repeating-linear-gradient(180deg,transparent 0 37px,#000 37px 39px,transparent 39px 97px);
+  animation:streak .35s linear infinite;}
+#warp::after{animation-duration:.55s;opacity:.6;-webkit-mask-position:0 50px;mask-position:0 50px;}
+@keyframes streak{from{background-position:0 0}to{background-position:-420px 0}}
+#cwrap.fly #warp{opacity:1;}
+#cwrap.fly{animation:shake .09s linear infinite;}
+@keyframes shake{0%{transform:translate(0,0)}25%{transform:translate(2px,-1.5px)}50%{transform:translate(-1.5px,2px)}75%{transform:translate(1.5px,1px)}100%{transform:translate(0,0)}}
+#cv{transition:transform .35s cubic-bezier(.3,1.5,.5,1);}
+#cwrap.fly #cv{transform:rotate(-5deg) scale(1.12);}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;}
+#flash.go{animation:flash .45s ease-out;}
+@keyframes flash{0%{opacity:.75}100%{opacity:0}}
+.boom{position:absolute;width:150px;height:110px;margin:-55px 0 0 -75px;pointer-events:none;opacity:0;
+  display:flex;align-items:center;justify-content:center;font-family:var(--font);font-size:30px;color:#222;background:#FFD23F;
+  clip-path:polygon(50% 0,60% 28%,88% 8%,74% 38%,100% 46%,74% 58%,92% 90%,60% 72%,50% 100%,40% 72%,8% 92%,26% 58%,0 46%,26% 38%,12% 8%,40% 28%);}
+.boom.go{animation:bim .9s cubic-bezier(.2,1.6,.4,1) forwards;}
+@keyframes bim{0%{opacity:0;transform:scale(.1) rotate(-30deg)}25%{opacity:1;transform:scale(1.15) rotate(8deg)}45%{transform:scale(.95) rotate(-4deg)}75%{opacity:1;transform:scale(1) rotate(0)}100%{opacity:0;transform:scale(1.25) rotate(0)}}
+</style>
+</head>
+<body>
+<h1><span id="ti">Mission solaire</span> <span class="tag" id="nv">Vaisseau</span></h1>
+<div id="cwrap"><canvas id="cv"></canvas><div id="warp"></div><div id="flash"></div><div id="bim" class="boom"></div><div id="bim2" class="boom"></div></div>
+<div id="bar"></div>
+<div class="card">
+  <h2>📓 Journal de bord</h2>
+  <table id="jb"></table>
+  <div class="small">Valeurs à copier : clique dans une case puis Ctrl+C (notation calculatrice, 1.5E11 = 1,5×10¹¹).</div>
+</div>
+
+<script>
+"use strict";
+/* ============ Paramètres (JSON -> XOR -> base64url dans ?p=) ============
+   ti : titre ; nv : nom du vaisseau ; P : puissance du Soleil (W, non affichée par défaut)
+   st : escales [{n: nom, d: distance au Soleil (m), R: rayon de la planète (m)}]
+   S : surface des panneaux solaires du vaisseau (m²) ; Pm : puissance électrique minimale dont le vaisseau a besoin (W)
+   sp : 1 = afficher P dans le journal ; move : 0 = escales toutes ouvertes d'emblée */
+const KEY="PBayle-Mission#Sol";
+function decodeP(s){
+  try{ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='=';
+    const b=atob(s),k=new TextEncoder().encode(KEY),u=new Uint8Array(b.length);
+    for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i)^k[i%k.length];
+    return JSON.parse(new TextDecoder().decode(u)); }catch(e){ return {}; }
+}
+const qs=new URLSearchParams(location.search);
+const P=Object.assign({ti:"Mission solaire",nv:"Pierre-Bayle 1",P:3.826e26,sp:1,move:1,S:120,Pm:60000,
+  st:[{n:"Vénus",d:1.08e11,R:6.05e6},{n:"Mars",d:2.28e11,R:3.39e6},{n:"Jupiter",d:7.78e11,R:6.99e7}]},
+  qs.get("p")?decodeP(qs.get("p")):{});
+document.getElementById("ti").textContent=P.ti; document.getElementById("nv").textContent="🚀 "+P.nv;
+
+/* ============ Outils de dessin XKCD ============ */
+const cv=document.getElementById("cv"),ctx=cv.getContext("2d");
+const FONT="'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
+const W=1000,H=600; let sc=1;
+function resize(){ const w=cv.parentElement.clientWidth,d=window.devicePixelRatio||1;
+  cv.width=Math.round(w*d); cv.height=Math.round(w*H/W*d); cv.style.height=(w*H/W)+"px"; sc=w/W*d; }
+window.addEventListener("resize",resize); resize();
+function rng(seed){ return function(){ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed);
+  t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function wob(pts,seed,amp=1.5){ const r=rng(seed),out=[];
+  for(let i=0;i<pts.length-1;i++){ const [x0,y0]=pts[i],[x1,y1]=pts[i+1],L=Math.hypot(x1-x0,y1-y0)||1,n=Math.max(2,Math.round(L/18)),nx=-(y1-y0)/L,ny=(x1-x0)/L;
+    for(let j=0;j<n;j++){ const t=j/n,a=(j===0&&i===0)?0:(r()-.5)*2*amp; out.push([x0+(x1-x0)*t+nx*a,y0+(y1-y0)*t+ny*a]); } }
+  out.push(pts[pts.length-1]); return out; }
+function path(p){ ctx.beginPath(); ctx.moveTo(p[0][0],p[0][1]); for(let i=1;i<p.length;i++) ctx.lineTo(p[i][0],p[i][1]); }
+function wpoly(p,seed,fill,stroke,lw=2,amp=1.2){ path(wob(p.concat([p[0]]),seed,amp)); ctx.closePath();
+  if(fill){ctx.fillStyle=fill;ctx.fill();} if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.lineJoin="round";ctx.stroke();} }
+function wline(p,seed,col,lw,amp=1.2,dash){ ctx.save(); if(dash) ctx.setLineDash(dash); path(wob(p,seed,amp)); ctx.strokeStyle=col; ctx.lineWidth=lw; ctx.lineCap="round"; ctx.stroke(); ctx.restore(); }
+function halo(x,y,R,a,cIn="255,252,220",cMid="255,205,40"){ if(a<=0) return;
+  const g=ctx.createRadialGradient(x,y,0,x,y,R); g.addColorStop(0,`rgba(${cIn},${a})`); g.addColorStop(.45,`rgba(${cMid},${a*.55})`); g.addColorStop(1,`rgba(${cMid},0)`);
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,R,0,7); ctx.fill(); }
+function tag(x,y,txt,col="#1f4e8c",size=16,seed=3,bg="rgba(255,255,255,.94)"){
+  ctx.font=`bold ${size}px ${FONT}`; const ls=txt.split("\n"), w=Math.max(...ls.map(l=>ctx.measureText(l).width))+18, h=ls.length*(size+5)+10;
+  wpoly([[x-w/2,y-h/2],[x+w/2,y-h/2],[x+w/2,y+h/2],[x-w/2,y+h/2]],seed,bg,col,2);
+  ctx.fillStyle=col; ctx.textAlign="center"; ctx.textBaseline="middle"; ls.forEach((l,i)=>ctx.fillText(l,x,y-h/2+5+(size+5)*(i+.5))); }
+const STARS=(()=>{ const r=rng(9); return Array.from({length:200},()=>({x:r()*W,y:r()*H,m:.4+r()*1.4,p:r()*6})); })();
+function space(t,streak=0){ ctx.fillStyle="#14161c"; ctx.fillRect(0,0,W,H);
+  for(const s of STARS){ const a=.3+.6*Math.abs(Math.sin(t*.7+s.p));
+    if(streak>0){ ctx.strokeStyle=`rgba(255,255,255,${a})`; ctx.lineWidth=s.m; ctx.beginPath(); ctx.moveTo(s.x,s.y); ctx.lineTo(s.x-streak*40*s.m,s.y); ctx.stroke(); }
+    else { ctx.fillStyle=`rgba(255,255,255,${a})`; ctx.beginPath(); ctx.arc(s.x,s.y,s.m,0,7); ctx.fill(); } } }
+
+/* ============ Formats ============ */
+const SUPS={"-":"⁻","0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹"};
+function sci(x){ if(!isFinite(x)) return "?"; if(x===0) return "0"; const e=Math.floor(Math.log10(Math.abs(x))), m=x/10**e;
+  if(e>=-2&&e<=4) return (+x.toPrecision(3)).toLocaleString("fr-FR");
+  return (+m.toFixed(2)).toString().replace(".",",")+"×10"+String(e).split("").map(c=>SUPS[c]).join(""); }
+function calc(x){ const e=Math.floor(Math.log10(Math.abs(x))); if(e>=-2&&e<=4) return String(+x.toPrecision(3));
+  return String(+(x/10**e).toFixed(2))+"E"+e; }
+
+/* ============ Planètes ============ */
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const LOOK={mercure:["#a7a7a7","#7d7d7d"],venus:["#e8c37a","#c99a4a"],terre:["#3a7cc2","#5c9a4e"],mars:["#c65a2e","#8e3a1c"],
+  jupiter:["#d9b48b","#a8744a"],saturne:["#e3c88f","#b99a5c"],uranus:["#9fe3e8","#78c3cc"],neptune:["#4b70dd","#2f4fae"],pluton:["#c9b29b","#9c8670"],ceres:["#9a9a9a","#777"]};
+function look(n){ const k=norm(n); for(const key in LOOK) if(k.includes(key)) return [key,...LOOK[key]];
+  let h=0; for(const c of k) h=(h*31+c.charCodeAt(0))%360; return ["autre",`hsl(${h},55%,60%)`,`hsl(${(h+30)%360},45%,40%)`]; }
+function planet(x,y,r,n,t,seed=1){
+  const [k,c1,c2]=look(n), rr=rng(seed+n.length*13);
+  if(k==="saturne"){ ctx.strokeStyle="#d9c08a"; ctx.lineWidth=Math.max(2,r*.12); ctx.beginPath(); ctx.ellipse(x,y,r*1.9,r*.5,-.3,Math.PI,2*Math.PI); ctx.stroke(); }
+  ctx.save(); ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.clip(); ctx.fillStyle=c1; ctx.fillRect(x-r,y-r,2*r,2*r);
+  if(k==="jupiter"||k==="saturne"){ for(let i=-4;i<=4;i++){ ctx.fillStyle=i%2?c2:"rgba(255,255,255,.18)"; ctx.fillRect(x-r,y+i*r*.22-r*.06,2*r,r*.12); } }
+  else for(let i=0;i<6;i++){ ctx.fillStyle=k==="terre"?c2:"rgba(0,0,0,.18)"; ctx.beginPath(); ctx.ellipse(x+(rr()-.5)*1.4*r+((t*r*.05)%r),y+(rr()-.5)*1.4*r,r*(.12+.25*rr()),r*(.1+.2*rr()),i,0,7); ctx.fill(); }
+  const g=ctx.createLinearGradient(x-r,y,x+r,y); g.addColorStop(0,"rgba(0,0,15,0)"); g.addColorStop(.55,"rgba(0,0,15,.1)"); g.addColorStop(1,"rgba(0,0,15,.7)");
+  ctx.fillStyle=g; ctx.fillRect(x-r,y-r,2*r,2*r); ctx.restore();
+  ctx.strokeStyle="rgba(230,235,255,.85)"; ctx.lineWidth=Math.max(1.5,r/40); ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.stroke();
+  if(k==="saturne"){ ctx.strokeStyle="#d9c08a"; ctx.lineWidth=Math.max(2,r*.12); ctx.beginPath(); ctx.ellipse(x,y,r*1.9,r*.5,-.3,0,Math.PI); ctx.stroke(); }
+}
+function sun(x,y,r,t){ halo(x,y,r*3,.9,"255,250,225","255,170,40");
+  ctx.save(); ctx.translate(x,y); ctx.rotate(t*.12); ctx.strokeStyle="#e0a200"; ctx.lineWidth=3;
+  for(let i=0;i<14;i++){ ctx.rotate(Math.PI/7); ctx.beginPath(); ctx.moveTo(r*1.08,0); ctx.lineTo(r*(1.32+.08*Math.sin(t*3+i)),0); ctx.stroke(); }
+  ctx.restore(); ctx.fillStyle="#ffdd33"; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); ctx.strokeStyle="#b38a00"; ctx.lineWidth=2.5; ctx.stroke(); }
+function ship(x,y,s,ang,t,flame=0,panels=0){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(ang); ctx.scale(s,s);
+  if(panels>0){ for(const sg of [-1,1]){ ctx.save(); ctx.translate(-6,sg*14); 
+      const L=46*panels; wpoly([[-14,sg*2],[14,sg*2],[14,sg*(2+L)],[-14,sg*(2+L)]],30+sg,"#2f5fa8","#cfe0ff",1.5,.6);
+      ctx.strokeStyle="rgba(200,220,255,.7)"; ctx.lineWidth=1; for(let k=1;k<4;k++){ ctx.beginPath(); ctx.moveTo(-14,sg*(2+L*k/4)); ctx.lineTo(14,sg*(2+L*k/4)); ctx.stroke(); }
+      ctx.beginPath(); ctx.moveTo(0,sg*2); ctx.lineTo(0,sg*(2+L)); ctx.stroke(); ctx.restore(); } }
+  if(flame>0){ const f=flame*(18+8*Math.sin(t*40)); halo(-34-f*.4,0,18+f*.6,.8,"255,240,200","255,120,40");
+    wpoly([[-28,-7],[-28-f,0],[-28,7]],5,"#ff8c2a","#ffd45a",2,.8); }
+  wpoly([[-28,-12],[16,-12],[38,0],[16,12],[-28,12]],7,"#f2f2f2",ctx.strokeStyle="#2b2b2b",2.5,.7);
+  wpoly([[-28,-12],[-40,-22],[-20,-12]],8,"#e3262f","#2b2b2b",2,.5); wpoly([[-28,12],[-40,22],[-20,12]],9,"#e3262f","#2b2b2b",2,.5);
+  ctx.fillStyle="#8fd3ff"; ctx.strokeStyle="#2b2b2b"; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(8,0,6,0,7); ctx.fill(); ctx.stroke();
+  ctx.restore(); }
+
+/* ============ Carte de mission ============ */
+const N=P.st.length, SUNP={x:60,y:320};
+const ld=P.st.map(s=>Math.log10(s.d)), lmin=Math.min(...ld), lmax=Math.max(...ld);
+const ORB=P.st.map((s,i)=>{ const rad=150+(lmax>lmin?(ld[i]-lmin)/(lmax-lmin):.5)*720, a=[-.32,.28,-.12,.2,-.25,.1][i%6];
+  return {rad,x:SUNP.x+rad*Math.cos(a),y:SUNP.y+rad*Math.sin(a),pr:Math.max(9,Math.min(22,6+Math.log10(s.R)*2-8))}; });
+const BASE={x:150,y:540};
+function drawMap(t,shipPos,flame,noShip){
+  space(t); sun(SUNP.x,SUNP.y,48,t);
+  ORB.forEach((o,i)=>{ ctx.strokeStyle="rgba(170,190,230,.35)"; ctx.lineWidth=1.5; ctx.setLineDash([6,8]);
+    ctx.beginPath(); ctx.arc(SUNP.x,SUNP.y,o.rad,-.7,.7); ctx.stroke(); ctx.setLineDash([]);
+    planet(o.x,o.y,o.pr,P.st[i].n,t,i);
+    ctx.fillStyle=VIS[i]?"#bfe0ff":"#7f8aa0"; ctx.font=`bold 15px ${FONT}`; ctx.textAlign="center";
+    ctx.fillText(`${i+1}. ${P.st[i].n}`,o.x,o.y+o.pr+20); });
+  // route
+  const pts=[[BASE.x,BASE.y],...ORB.map(o=>[o.x,o.y])];
+  for(let i=0;i<pts.length-1;i++) wline([pts[i],pts[i+1]],70+i,i<cur?"rgba(255,215,90,.7)":"rgba(255,255,255,.25)",2,1.2,[4,8]);
+  ctx.fillStyle="#9fb0c8"; ctx.font=`14px ${FONT}`; ctx.textAlign="center"; ctx.fillText("départ",BASE.x,BASE.y+30);
+  if(!noShip) ship(shipPos.x,shipPos.y,.9,shipPos.a,t,flame,0);
+  tag(500,34,cur<N?`Prochaine escale : ${P.st[cur].n}`:"Mission terminée : toutes les escales sont faites !","#7a5a00",17,11,"rgba(255,248,220,.95)");
+}
+
+/* ============ Escale ============ */
+function drawStop(i,t){
+  const s=P.st[i]; space(t);
+  const px=720,py=330, pr=Math.max(45,Math.min(150,25+(Math.log10(s.R)-6)*70)), sx=-240,sy=330, rad=px-sx;
+  // sphère de lumière de rayon d
+  ctx.strokeStyle="rgba(255,215,90,.55)"; ctx.lineWidth=2.5; ctx.setLineDash([12,10]);
+  ctx.beginPath(); ctx.arc(sx,sy,rad,-.55,.55); ctx.stroke(); ctx.setLineDash([]);
+  // rayons et halos
+  for(let k=-8;k<=8;k++){ const a=k*.06, x0=sx+300*Math.cos(a), y0=sy+300*Math.sin(a), x1=sx+(rad+400)*Math.cos(a), y1=sy+(rad+400)*Math.sin(a);
+    ctx.strokeStyle="rgba(255,215,60,.25)"; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
+    const u=((t*.2+k*.137)%1+1)%1; halo(x0+(x1-x0)*u,y0+(y1-y0)*u,12,.8*Math.sin(Math.PI*u)); }
+  sun(sx,sy,260,t);
+  // distance d
+  wline([[20,560],[px,560]],41,"#cfd8e6",2,1); ctx.fillStyle="#cfd8e6";
+  ctx.beginPath(); ctx.moveTo(px,560); ctx.lineTo(px-14,553); ctx.lineTo(px-14,567); ctx.fill();
+  ctx.font=`bold 18px ${FONT}`; ctx.textAlign="center"; ctx.fillText(`d = ${sci(s.d)} m  (jusqu'au Soleil)`,360,546);
+  // planète + rayon R
+  planet(px,py,pr,s.n,t,i);
+  wline([[px,py],[px,py-pr]],51,"#fff",2.5,.6); ctx.fillStyle="#fff"; ctx.textAlign="left"; ctx.font=`bold 17px ${FONT}`;
+  ctx.fillText(`R = ${sci(s.R)} m`,px+8,py-pr/2);
+  // vaisseau, panneaux déployés
+  const shx=430, shy=170+8*Math.sin(t*1.3);
+  ship(shx,shy,1.25,0,t,0,1);
+  tag(shx,shy+105,`panneaux solaires : S = ${sci(P.S)} m²`,"#1f4e8c",15,21);
+  ctx.fillStyle="rgba(255,226,120,.9)"; ctx.font=`15px ${FONT}`; ctx.textAlign="center";
+  ctx.fillText("sphère de rayon d",sx+rad*Math.cos(-.27)+80,sy+rad*Math.sin(-.27)+20);
+  tag(500,34,`Escale ${i+1} / ${N} : ${s.n}`,"#7a5a00",19,13,"rgba(255,248,220,.95)");
+}
+
+/* ============ Effets de vol (comme « De la Terre à la Lune ») ============ */
+const wrapEl=document.getElementById("cwrap"), flashEl=document.getElementById("flash"), bimEl=document.getElementById("bim"), bim2El=document.getElementById("bim2");
+const BOOMS=[["BIM !","#FFD23F","#222"],["KAPOW !","#FFD23F","#222"],["ZBAM !","#7DB8FF","#0c2a55"],["BOUM !","#F0997B","#222"]];
+const WHOOSH=[["WHOOSH !","#E24B4A","#fff"],["VROOOM !","#534AB7","#fff"],["ZOOOM !","#E24B4A","#fff"]];
+let SMOKE=[];
+function retrig(el){ el.classList.remove("go"); void el.offsetWidth; el.classList.add("go"); }
+function bubble(el,list,x,y){                    // x, y en coordonnées du dessin (1000 x 600)
+  const c=list[Math.floor(Math.random()*list.length)], f=cv.clientWidth/W;
+  el.textContent=c[0]; el.style.background=c[1]; el.style.color=c[2];
+  const bw=Math.max(150,c[0].length*24), bh=Math.round(bw*.62);
+  el.style.fontSize=c[0].length>8?"23px":""; el.style.width=bw+"px"; el.style.height=bh+"px";
+  el.style.marginLeft=(-bw/2)+"px"; el.style.marginTop=(-bh/2)+"px";
+  el.style.left=Math.max(bw/2+6,Math.min(cv.clientWidth-bw/2-6,x*f))+"px"; el.style.top=Math.max(bh/2+6,y*f)+"px"; retrig(el);
+}
+
+/* ============ Logique de mission ============ */
+let cur=0, mode="map", fly=null, view=-1;
+const VIS=P.st.map(()=>!P.move);
+if(!P.move) cur=N;
+const bar=document.getElementById("bar");
+function buildBar(){
+  bar.innerHTML="";
+  const go=document.createElement("button"); go.className="go";
+  go.textContent=cur<N?`🚀 Décoller vers ${P.st[cur].n}`:"🏁 Mission terminée"; go.disabled=cur>=N||!!fly;
+  go.onclick=()=>{ if(cur>=N||fly) return; mode="map"; view=-1; fly={i:cur,t0:performance.now()/1000};
+    wrapEl.classList.add("fly"); retrig(flashEl); const p=shipAt(); bubble(bim2El,WHOOSH,p.x+90,p.y-80); buildBar(); };
+  bar.appendChild(go);
+  const m=document.createElement("button"); m.textContent="🗺 Carte"; m.className=mode==="map"?"on":""; m.onclick=()=>{ mode="map"; view=-1; buildBar(); }; bar.appendChild(m);
+  P.st.forEach((s,i)=>{ const b=document.createElement("button"); b.textContent=`${i+1}. ${s.n}`; b.disabled=!VIS[i];
+    b.className=mode==="stop"&&view===i?"on":""; b.onclick=()=>{ mode="stop"; view=i; buildBar(); }; bar.appendChild(b); });
+  if(P.move){ const r=document.createElement("button"); r.textContent="↺ Recommencer la mission"; r.disabled=!!fly;
+    r.onclick=()=>{ if(fly) return; cur=0; VIS.fill(false); mode="map"; view=-1; buildBar(); buildJB(); }; bar.appendChild(r); }
+}
+function buildJB(){
+  const jb=document.getElementById("jb");
+  const inp=x=>`<input readonly value="${calc(x)}">`;
+  let h=`<tr><td colspan="3" style="text-align:left">🚀 <b>${P.nv}</b> — panneaux solaires : S = ${inp(P.S)} m² ; besoin minimal des systèmes : ${inp(P.Pm)} W</td></tr>`;
+  if(P.sp) h+=`<tr><td colspan="3" style="text-align:left">☀️ Puissance émise par le Soleil : P = ${inp(P.P)} W</td></tr>`;
+  h+=`<tr><th>Escale</th><th>Distance au Soleil d (m)</th><th>Rayon de la planète R (m)</th></tr>`;
+  P.st.forEach((s,i)=>{ const v=VIS[i];
+    const c=x=>v?`<input readonly value="${calc(x)}">`:`<span class="lock">🔒 ???</span>`;
+    h+=`<tr><td><b>${i+1}. ${v?s.n:"?"}</b></td><td>${c(s.d)}</td><td>${c(s.R)}</td></tr>`; });
+  jb.innerHTML=h; jb.querySelectorAll("input").forEach(el=>{ el.addEventListener("focus",()=>el.select()); el.addEventListener("click",()=>el.select()); });
+}
+const ease=u=>u<.5?2*u*u:1-2*(1-u)*(1-u);
+function shipAt(){ const p=cur===0?BASE:ORB[cur-1]; return {x:p.x+(cur===0?0:-30),y:p.y-(cur===0?0:30),a:-.2}; }
+function loop(){
+  const now=performance.now()/1000, t=now;
+  ctx.setTransform(sc,0,0,sc,0,0);
+  if(fly){
+    const u=Math.min(1,(now-fly.t0)/2.8), a=cur===0?BASE:ORB[cur-1], b=ORB[fly.i];
+    const ax=a.x+(cur===0?0:-30), ay=a.y-(cur===0?0:30), bx=b.x-30, by=b.y-30, e=ease(Math.min(1,u/.75));
+    // position de la fusée (aller en douceur) et caméra : zoom éclair sur la fusée, gros plan qui la suit, cadrage final sur la planète
+    const e3=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+    const x=ax+(bx-ax)*e3, y=ay+(by-ay)*e3, ang=Math.atan2(by-ay,bx-ax);
+    const ZF=4.2, ZE=7;
+    let k,cx,cy,v;
+    if(u<.15){ v=1-Math.pow(1-u/.15,3); k=Math.exp(Math.log(ZF)*v); cx=W/2+(x-W/2)*v; cy=H/2+(y-H/2)*v; }
+    else if(u<.88){ k=ZF; cx=x; cy=y; }
+    else { v=1-Math.pow(1-(u-.88)/.12,3); k=Math.exp(Math.log(ZF)+(Math.log(ZE)-Math.log(ZF))*v); cx=x+(b.x-x)*v; cy=y+(b.y-y)*v; }
+    if(Math.random()<.9) SMOKE.push({x:x-Math.cos(ang)*28,y:y-Math.sin(ang)*28,t:now,r:2+Math.random()*3,dx:(Math.random()-.5)*6,dy:(Math.random()-.5)*6});
+    ctx.save(); ctx.translate(W/2,H/2); ctx.scale(k,k); ctx.translate(-cx,-cy);
+    drawMap(t,{x,y,a:ang},1,true);
+    SMOKE=SMOKE.filter(p=>now-p.t<1.2);
+    for(const p of SMOKE){ const a=(now-p.t)/1.2; ctx.fillStyle=`rgba(230,230,240,${(.5*(1-a)).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(p.x+p.dx*a*3,p.y+p.dy*a*3,p.r*(1+a*2.5),0,7); ctx.fill(); }
+    ship(x,y,.9,ang,t,1.6,0);
+    ctx.restore();
+    if(u>=1){ VIS[fly.i]=true; cur=fly.i+1; mode="stop"; view=fly.i; fly=null; SMOKE=[]; wrapEl.classList.remove("fly"); retrig(flashEl); bubble(bimEl,BOOMS,W*.72,H*.35); buildBar(); buildJB(); }
+  } else if(mode==="stop"&&view>=0) drawStop(view,t);
+  else { const p=shipAt(); drawMap(t,{x:p.x,y:p.y+4*Math.sin(t*1.5),a:p.a},0); }
+  requestAnimationFrame(loop);
+}
+buildBar(); buildJB(); requestAnimationFrame(loop);
+window.__mission={P,get cur(){return cur;},get mode(){return mode;}};
+</script>
+</body>
+</html>
