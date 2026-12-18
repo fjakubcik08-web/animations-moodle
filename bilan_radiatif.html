@@ -326,7 +326,7 @@ function buildFlows(f,t){
   const wd = v=>widthOf(v);
   const S0=[48,42], G=[240,YS]; const dx=G[0]-S0[0], dy=G[1]-S0[1], L=Math.hypot(dx,dy), ux=dx/L, uy=dy/L, nx=-uy, ny=ux;
   const P=s=>[S0[0]+dx*s, S0[1]+dy*s];
-  const wF=wd(f.F), wB=wd(f.F-f.Ra), wRa=wd(f.Ra), wAa=wd(f.Aa);
+  const wF=wd(f.F), wB=wd(f.F-f.Ra), wRa=wd(f.Ra), wAa=wd(f.Aa), wTr=wd(f.T), wRs=wd(f.Rs);
   const s1=.36, s2=.53;
   const off=(p,o)=>[p[0]-nx*o, p[1]-ny*o];
   // foyer atmosphérique et bande à 2 étages (solaire 67 au-dessus, IR 350 en dessous)
@@ -337,7 +337,9 @@ function buildFlows(f,t){
   const hl=Math.min(40,14+wTot*.4), tip=xn-74, xe=tip-hl;
   const pY=off(P(s2-.04),(wB-wAa)/2);
   const Fl=[
-    {id:"rs",  hk:"rs",  g:0, v:f.Rs, t:"sun", pts:ln([252,YS-2],[450,14]), head:true},
+    {id:"rs",  hk:"rs",  g:1, v:f.Rs, t:"sun", pts:(()=>{ // rebond : naît dans le faisceau, touche le sol, repart
+        const a=off(P(.86),(wTr-wRs)/2), b=[G[0]+(wTr-wRs)/2*.8+4, YS-3];
+        return [a,b].concat(qb(b,[b[0]+18,YS-40],[b[0]+40,YS-90],8).slice(1)).concat([[455,14]]); })(), head:true},
     {id:"inc", hk:"inc", g:1, v:f.F, t:"sun", pts:ln(P(.07),P(s1+.01)), head:false},
     {id:"mid", hk:"",    g:1, v:f.F-f.Ra, t:"sun", pts:ln(P(s1-.005),P(s2+.01)), head:false},
     {id:"trs", hk:"sab", g:1, v:f.T, t:"sun", pts:ln(P(s2-.005),G), head:true},
