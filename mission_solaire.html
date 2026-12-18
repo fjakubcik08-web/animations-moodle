@@ -49,6 +49,10 @@ td input{width:110px;font-family:Consolas,monospace;font-size:13px;text-align:ce
 @keyframes shake{0%{transform:translate(0,0)}25%{transform:translate(2px,-1.5px)}50%{transform:translate(-1.5px,2px)}75%{transform:translate(1.5px,1px)}100%{transform:translate(0,0)}}
 #cv{transition:transform .35s cubic-bezier(.3,1.5,.5,1);}
 #cwrap.fly #cv{transform:rotate(-5deg) scale(1.12);}
+#startBtn{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);font-size:clamp(15px,2.4vw,22px);font-weight:bold;
+  background:#e3262f;color:#fff;padding:8px 22px;box-shadow:4px 4px 0 #111;animation:pulse 1.4s ease-in-out infinite}
+#startBtn:hover{background:#ff3b44}
+@keyframes pulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.06)}}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;}
 #flash.go{animation:flash .45s ease-out;}
 @keyframes flash{0%{opacity:.75}100%{opacity:0}}
@@ -61,7 +65,7 @@ td input{width:110px;font-family:Consolas,monospace;font-size:13px;text-align:ce
 </head>
 <body>
 <h1><span id="ti">Mission solaire</span> <span class="tag" id="nv">Vaisseau</span></h1>
-<div id="cwrap"><canvas id="cv"></canvas><div id="warp"></div><div id="flash"></div><div id="bim" class="boom"></div><div id="bim2" class="boom"></div></div>
+<div id="cwrap"><canvas id="cv"></canvas><div id="warp"></div><div id="flash"></div><div id="bim" class="boom"></div><div id="bim2" class="boom"></div><button id="startBtn" class="hide">🚀 Démarrer la mission</button></div>
 <div id="bar"></div>
 <div class="card">
   <h2>📓 Journal de bord</h2>
@@ -75,7 +79,7 @@ td input{width:110px;font-family:Consolas,monospace;font-size:13px;text-align:ce
    ti : titre ; nv : nom du vaisseau ; P : puissance du Soleil (W, non affichée par défaut)
    st : escales [{n: nom, d: distance au Soleil (m), R: rayon de la planète (m)}]
    S : surface des panneaux solaires du vaisseau (m²) ; Pm : puissance électrique minimale dont le vaisseau a besoin (W)
-   sr : 0 = ne pas afficher le rayon des planètes (défaut 1) ; sp : 1 = afficher P dans le journal ; move : 0 = escales toutes ouvertes d'emblée */
+   intro : 0 = pas d'écran de quai au départ (défaut 1) ; sr : 0 = ne pas afficher le rayon des planètes (défaut 1) ; sp : 1 = afficher P dans le journal ; move : 0 = escales toutes ouvertes d'emblée */
 const KEY="PBayle-Mission#Sol";
 function decodeP(s){
   try{ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='=';
@@ -84,9 +88,10 @@ function decodeP(s){
     return JSON.parse(new TextDecoder().decode(u)); }catch(e){ return {}; }
 }
 const qs=new URLSearchParams(location.search);
-const P=Object.assign({ti:"Mission solaire",nv:"Pierre-Bayle 1",P:3.826e26,sp:1,sr:1,move:1,S:120,Pm:60000,
+const P=Object.assign({ti:"Mission solaire",nv:"Pierre-Bayle 1",P:3.826e26,sp:1,sr:1,intro:1,move:1,S:120,Pm:60000,
   st:[{n:"Vénus",d:1.08e11,R:6.05e6},{n:"Mars",d:2.28e11,R:3.39e6},{n:"Jupiter",d:7.78e11,R:6.99e7}]},
   qs.get("p")?decodeP(qs.get("p")):{});
+for(const k of ["intro","sr","sp","move","S","Pm"]) if(qs.has(k)) P[k]=+qs.get(k);   // paramètres en clair prioritaires (tests)
 document.getElementById("ti").textContent=P.ti; document.getElementById("nv").textContent="🚀 "+P.nv;
 
 /* ============ Outils de dessin XKCD ============ */
@@ -227,12 +232,15 @@ function bubble(el,list,x,y){                    // x, y en coordonnées du dess
 }
 
 /* ============ Logique de mission ============ */
-let cur=0, mode="map", fly=null, view=-1;
+let cur=0, mode=(P.move&&P.intro)?"dock":"map", fly=null, view=-1, launch=null;
 const VIS=P.st.map(()=>!P.move);
 if(!P.move) cur=N;
 const bar=document.getElementById("bar");
+const startBtn=document.getElementById("startBtn");
 function buildBar(){
   bar.innerHTML="";
+  startBtn.classList.toggle("hide",mode!=="dock"||!!launch);
+  if(mode==="dock") return;
   const go=document.createElement("button"); go.className="go";
   go.textContent=cur<N?`🚀 Décoller vers ${P.st[cur].n}`:"🏁 Mission terminée"; go.disabled=cur>=N||!!fly;
   go.onclick=()=>{ if(cur>=N||fly) return; mode="map"; view=-1; fly={i:cur,t0:performance.now()/1000};
@@ -242,7 +250,7 @@ function buildBar(){
   P.st.forEach((s,i)=>{ const b=document.createElement("button"); b.textContent=`${i+1}. ${s.n}`; b.disabled=!VIS[i];
     b.className=mode==="stop"&&view===i?"on":""; b.onclick=()=>{ mode="stop"; view=i; buildBar(); }; bar.appendChild(b); });
   if(P.move){ const r=document.createElement("button"); r.textContent="↺ Recommencer la mission"; r.disabled=!!fly;
-    r.onclick=()=>{ if(fly) return; cur=0; VIS.fill(false); mode="map"; view=-1; buildBar(); buildJB(); }; bar.appendChild(r); }
+    r.onclick=()=>{ if(fly) return; cur=0; VIS.fill(false); mode=P.intro?"dock":"map"; view=-1; buildBar(); buildJB(); }; bar.appendChild(r); }
 }
 function buildJB(){
   const jb=document.getElementById("jb");
@@ -257,11 +265,77 @@ function buildJB(){
   jb.innerHTML=h; jb.querySelectorAll("input").forEach(el=>{ el.addEventListener("focus",()=>el.select()); el.addEventListener("click",()=>el.select()); });
 }
 const ease=u=>u<.5?2*u*u:1-2*(1-u)*(1-u);
+startBtn.onclick=()=>{ if(launch) return; launch={t0:performance.now()/1000}; buildBar(); };
+
+/* ============ Quai de départ ============ */
+function drawDock(t,lt){
+  space(t);
+  // planète d'origine en bas, station et quai
+  ctx.fillStyle="#2f6fb3"; ctx.beginPath(); ctx.ellipse(500,H+520,900,620,0,0,7); ctx.fill();
+  ctx.fillStyle="rgba(92,154,78,.9)"; ctx.beginPath(); ctx.ellipse(330,H-40,170,40,-.1,0,7); ctx.fill(); ctx.beginPath(); ctx.ellipse(760,H-55,120,30,.1,0,7); ctx.fill();
+  ctx.strokeStyle="rgba(160,200,255,.6)"; ctx.lineWidth=6; ctx.beginPath(); ctx.ellipse(500,H+520,906,626,0,Math.PI*1.12,Math.PI*1.88); ctx.stroke();
+  // pylône
+  wpoly([[170,440],[200,440],[200,150],[170,150]],201,"#8a93a3","#2b2b2b",2.5,1);
+  for(let y=170;y<430;y+=36){ wline([[170,y],[200,y+30]],210+y,"#2b2b2b",2,.5); wline([[200,y],[170,y+30]],230+y,"#2b2b2b",2,.5); }
+  wline([[200,240],[330,300]],250,"#2b2b2b",4,.8); wline([[200,330],[330,360]],251,"#2b2b2b",4,.8);
+  // quai
+  wpoly([[110,440],[890,440],[870,470],[130,470]],260,"#b9c0cc","#2b2b2b",3,1.2);
+  for(let x=160;x<880;x+=90) wpoly([[x,470],[x+14,470],[x+8,540],[x-6,540]],270+x,"#8a93a3","#2b2b2b",2,.8);
+  for(let k=0;k<9;k++){ const on=Math.sin(t*4+k*1.3)>0; ctx.fillStyle=on?(k%2?"#ffd23f":"#ff5a4a"):"#444"; ctx.beginPath(); ctx.arc(150+k*90,452,5,0,7); ctx.fill();
+    if(on) halo(150+k*90,452,16,.7,"255,250,220",k%2?"255,210,60":"255,90,70"); }
+  // panneau du quai
+  wpoly([[40,70],[300,70],[300,132],[40,132]],280,"#fffdf3","#2b2b2b",3,1.4);
+  ctx.fillStyle="#1f4e8c"; ctx.font=`bold 19px ${FONT}`; ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillText("QUAI DE DÉPART n°1",170,92); ctx.font=`14px ${FONT}`; ctx.fillStyle="#333"; ctx.fillText("Station orbitale Pierre-Bayle",170,116);
+  // console des systèmes de survie, loupiotes qui clignotent
+  if(lt===null||lt<1.8){
+    wpoly([[630,120],[960,120],[960,360],[630,360]],300,"rgba(20,30,50,.92)","#7DB8FF",3,1.4);
+    ctx.fillStyle="#7DB8FF"; ctx.font=`bold 18px ${FONT}`; ctx.textAlign="center"; ctx.fillText("SYSTÈMES DE SURVIE",795,145);
+    const sys=["machine à chocolat chaud","recyclage de l'air","chauffage de la cabine","éclairage et radio"];
+    sys.forEach((nm,k)=>{ const yy=180+k*32, on=Math.sin(t*(3+k)+k*2)>-.2;
+      const col=k===0?"#ffb347":"#7CFC9A"; ctx.fillStyle=on?col:"#333"; ctx.beginPath(); ctx.arc(655,yy,7,0,7); ctx.fill();
+      if(on) halo(655,yy,18,.8,"255,255,230",k===0?"255,180,70":"120,250,150");
+      ctx.fillStyle="#e8eef8"; ctx.font=`16px ${FONT}`; ctx.textAlign="left"; ctx.fillText(nm,672,yy+1); });
+    // mug de chocolat fumant
+    wpoly([[905,178],[935,178],[932,205],[908,205]],310,"#8b5a2b","#e8eef8",2,.5);
+    for(let k=0;k<3;k++){ ctx.strokeStyle=`rgba(255,255,255,${.5+.3*Math.sin(t*3+k)})`; ctx.lineWidth=2; ctx.beginPath();
+      ctx.moveTo(912+k*8,172); ctx.quadraticCurveTo(906+k*8+4*Math.sin(t*4+k),162,914+k*8,150); ctx.stroke(); }
+    ctx.fillStyle="#ffd23f"; ctx.font=`bold 17px ${FONT}`; ctx.textAlign="center";
+    ctx.fillText("Puissance nécessaire :",795,315); ctx.fillText(`P besoin = ${sci(P.Pm)} W`,795,340);
+  }
+  // vaisseau (sur le quai, puis lancement)
+  let x=440,y=285,fl=0,a=0;
+  if(lt!==null){
+    if(lt<1.8){ fl=.35+.15*Math.sin(t*30); x+=(Math.random()-.5)*2*lt; y+=(Math.random()-.5)*2*lt; }
+    else { const v=Math.min(1,(lt-1.8)/1.3), e=v*v*v; x=440+e*900; y=285-e*230; a=-.28*Math.min(1,v*3); fl=1.6; }
+  }
+  if(lt!==null&&lt>1.8){ for(let k=1;k<6;k++){ ctx.fillStyle=`rgba(230,230,240,${.4-.06*k})`; ctx.beginPath(); ctx.arc(x-60*k-20,y+18*k*.4,10+k*6,0,7); ctx.fill(); } }
+  ship(x,y,2.4,a,t,fl,1);
+  if(lt===null||lt<1.8){
+    tag(x+150,y+62,P.nv,"#e3262f",20,291,"rgba(255,255,255,.95)");
+    // flèche vers les panneaux solaires
+    tag(250,215,`Panneaux solaires : S = ${sci(P.S)} m²`,"#1f4e8c",16,295,"rgba(255,255,255,.95)");
+    ctx.strokeStyle="#ffd23f"; ctx.lineWidth=3.5; ctx.lineCap="round";
+    const bx=x-14+28*Math.sin(t*3)*0, by=y-110; wline([[340,205],[bx-20,by]],296,"#ffd23f",3.5,1);
+    ctx.fillStyle="#ffd23f"; const ang=Math.atan2(by-205,bx-20-340); ctx.beginPath(); ctx.moveTo(bx-20,by);
+    ctx.lineTo(bx-20-16*Math.cos(ang-.45),by-16*Math.sin(ang-.45)); ctx.lineTo(bx-20-16*Math.cos(ang+.45),by-16*Math.sin(ang+.45)); ctx.fill(); }
+  tag(500,40,P.ti,"#7a5a00",22,293,"rgba(255,248,220,.95)");
+  if(lt!==null&&lt<1.8){ const n=3-Math.floor(lt/.6), f=(lt%.6)/.6;
+    ctx.save(); ctx.globalAlpha=1-f*.6; ctx.font=`bold ${120+80*f}px ${FONT}`; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.lineWidth=10; ctx.strokeStyle="#111"; ctx.strokeText(n,500,170); ctx.fillStyle="#ffd23f"; ctx.fillText(n,500,170); ctx.restore(); }
+  else if(lt===null){ ctx.fillStyle="#cfe3ff"; ctx.font=`16px ${FONT}`; ctx.textAlign="center";
+    ctx.fillText("Le vaisseau est à quai. Tous les systèmes sont prêts.",795,395); }
+}
 function shipAt(){ const p=cur===0?BASE:ORB[cur-1]; return {x:p.x+(cur===0?0:-30),y:p.y-(cur===0?0:30),a:-.2}; }
 function loop(){
   const now=performance.now()/1000, t=now;
   ctx.setTransform(sc,0,0,sc,0,0);
-  if(fly){
+  if(mode==="dock"){
+    const lt=launch?now-launch.t0:null;
+    if(lt!==null&&lt>=1.8&&!wrapEl.classList.contains("fly")){ wrapEl.classList.add("fly"); retrig(flashEl); bubble(bim2El,WHOOSH,600,200); }
+    drawDock(t,lt);
+    if(lt!==null&&lt>=3.1){ wrapEl.classList.remove("fly"); retrig(flashEl); mode="map"; launch=null; buildBar(); }
+  } else if(fly){
     const u=Math.min(1,(now-fly.t0)/2.8), a=cur===0?BASE:ORB[cur-1], b=ORB[fly.i];
     const ax=a.x+(cur===0?0:-30), ay=a.y-(cur===0?0:30), bx=b.x-30, by=b.y-30, e=ease(Math.min(1,u/.75));
     // position de la fusée (aller en douceur) et caméra : zoom éclair sur la fusée, gros plan qui la suit, cadrage final sur la planète
