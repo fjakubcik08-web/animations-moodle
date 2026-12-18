@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rédaction d'un bilan de puissances</title>
+<style>
+  html,body{margin:0;padding:0;background:#fffdf6;overflow-x:hidden;overflow-y:auto;}
+  body{font-family:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;color:#222;font-size:16px;}
+  #box{max-width:760px;margin:8px auto;padding:12px 16px;background:#fff;border:3px solid #111;
+       border-radius:14px 9px 16px 8px;box-shadow:5px 5px 0 #111;}
+  h1{font-size:19px;margin:0 0 8px;color:#1f4e8c;}
+  .data{margin:4px 0 10px;padding:6px 10px;background:#eef6ea;border:2px dashed #2f6b2f;border-radius:10px 7px 11px 6px;}
+  textarea{font-family:inherit;font-size:17px;line-height:1.7;width:100%;box-sizing:border-box;min-height:130px;padding:8px 10px;
+       border:2px solid #333;border-radius:10px 7px 11px 6px;background:#fffef9;resize:vertical;}
+  textarea.ok{border-color:#2e9b4f;} textarea.ko{border-color:#c0392b;}
+  #prev{margin:6px 0 0;font-size:15px;color:#555;}
+  #prev div{min-height:1.3em;}
+  .ok-t{color:#2e9b4f;font-weight:bold;} .ko-t{color:#c0392b;font-weight:bold;}
+  .codes{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center;}
+  .lab{font-weight:bold;color:#1f4e8c;}
+  input.code{font-family:Consolas,monospace;font-size:15px;padding:5px 8px;border:2px solid #333;border-radius:8px 6px 9px 5px;
+       background:#eef3fa;color:#1f4e8c;text-align:center;width:150px;}
+  input.ok{border-color:#2e9b4f;background:#eaf8ee;} input.ko{border-color:#c0392b;background:#fdecea;}
+  .err{color:#c0392b;}
+  .keys{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px;}
+  button{font-family:inherit;font-size:15px;font-weight:bold;padding:4px 12px;cursor:pointer;color:#111;background:#ffd400;
+         border:3px solid #111;border-radius:4px;box-shadow:3px 3px 0 #111;transition:transform .08s,box-shadow .08s;}
+  button.k{background:#4fc3f7;font-size:14px;padding:3px 10px;}
+  button.ph{background:#fff3b0;font-size:14px;padding:4px 10px;}
+  button:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 #111;}
+  button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #111;}
+  #go{background:#e3262f;color:#fff;text-shadow:1px 1px 0 #111;margin-top:8px;}
+  .hint{font-size:13px;color:#777;}
+</style>
+</head>
+<body>
+<div id="box">
+  <h1 id="ti">Bilan de puissances</h1>
+  <div class="data" id="data"></div>
+  <textarea id="txt" spellcheck="false" autocomplete="off" placeholder="Rédige ton bilan comme sur ta copie : une ligne pour les puissances entrantes, une pour les puissances sortantes, puis ta conclusion…"></textarea>
+  <div id="prev"></div>
+  <div class="keys" id="phr"></div>
+  <div class="keys" id="keys"></div>
+  <div class="hint">Une ligne par bilan : « Puissances entrantes : … + … = … W/m² ». Sous la zone, tu vois ce que la machine a compris. Virgule ou point acceptés.</div>
+  <button id="go">Valider</button>
+  <div class="codes"><span class="lab">Code à recopier :</span><input type="text" class="code" id="code" readonly></div>
+</div>
+
+<script>
+"use strict";
+/* ============ Paramètres (JSON -> XOR -> base64url) ============
+   ti : titre ; lv : niveau étudié (texte) ; e : puissances entrantes attendues ; s : sortantes attendues
+   sd : graine du code ; eq : 1 bilan équilibré / 0 non (défaut : calculé avec e et s) ; fb : 1 = vert/rouge après Valider (entraînement), 0 = test ; tol : tolérance de lecture (W/m²) */
+const KEY="PBayle-RedacBilan#26";
+function decodeP(p){
+  try{p=p.replace(/-/g,'+').replace(/_/g,'/');while(p.length%4)p+='=';
+    const b=atob(p),k=new TextEncoder().encode(KEY),u=new Uint8Array(b.length);
+    for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i)^k[i%k.length];
+    return JSON.parse(new TextDecoder().decode(u));}catch(e){return {};}
+}
+const Q=new URLSearchParams(location.search);
+const P=Object.assign({ti:"Bilan de puissances au niveau du sol",lv:"le sol",e:[168,222],s:[390],sd:"demo",fb:1,tol:1},
+                      Q.get('p')?decodeP(Q.get('p')):{});
+if(Q.get('fb')!==null)P.fb=+Q.get('fb');
+const SUM=a=>a.reduce((x,y)=>x+y,0);
+if(P.eq===undefined){const se=SUM(P.e),ss=SUM(P.s);P.eq=Math.abs(se-ss)<=1+(P.e.length+P.s.length)*0.5+0.01*se?1:0;}
+
+/* ============ Hash (FNV-1a 32 bits -> base36, 6 car.) — identique à loi_refraction ============ */
+function hash6(s){let h=2166136261>>>0;
+  for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}
+  return h.toString(36).toUpperCase().padStart(6,'0').slice(0,6);}
+
+/* ============ Lecture d'une ligne ============ */
+const UNIT_RE=/w\s*(\/\s*m\s*(²|\^?\s*2)|[.·*]\s*m\s*(⁻²|\^?\s*-\s*2))/i;
+function kind(line){
+  const l=line.toLowerCase();
+  if(/entr/.test(l)||/re[çc]u/.test(l))return 'e';
+  if(/sort/.test(l)||/perdu|quitt|[ée]mis/.test(l))return 's';
+  return null;
+}
+function concl(line){        // null si ce n'est pas une conclusion, sinon 1 (équilibré) / 0 (pas équilibré) / -1 (illisible)
+  const l=line.toLowerCase().replace(/’/g,"'");
+  if(!/conclu/.test(l)&&!(/bilan/.test(l)&&/[ée]quilibr/.test(l)))return null;
+  if(/d[ée]s[ée]quilibr|n'?\s*est\s+pas|pas\s+[ée]quilibr|non\s+[ée]quilibr|n'?\s*est\s+plus/.test(l))return 0;
+  if(/[ée]quilibr/.test(l))return 1;
+  return -1;
+}
+function num(str){
+  const t=str.replace(UNIT_RE,'').replace(/\s+/g,'').replace(',','.');
+  if(!/^-?\d+(\.\d+)?$/.test(t))return null;
+  return parseFloat(t);
+}
+function parseLine(line){
+  const c=concl(line);
+  if(c!==null){ if(c<0)throw new Error('conclus : le bilan est-il équilibré ?'); return {k:'c',v:c}; }
+  let t=line.replace(/≈|≃/g,'=');
+  const j=t.indexOf(':');
+  if(j<0)throw new Error('mets « : » après le titre de la ligne');
+  const head=t.slice(0,j);t=t.slice(j+1);
+  const k=kind(head);if(!k)throw new Error('commence par « Puissances entrantes » ou « Puissances sortantes »');
+  const parts=t.split('=');
+  if(parts.length>2)throw new Error('un seul signe =');
+  const lhs=parts[0],rhs=parts.length===2?parts[1]:null;
+  const termsTxt=lhs.split('+').map(x=>x.trim());
+  if(termsTxt.some(x=>x===''))throw new Error('un « + » sans nombre');
+  const terms=termsTxt.map(num);
+  if(terms.some(x=>x===null))throw new Error('je ne lis pas un des nombres');
+  let res,unitTxt;
+  if(rhs===null){ if(terms.length>1)throw new Error('il manque « = résultat »'); res=terms[0]; unitTxt=lhs; }
+  else { res=num(rhs); if(res===null)throw new Error('le résultat doit être un nombre suivi de son unité'); unitTxt=rhs; }
+  return {k,terms,res,unit:UNIT_RE.test(unitTxt),hasEq:rhs!==null};
+}
+
+/* ============ Vérification ============ */
+function matchTerms(terms,exp){
+  if(terms.length!==exp.length)return false;
+  const used=exp.map(()=>false);
+  for(const x of terms){
+    let f=-1;for(let i=0;i<exp.length;i++){ if(!used[i]&&Math.abs(x-exp[i])<=P.tol+0.01*Math.abs(exp[i])){f=i;break;} }
+    if(f<0)return false; used[f]=true;
+  }
+  return true;
+}
+function addOk(L){ const s=L.terms.reduce((a,b)=>a+b,0); return Math.abs(s-L.res)<=0.5+1e-9; }
+
+/* ============ Interface ============ */
+const fmt=x=>String(x).replace('.',',');
+document.getElementById('ti').textContent=P.ti;
+document.getElementById('data').innerHTML='<b>Niveau étudié :</b> '+P.lv+' &nbsp;—&nbsp; écris le bilan des <b>puissances entrantes</b>, des <b>puissances sortantes</b>, puis <b>conclus</b>.';
+const TA=document.getElementById('txt'),PREV=document.getElementById('prev'),OUT=document.getElementById('code');
+OUT.addEventListener('focus',()=>OUT.select());
+const rawLines=()=>TA.value.split('\n').map(l=>l.trim()).filter(l=>l!=='');
+function prettyLine(L){
+  if(L.k==='c')return 'Conclusion : bilan '+(L.v?'équilibré':'non équilibré');
+  const t=L.terms.map(fmt).join(' + ');
+  return (L.k==='e'?'Entrantes : ':'Sortantes : ')+t+(L.hasEq?' = '+fmt(L.res):'')+(L.unit?' W/m²':(P.fb?' <span class="err">(unité ?)</span>':''));
+}
+function showPrev(res){
+  PREV.innerHTML=rawLines().map((l,i)=>{
+    let h;try{h=prettyLine(parseLine(l));}catch(e){h='<span class="err">'+e.message+'</span>';}
+    const r=res&&res[i]?' '+res[i]:'';
+    return '<div><b>'+(i+1)+')</b> '+h+r+'</div>';}).join('');
+}
+TA.addEventListener('input',()=>{showPrev();TA.classList.remove('ok','ko');OUT.classList.remove('ok','ko');});
+function insert(ins,newline){
+  const el=TA,a=el.selectionStart??el.value.length,z=el.selectionEnd??a;
+  let txt=ins;
+  if(newline){const before=el.value.slice(0,a);if(before!==''&&!before.endsWith('\n'))txt='\n'+txt;}
+  el.value=el.value.slice(0,a)+txt+el.value.slice(z);el.focus();const pos=a+txt.length;el.setSelectionRange(pos,pos);
+  el.dispatchEvent(new Event('input'));
+}
+const phr=document.getElementById('phr');
+["Puissances entrantes : ","Puissances sortantes : ","Conclusion : "].forEach(s=>{const b=document.createElement('button');b.className='ph';
+  b.textContent=s.trim();b.onclick=()=>insert(s,true);phr.appendChild(b);});
+const keys=document.getElementById('keys');
+[["+"," + "],["="," = "],["W/m²"," W/m²"],["↵ ligne suivante","\n"]].forEach(([l,s])=>{const b=document.createElement('button');
+  b.className='k';b.textContent=l;b.onclick=()=>insert(s,false);keys.appendChild(b);});
+
+/* masque : [E termes, E addition, E unité, S termes, S addition, S unité, conclusion] */
+document.getElementById('go').onclick=()=>{
+  const lines=rawLines(),mask=[0,0,0,0,0,0,0],res=[];const seen={e:false,s:false,c:false};
+  lines.forEach((l,i)=>{
+    let L;try{L=parseLine(l);}catch(e){res[i]='';return;}
+    if(seen[L.k]){res[i]=P.fb?'<span class="ko-t">✗ ligne en double</span>':'';return;}
+    seen[L.k]=true;
+    if(L.k==='c'){ const ok=L.v===P.eq; mask[6]=ok?1:0;
+      if(P.fb)res[i]='<span class="'+(ok?'ok-t':'ko-t')+'">'+(ok?'✓':'✗')+' conclusion</span>'; return; }
+    const o=L.k==='e'?0:3, exp=L.k==='e'?P.e:P.s;
+    const a=matchTerms(L.terms,exp), b=addOk(L), c=L.unit;
+    mask[o]=a?1:0; mask[o+1]=b?1:0; mask[o+2]=c?1:0;
+    if(P.fb){const tag=(ok,t)=>'<span class="'+(ok?'ok-t':'ko-t')+'">'+(ok?'✓':'✗')+' '+t+'</span>';
+      res[i]=tag(a,'puissances')+' '+tag(b,'addition')+' '+tag(c,'unité');}
+  });
+  const m=mask.join('');
+  OUT.value='B-'+hash6(P.sd+'|'+m);
+  const all=m==='1111111';
+  OUT.classList.remove('ok','ko');TA.classList.remove('ok','ko');
+  if(P.fb){OUT.classList.add(all?'ok':'ko');TA.classList.add(all?'ok':'ko');}
+  showPrev(res);
+};
+window.__redac={P,parseLine,hash6};
+</script>
+</body>
+</html>
