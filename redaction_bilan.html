@@ -173,7 +173,8 @@ document.getElementById('go').onclick=()=>{
       res[i]=tag(a,'puissances')+' '+tag(b,'addition')+' '+tag(c,'unité');}
   });
   const m=mask.join('');
-  OUT.value='B-'+hash6(P.sd+'|'+m);
+  const nok=mask.reduce((x,y)=>x+y,0);            // le code ne dépend que du NOMBRE de critères justes
+  OUT.value='B-'+hash6(P.sd+'|'+nok);
   const all=m==='1111111';
   OUT.classList.remove('ok','ko');TA.classList.remove('ok','ko');
   if(P.fb){OUT.classList.add(all?'ok':'ko');TA.classList.add(all?'ok':'ko');}
