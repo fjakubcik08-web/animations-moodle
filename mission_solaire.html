@@ -75,7 +75,7 @@ td input{width:110px;font-family:Consolas,monospace;font-size:13px;text-align:ce
    ti : titre ; nv : nom du vaisseau ; P : puissance du Soleil (W, non affichée par défaut)
    st : escales [{n: nom, d: distance au Soleil (m), R: rayon de la planète (m)}]
    S : surface des panneaux solaires du vaisseau (m²) ; Pm : puissance électrique minimale dont le vaisseau a besoin (W)
-   sp : 1 = afficher P dans le journal ; move : 0 = escales toutes ouvertes d'emblée */
+   sr : 0 = ne pas afficher le rayon des planètes (défaut 1) ; sp : 1 = afficher P dans le journal ; move : 0 = escales toutes ouvertes d'emblée */
 const KEY="PBayle-Mission#Sol";
 function decodeP(s){
   try{ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='=';
@@ -84,7 +84,7 @@ function decodeP(s){
     return JSON.parse(new TextDecoder().decode(u)); }catch(e){ return {}; }
 }
 const qs=new URLSearchParams(location.search);
-const P=Object.assign({ti:"Mission solaire",nv:"Pierre-Bayle 1",P:3.826e26,sp:1,move:1,S:120,Pm:60000,
+const P=Object.assign({ti:"Mission solaire",nv:"Pierre-Bayle 1",P:3.826e26,sp:1,sr:1,move:1,S:120,Pm:60000,
   st:[{n:"Vénus",d:1.08e11,R:6.05e6},{n:"Mars",d:2.28e11,R:3.39e6},{n:"Jupiter",d:7.78e11,R:6.99e7}]},
   qs.get("p")?decodeP(qs.get("p")):{});
 document.getElementById("ti").textContent=P.ti; document.getElementById("nv").textContent="🚀 "+P.nv;
@@ -165,7 +165,7 @@ function ship(x,y,s,ang,t,flame=0,panels=0){
 const N=P.st.length, SUNP={x:60,y:320};
 const ld=P.st.map(s=>Math.log10(s.d)), lmin=Math.min(...ld), lmax=Math.max(...ld);
 const ORB=P.st.map((s,i)=>{ const rad=150+(lmax>lmin?(ld[i]-lmin)/(lmax-lmin):.5)*720, a=[-.32,.28,-.12,.2,-.25,.1][i%6];
-  return {rad,x:SUNP.x+rad*Math.cos(a),y:SUNP.y+rad*Math.sin(a),pr:Math.max(9,Math.min(22,6+Math.log10(s.R)*2-8))}; });
+  return {rad,x:SUNP.x+rad*Math.cos(a),y:SUNP.y+rad*Math.sin(a),pr:s.R?Math.max(9,Math.min(22,6+Math.log10(s.R)*2-8)):13}; });
 const BASE={x:150,y:540};
 function drawMap(t,shipPos,flame,noShip){
   space(t); sun(SUNP.x,SUNP.y,48,t);
@@ -185,7 +185,7 @@ function drawMap(t,shipPos,flame,noShip){
 /* ============ Escale ============ */
 function drawStop(i,t){
   const s=P.st[i]; space(t);
-  const px=720,py=330, pr=Math.max(45,Math.min(150,25+(Math.log10(s.R)-6)*70)), sx=-240,sy=330, rad=px-sx;
+  const px=720,py=330, pr=s.R?Math.max(45,Math.min(150,25+(Math.log10(s.R)-6)*70)):90, sx=-240,sy=330, rad=px-sx;
   // sphère de lumière de rayon d
   ctx.strokeStyle="rgba(255,215,90,.55)"; ctx.lineWidth=2.5; ctx.setLineDash([12,10]);
   ctx.beginPath(); ctx.arc(sx,sy,rad,-.55,.55); ctx.stroke(); ctx.setLineDash([]);
@@ -200,8 +200,8 @@ function drawStop(i,t){
   ctx.font=`bold 18px ${FONT}`; ctx.textAlign="center"; ctx.fillText(`d = ${sci(s.d)} m  (jusqu'au Soleil)`,360,546);
   // planète + rayon R
   planet(px,py,pr,s.n,t,i);
-  wline([[px,py],[px,py-pr]],51,"#fff",2.5,.6); ctx.fillStyle="#fff"; ctx.textAlign="left"; ctx.font=`bold 17px ${FONT}`;
-  ctx.fillText(`R = ${sci(s.R)} m`,px+8,py-pr/2);
+  if(P.sr&&s.R){ wline([[px,py],[px,py-pr]],51,"#fff",2.5,.6); ctx.fillStyle="#fff"; ctx.textAlign="left"; ctx.font=`bold 17px ${FONT}`;
+    ctx.fillText(`R = ${sci(s.R)} m`,px+8,py-pr/2); }
   // vaisseau, panneaux déployés
   const shx=430, shy=170+8*Math.sin(t*1.3);
   ship(shx,shy,1.25,0,t,0,1);
@@ -249,10 +249,11 @@ function buildJB(){
   const inp=x=>`<input readonly value="${calc(x)}">`;
   let h=`<tr><td colspan="3" style="text-align:left">🚀 <b>${P.nv}</b> — panneaux solaires : S = ${inp(P.S)} m² ; besoin minimal des systèmes : ${inp(P.Pm)} W</td></tr>`;
   if(P.sp) h+=`<tr><td colspan="3" style="text-align:left">☀️ Puissance émise par le Soleil : P = ${inp(P.P)} W</td></tr>`;
-  h+=`<tr><th>Escale</th><th>Distance au Soleil d (m)</th><th>Rayon de la planète R (m)</th></tr>`;
+  const SR=P.sr&&P.st.every(x=>x.R);
+  h+=`<tr><th>Escale</th><th>Distance au Soleil d (m)</th>${SR?"<th>Rayon de la planète R (m)</th>":""}</tr>`;
   P.st.forEach((s,i)=>{ const v=VIS[i];
     const c=x=>v?`<input readonly value="${calc(x)}">`:`<span class="lock">🔒 ???</span>`;
-    h+=`<tr><td><b>${i+1}. ${v?s.n:"?"}</b></td><td>${c(s.d)}</td><td>${c(s.R)}</td></tr>`; });
+    h+=`<tr><td><b>${i+1}. ${v?s.n:"?"}</b></td><td>${c(s.d)}</td>${SR?`<td>${c(s.R)}</td>`:""}</tr>`; });
   jb.innerHTML=h; jb.querySelectorAll("input").forEach(el=>{ el.addEventListener("focus",()=>el.select()); el.addEventListener("click",()=>el.select()); });
 }
 const ease=u=>u<.5?2*u*u:1-2*(1-u)*(1-u);
