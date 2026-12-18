@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bilan radiatif d'une planète</title>
+<style>
+:root{
+  --ink:#2b2b2b; --paper:#fdfbf4; --blue:#2f6db5; --blue2:#e8f0fb;
+  --sun:#f2c200; --ir:#d2452d; --font:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);font-family:var(--font);overflow-x:hidden;overflow-y:auto}
+body{padding:8px}
+h1{font-size:clamp(17px,2.6vw,24px);margin:2px 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1 .tag{font-size:.6em;background:var(--blue);color:#fff;padding:2px 10px;border-radius:255px 15px 225px 15px/15px 225px 15px 255px}
+#cwrap{position:relative;width:100%;border:2.5px solid var(--ink);border-radius:255px 18px 225px 18px/18px 225px 18px 255px;overflow:hidden;background:#fff;box-shadow:4px 5px 0 rgba(0,0,0,.12)}
+canvas{display:block;width:100%}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:flex-start}
+.card{flex:1 1 300px;min-width:0;background:#fff;border:2px solid var(--ink);padding:8px 10px 10px;
+  border-radius:255px 15px 225px 15px/15px 225px 15px 255px;box-shadow:3px 4px 0 rgba(0,0,0,.10);transition:transform .25s}
+.card:hover{transform:rotate(-.35deg) translateY(-1px)}
+.card h2{font-size:16px;margin:2px 0 6px;color:var(--blue)}
+.sl{margin:7px 0 2px}
+.sl label{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}
+.sl label b{color:var(--blue);white-space:nowrap}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;margin:2px 0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border:2px solid var(--ink);border-radius:8px 3px 9px 2px;background:var(--blue2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-9px;border:2.5px solid var(--ink);border-radius:50% 45% 55% 48%;background:var(--sun);transition:transform .15s}
+input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2) rotate(15deg)}
+input[type=range]::-moz-range-track{height:6px;border:2px solid var(--ink);border-radius:8px;background:var(--blue2)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border:2.5px solid var(--ink);border-radius:50%;background:var(--sun)}
+input[type=range]:disabled::-webkit-slider-thumb{background:#ccc}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+button{font-family:var(--font);font-size:13px;cursor:pointer;background:#fff;color:var(--ink);border:2px solid var(--ink);
+  padding:3px 10px;border-radius:255px 12px 225px 12px/12px 225px 12px 255px;box-shadow:2px 2px 0 var(--ink);transition:transform .1s,box-shadow .1s,background .2s}
+button:hover{background:var(--blue2);transform:translateY(-1px)}
+button:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--ink)}
+button.main{background:var(--blue);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+td{padding:2px 3px;border-bottom:1px dashed #bbb;vertical-align:middle}
+td.n{width:100%}
+td input{width:86px;font-family:var(--font);font-size:13.5px;text-align:right;border:1.5px solid #999;border-radius:5px 2px 6px 3px;padding:1px 4px;background:#fbfbfb}
+td input.q{color:var(--ir);font-weight:bold;text-align:center;animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+.unit{color:#666;font-size:12px;white-space:nowrap}
+.status{margin-top:6px;padding:5px 8px;border:2px dashed var(--ink);border-radius:10px 4px 12px 3px;font-size:14px;transition:background .4s}
+.status.eq{background:#e3f5e1}.status.hot{background:#fde4dc}.status.cold{background:#dfeaf9}
+.small{font-size:12px;color:#555;margin-top:4px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<h1><span id="ttl">Bilan radiatif</span> <span class="tag" id="pname">Terre</span></h1>
+<div id="cwrap"><canvas id="cv"></canvas></div>
+
+<div class="row">
+  <div class="card" id="cardSl">
+    <h2>Réglages</h2>
+    <div class="btns" id="presets">
+      <button data-p="terre">🌍 Terre actuelle</button>
+      <button data-p="nues">Sans atmosphère</button>
+      <button data-p="neige">❄ Terre boule de neige</button>
+      <button data-p="rand">🎲 Planète fictive</button>
+    </div>
+    <div class="btns hide" id="decbtns"><span class="small" style="align-self:center">Décor :</span></div>
+    <div id="sliders"></div>
+    <div class="btns" id="solbtns">
+      <span class="small" style="align-self:center">Sol :</span>
+      <button data-a="0.06" data-d="ocean">Océan</button><button data-a="0.15" data-d="foret">Forêt</button>
+      <button data-a="0.35" data-d="desert">Désert</button><button data-a="0.6" data-d="banquise">Glace</button><button data-a="0.85">Neige fraîche</button>
+    </div>
+    <div class="btns">
+      <button id="play" class="main">⏸ Pause</button>
+      <button id="eqbtn">⏩ Atteindre l'équilibre</button>
+    </div>
+  </div>
+
+  <div class="card" id="cardVal">
+    <h2>Valeurs <span class="unit">(sélectionner puis Ctrl+C)</span></h2>
+    <table id="tab"></table>
+  </div>
+
+  <div class="card" id="cardBil">
+    <h2>Bilans</h2>
+    <table id="bil"></table>
+    <div class="status" id="status"></div>
+    <div class="small">Bilan = reçu − perdu. Si le bilan d'un niveau n'est pas nul, sa température évolue.</div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================== Paramètres URL (XOR + base64url) ================== */
+const KEY = "Bayle-Rad-288K";
+function decodeP(s){
+  try{
+    s = s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='=';
+    const bin = atob(s); const k = new TextEncoder().encode(KEY);
+    const b = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) b[i] = bin.charCodeAt(i) ^ k[i%k.length];
+    return JSON.parse(new TextDecoder().decode(b));
+  }catch(e){ return {}; }
+}
+const DEF = {S:1368, aa:0.225, ka:0.196, as:0.15, ep:0.897, fd:0.532, be:0,
+  sl:"SAKGEFPD", hid:"", dec:"sol", st:1, sa:1, sb:1, pct:0, move:1, nm:"Terre", ti:"Bilan radiatif"};
+const NUMK = ["S","aa","ka","as","ep","fd","be","st","sa","sb","pct","move"];
+const P = Object.assign({}, DEF);
+const qs = new URLSearchParams(location.search);
+if(qs.get("p")) Object.assign(P, decodeP(qs.get("p")));
+for(const k of Object.keys(DEF)) if(qs.has(k)) P[k] = qs.get(k);      // clair > codé
+const PP = qs.get("p") ? decodeP(qs.get("p")) : {};
+const AS_GIVEN = ("as" in PP) || qs.has("as");
+for(const k of NUMK) P[k] = Number(P[k]);
+P.hid = String(P.hid||"").split(",").map(s=>s.trim()).filter(Boolean);
+if(P.hid.includes("fat")) P.hid.push("abs");
+const HID = new Set(P.hid);
+
+/* ================== Physique ================== */
+const SIG = 5.670374e-8;
+/* décors : albédo typique du sol (appliqué si 'as' n'est pas donné) */
+const DECORS = {sol:{lab:"Plaine",as:.15}, foret:{lab:"Forêt",as:.12}, montagne:{lab:"Montagne",as:.25},
+  plage:{lab:"Plage",as:.10}, desert:{lab:"Désert",as:.35}, banquise:{lab:"Banquise",as:.60},
+  ville:{lab:"Ville",as:.12}, ocean:{lab:"Océan",as:.06}};
+if(!DECORS[P.dec]) P.dec = "sol";
+let DEC = P.dec;
+const X = {S:P.S, aa:P.aa, ka:P.ka, as:P.as, ep:P.ep, fd:P.fd, be:P.be};
+function clampX(){ X.ka = Math.min(X.ka, 1 - X.aa); }
+function solar(){
+  const F = X.S/4, Ra = X.aa*F, Aa = X.ka*F, T = F-Ra-Aa, Rs = X.as*T, Sab = T-Rs;
+  return {F,Ra,Aa,T,Rs,Sab};
+}
+function equilibrium(){
+  const s = solar();
+  const U = (s.Sab + X.fd*s.Aa) / (1 + X.be - X.fd*(X.ep + X.be));
+  return {Ts: Math.pow(U/SIG, .25), E: (X.ep + X.be)*U + s.Aa};
+}
+let st = equilibrium();          // état : Ts (K) et E (émission totale atm, W/m²)
+function fluxes(){
+  const s = solar(); const U = SIG*Math.pow(st.Ts,4), H = X.be*U;
+  const f = Object.assign({}, s);
+  f.U = U; f.H = H; f.pts = U+H; f.abs = X.ep*U; f.win = U - f.abs; f.fat = f.abs + H;
+  f.E = st.E; f.edn = X.fd*st.E; f.eup = st.E - f.edn;
+  f.out = f.Ra + f.Rs + f.win + f.eup;
+  f.alb = (f.Ra + f.Rs)/f.F;
+  f.netTOA = f.F - f.out;
+  f.inA = f.Aa + f.fat; f.netA = f.inA - st.E;
+  f.inS = f.Sab + f.edn; f.netS = f.inS - f.pts;
+  f.Ts = st.Ts;
+  f.Ta = X.ep > 0.05 ? Math.pow(st.E/(2*X.ep*SIG), .25) : NaN;
+  return f;
+}
+const CS = 4, CA = 0.6;  // inerties (s·W/m²/K et s) : temps accéléré
+function step(dt){
+  const n = 6; dt/=n;
+  for(let i=0;i<n;i++){
+    const f = fluxes();
+    st.Ts = Math.max(3, st.Ts + f.netS*dt/CS);
+    st.E  = Math.max(0, st.E + f.netA*dt/CA);
+  }
+}
+
+/* ================== Interface ================== */
+const SL = {
+  S:{k:"S", lab:"Éclairement solaire", min:100, max:3000, step:1, fmt:v=>v.toFixed(0)+" W/m²"},
+  A:{k:"aa", lab:"Réflexion par l'atmosphère (nuages, aérosols)", min:0, max:0.8, step:0.005, fmt:v=>v.toFixed(3)},
+  K:{k:"ka", lab:"Absorption du solaire par l'atmosphère", min:0, max:0.5, step:0.005, fmt:v=>v.toFixed(3)},
+  G:{k:"as", lab:"Albédo du sol (part réfléchie au sol)", min:0, max:0.95, step:0.005, fmt:v=>v.toFixed(3)},
+  E:{k:"ep", lab:"Absorption IR par l'atmosphère (effet de serre)", min:0, max:0.99, step:0.001, fmt:v=>v.toFixed(3)},
+  F:{k:"fd", lab:"Part de l'émission atmosphérique vers le sol", min:0.3, max:0.8, step:0.005, fmt:v=>v.toFixed(3)},
+  B:{k:"be", lab:"Pertes non radiatives du sol (convection, évaporation)", min:0, max:0.5, step:0.005, fmt:v=>v.toFixed(3)},
+};
+const locked = !P.move;
+const slBox = document.getElementById("sliders");
+const inputs = {};
+for(const L of P.sl.replace("P","").replace("D","")){
+  const d = SL[L]; if(!d) continue;
+  const w = document.createElement("div"); w.className="sl";
+  w.innerHTML = `<label><span>${d.lab}</span><b></b></label><input type="range" min="${d.min}" max="${d.max}" step="${d.step}">`;
+  const r = w.querySelector("input"), b = w.querySelector("b");
+  r.value = X[d.k]; r.disabled = locked;
+  r.addEventListener("input", ()=>{ X[d.k] = +r.value; clampX(); syncSliders(); });
+  inputs[d.k] = {r,b,d}; slBox.appendChild(w);
+}
+function syncSliders(){ for(const k in inputs){ const o=inputs[k]; o.r.value = X[k]; o.b.textContent = o.d.fmt(X[k]); } }
+syncSliders();
+const showP = P.sl.includes("P") && !locked;
+document.getElementById("presets").classList.toggle("hide", !showP);
+document.getElementById("solbtns").classList.toggle("hide", !("as" in inputs) || locked || P.sl.includes("D"));
+if(!Object.keys(inputs).length && !showP) document.getElementById("cardSl").querySelector("#sliders").classList.add("hide");
+document.querySelectorAll("#solbtns button").forEach(b=>b.onclick=()=>{X.as=+b.dataset.a; if(b.dataset.d) DEC=b.dataset.d; syncSliders();});
+const decBox = document.getElementById("decbtns");
+if(P.sl.includes("D") && !locked){ decBox.classList.remove("hide");
+  for(const k in DECORS){ const b=document.createElement("button"); b.textContent=DECORS[k].lab;
+    b.onclick=()=>{ DEC=k; }; decBox.appendChild(b); } }
+const PRESETS = {
+  terre:{S:1368,aa:.225,ka:.196,as:.15,ep:.897,fd:.532,be:0,nm:"Terre"},
+  nues:{S:1368,aa:0,ka:0,as:.30,ep:0,fd:.5,be:0,nm:"Terre sans atmosphère"},
+  neige:{S:1368,aa:.225,ka:.196,as:.85,ep:.897,fd:.532,be:0,nm:"Terre boule de neige"},
+};
+const NOMS = ["Zorg","Kepler-X","Tralfamador","Plouf-b","Gliese-Fred","Bayle-1"];
+document.querySelectorAll("#presets button").forEach(b=>b.onclick=()=>{
+  let p = PRESETS[b.dataset.p];
+  if(!p){ const r=(a,c)=>a+Math.random()*(c-a);
+    p={S:Math.round(r(300,2800)),aa:r(0,.5),ka:r(0,.3),as:r(.05,.8),ep:r(0,.98),fd:r(.45,.65),be:0,nm:"Planète "+NOMS[Math.floor(Math.random()*NOMS.length)]}; }
+  for(const k in X) X[k]=p[k]; clampX(); setName(p.nm); syncSliders();
+});
+function setName(n){ document.getElementById("pname").textContent = n; }
+setName(P.nm); document.getElementById("ttl").textContent = P.ti;
+
+let running = !locked;
+const playB = document.getElementById("play"), eqB = document.getElementById("eqbtn");
+playB.onclick=()=>{ running=!running; playB.textContent = running?"⏸ Pause":"▶ Reprendre"; };
+eqB.onclick=()=>{ st = equilibrium(); };
+if(locked){ document.getElementById("cardSl").classList.add("hide"); }
+
+/* tableau de valeurs */
+const ROWS = [
+  ["F","inc","Rayonnement solaire incident"],
+  ["Ra","ra","Réfléchi par l'atmosphère"],
+  ["Rs","rs","Réfléchi par la surface"],
+  ["Aa","aa","Solaire absorbé par l'atmosphère"],
+  ["Sab","sab","Solaire absorbé par le sol"],
+  ["U","u","Rayonnement émis par le sol"],
+  ["win","win","Rayonnement terrestre non absorbé (vers l'espace)"],
+  ["abs","abs","Rayonnement terrestre absorbé par l'atmosphère"],
+  ["E","eat","Rayonnement total émis par l'atmosphère"],
+  ["edn","edn","Émis par l'atmosphère vers le sol"],
+  ["eup","eup","Émis par l'atmosphère vers l'espace"],
+];
+if(P.be>0) ROWS.splice(6,0,["H","h","Pertes non radiatives du sol (convection, évaporation)"]);
+const tab = document.getElementById("tab"); const cells = {};
+function selAll(e){ e.target.select(); }
+for(const [k,id,lab] of ROWS){
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td class="n">${lab}</td><td><input readonly></td><td class="unit">W/m²</td>`;
+  const inp = tr.querySelector("input"); inp.addEventListener("focus",selAll); inp.addEventListener("click",selAll);
+  if(HID.has(id)){ inp.value="?"; inp.classList.add("q"); }
+  cells[k]={inp,id}; tab.appendChild(tr);
+}
+function extraRow(lab,unit,key){
+  const tr=document.createElement("tr");
+  tr.innerHTML=`<td class="n"><b>${lab}</b></td><td><input readonly></td><td class="unit">${unit}</td>`;
+  const inp=tr.querySelector("input"); inp.addEventListener("focus",selAll); inp.addEventListener("click",selAll);
+  tab.appendChild(tr); return inp;
+}
+const inAlb = P.sa ? extraRow("Albédo global","",0) : null;
+const inTs  = P.st ? extraRow("Température du sol","°C",0) : null;
+const inTa  = P.st ? extraRow("Température moyenne de l'atmosphère","°C",0) : null;
+const fx = v => (Math.round(v*10)/10).toFixed(1);
+
+const bil = document.getElementById("bil"); const bcell = {};
+if(!P.sb) document.getElementById("cardBil").classList.add("hide");
+bil.innerHTML = `<tr><td></td><td class="unit">reçu</td><td class="unit">perdu</td><td class="unit">bilan</td></tr>`;
+for(const [k,lab] of [["toa","Planète (vue de l'espace)"],["atm","Atmosphère"],["sol","Sol"]]){
+  const tr=document.createElement("tr"); tr.innerHTML=`<td class="n">${lab}</td><td></td><td></td><td></td>`;
+  bil.appendChild(tr); bcell[k]=tr.querySelectorAll("td");
+}
+function updPanels(f){
+  for(const k in cells){ const c=cells[k]; if(!HID.has(c.id)) c.inp.value = fx(f[k]); }
+  if(inAlb) inAlb.value = f.alb.toFixed(3);
+  if(inTs) inTs.value = fx(f.Ts-273.15);
+  if(inTa) inTa.value = isNaN(f.Ta)?"—":fx(f.Ta-273.15);
+  if(P.sb){
+    const put=(k,a,b)=>{ const c=bcell[k]; c[1].textContent=Math.round(a); c[2].textContent=Math.round(b);
+      const n=a-b; c[3].textContent=(n>0?"+":"")+(Math.abs(n)<0.5?"0":n.toFixed(1)); c[3].style.color=Math.abs(n)<0.5?"#2a8a2a":(n>0?"#c0392b":"#2f6db5"); };
+    put("toa",f.F,f.out); put("atm",f.inA,f.E); put("sol",f.inS,f.pts);
+    const s=document.getElementById("status");
+    if(Math.abs(f.netTOA)<0.5 && Math.abs(f.netS)<0.5){ s.className="status eq"; s.textContent="⚖ Équilibre radiatif : la planète renvoie autant d'énergie qu'elle en reçoit."; }
+    else if(f.netTOA>0){ s.className="status hot"; s.textContent=`🔥 La planète reçoit plus qu'elle ne renvoie (+${f.netTOA.toFixed(1)} W/m²) : elle se réchauffe.`; }
+    else { s.className="status cold"; s.textContent=`🧊 La planète renvoie plus qu'elle ne reçoit (${f.netTOA.toFixed(1)} W/m²) : elle se refroidit.`; }
+  }
+}
+
+/* ================== Dessin (canvas, style XKCD) ================== */
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const FONT = "'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
+const W = 1000, H = 590, YA = 120, YS = 480;   // haut de l'atmosphère, surface
+let sc = 1;
+function resize(){
+  const w = cv.parentElement.clientWidth, dpr = window.devicePixelRatio||1;
+  cv.width = Math.round(w*dpr); cv.height = Math.round(w*H/W*dpr);
+  cv.style.height = (w*H/W)+"px"; sc = w/W*dpr;
+}
+window.addEventListener("resize", resize); resize();
+
+function rng(seed){ return function(){ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed);
+  t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+// ligne tremblée (stable : graine fixe)
+function wob(pts, seed, amp=1.6){
+  const r = rng(seed); const out=[];
+  for(let i=0;i<pts.length-1;i++){
+    const [x0,y0]=pts[i],[x1,y1]=pts[i+1]; const L=Math.hypot(x1-x0,y1-y0), n=Math.max(2,Math.round(L/18));
+    const nx=-(y1-y0)/L, ny=(x1-x0)/L;
+    for(let j=0;j<n;j++){ const t=j/n, a=(j===0&&i===0)?0:(r()-.5)*2*amp; out.push([x0+(x1-x0)*t+nx*a, y0+(y1-y0)*t+ny*a]); }
+  }
+  out.push(pts[pts.length-1]); return out;
+}
+function path(pts){ ctx.beginPath(); ctx.moveTo(pts[0][0],pts[0][1]); for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0],pts[i][1]); }
+function wline(pts,seed,color="#2b2b2b",lw=2,amp=1.6){ path(wob(pts,seed,amp)); ctx.strokeStyle=color; ctx.lineWidth=lw; ctx.lineJoin="round"; ctx.lineCap="round"; ctx.stroke(); }
+function wrect(x,y,w,h,seed,fill,stroke="#2b2b2b",lw=2){
+  const p = wob([[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]],seed,1.2); path(p); ctx.closePath();
+  if(fill){ ctx.fillStyle=fill; ctx.fill(); } ctx.strokeStyle=stroke; ctx.lineWidth=lw; ctx.stroke();
+}
+
+const WMAX = 48;
+const widthOf = v => Math.max(3, v/342*WMAX);
+const COLF = {sun:["#f9c019","#9a7400"], ir:["#e3264f","#7d1426"], heat:["#f08a2a","#8a4a10"]};
+const HALO = {sun:[[255,255,245],[255,230,90]], ir:[[255,215,225],[255,90,120]], heat:[[255,235,200],[255,170,80]]};
+let T0 = performance.now();
+const qb=(p0,p1,p2,n=24)=>{ const o=[]; for(let i=0;i<=n;i++){ const u=i/n, a=(1-u)*(1-u), b=2*u*(1-u), c=u*u; o.push([a*p0[0]+b*p1[0]+c*p2[0], a*p0[1]+b*p1[1]+c*p2[1]]); } return o; };
+const ln=(p0,p1)=>[p0,p1];
+// flux ramifiés : branches qui naissent DANS la flèche mère (style schéma de manuel)
+function buildFlows(f,t){
+  const wd = v=>widthOf(v);
+  const S0=[48,42], G=[240,YS]; const dx=G[0]-S0[0], dy=G[1]-S0[1], L=Math.hypot(dx,dy), ux=dx/L, uy=dy/L, nx=-uy, ny=ux;
+  const P=s=>[S0[0]+dx*s, S0[1]+dy*s];
+  const wF=wd(f.F), wB=wd(f.F-f.Ra), wRa=wd(f.Ra), wAa=wd(f.Aa);
+  const s1=.36, s2=.53;
+  const off=(p,o)=>[p[0]-nx*o, p[1]-ny*o];
+  // foyer atmosphérique et bande à 2 étages (solaire 67 au-dessus, IR 350 en dessous)
+  const xn=900, yn=300;
+  const xu=650, wU=wd(f.U), wW=wd(f.win), wA=wd(f.abs), yb=400;
+  const xw=xu-wU/2+wW/2, xa=Math.min(xu+wU/2-wA/2, xu-wU/2+wW+wA/2);
+  const wTot=wAa+wA, top=yn-wTot/2, yY=top+wAa/2, yR=top+wAa+wA/2;
+  const hl=Math.min(40,14+wTot*.4), tip=xn-74, xe=tip-hl;
+  const pY=off(P(s2-.04),(wB-wAa)/2);
+  const Fl=[
+    {id:"rs",  hk:"rs",  g:0, v:f.Rs, t:"sun", pts:ln([252,YS-2],[450,14]), head:true},
+    {id:"inc", hk:"inc", g:1, v:f.F, t:"sun", pts:ln(P(.07),P(s1+.01)), head:false},
+    {id:"mid", hk:"",    g:1, v:f.F-f.Ra, t:"sun", pts:ln(P(s1-.005),P(s2+.01)), head:false},
+    {id:"trs", hk:"sab", g:1, v:f.T, t:"sun", pts:ln(P(s2-.005),G), head:true},
+    {id:"ra",  hk:"ra",  g:1, v:f.Ra, t:"sun", pts:ln(off(P(s1-.03),(wF-wRa)/2),[300,14]), head:true},
+    {id:"aa",  hk:"aa",  g:1, v:f.Aa, t:"sun", pts:qb(pY,[pY[0]+22,yY],[pY[0]+90,yY]).concat([[xe+1,yY]]), head:false},
+    {id:"u",   hk:"u",   g:1, v:f.U,   t:"ir", pts:ln([xu,YS+2],[xu,yb+4]), head:false},
+    {id:"abs", hk:"abs", g:1, v:f.abs, t:"ir", pts:qb([xa,yb+8],[xa,yR],[xa+wA+30,yR]).concat([[xe+1,yR]]), head:false},
+    {id:"eup", hk:"eup", g:1, v:f.eup, t:"ir", pts:ln([xn,yn-26],[912,55]), head:true},
+    {id:"edn", hk:"edn", g:1, v:f.edn, t:"ir", pts:ln([xn,yn+26],[888,YS]), head:true},
+    {id:"win", hk:"win", g:2, v:f.win, t:"ir", pts:ln([xw,yb+8],[xw+6,40]), head:true},
+  ];
+  if(X.be>0) Fl.push({id:"h", hk:"h", g:0, v:f.H, t:"heat", pts:qb([572,YS+2],[566,380],[574,320]), head:true, end:true});
+  return {Fl, xa, xn, yn, band:{xe,tip,hl,top,wAa,wA,wTot,yY,yR}};
+}
+function trimPath(pts, hl){
+  // coupe la fin du chemin de hl pixels ; renvoie [corps, pointe, direction]
+  const tip=pts[pts.length-1]; let acc=0, i=pts.length-1;
+  while(i>0){ const d=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]); if(acc+d>=hl){ const r=(hl-acc)/d;
+      const base=[pts[i][0]+(pts[i-1][0]-pts[i][0])*r, pts[i][1]+(pts[i-1][1]-pts[i][1])*r];
+      const body=pts.slice(0,i).concat([base]); const L=Math.hypot(tip[0]-base[0],tip[1]-base[1])||1;
+      return [body, base, [(tip[0]-base[0])/L,(tip[1]-base[1])/L]]; } acc+=d; i--; }
+  return [pts, pts[0], [0,-1]];
+}
+function flowGeom(Fl,t){
+  Fl.forEach((A,k)=>{
+    let w=widthOf(A.v); A.hid = A.hk && HID.has(A.hk);
+    if(A.hid) w *= 1 + .35*Math.sin(t*1.7+k) * Math.sin(t*.63+k*2);
+    A.w=w;
+    const pts=wob(A.pts, 300+k*17, A.pts.length>2?0:1.0);
+    if(A.head){ const hl=Math.min(36, 12+w*.6); const [body,base,d]=trimPath(pts,hl);
+      const hw=Math.max(w*.95, 9), nx=-d[1], ny=d[0];
+      A.body=body; A.tri=[[base[0]+nx*hw,base[1]+ny*hw],pts[pts.length-1],[base[0]-nx*hw,base[1]-ny*hw]]; }
+    else { A.body=pts; A.tri=null; }
+    // longueurs cumulées (halos)
+    const P=A.pts.length>2?A.pts:[A.pts[0],A.pts[1]]; let c=[0]; for(let i=1;i<P.length;i++) c.push(c[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));
+    A.cum=c; A.P=P; A.L=c[c.length-1];
+  });
+}
+function strokeBody(A,lw,col){ path(A.body); ctx.lineCap="butt"; ctx.lineJoin="round"; ctx.lineWidth=lw; ctx.strokeStyle=col; ctx.stroke(); }
+function fillTri(A,col,lw){ if(!A.tri) return; path(A.tri); ctx.closePath(); ctx.lineJoin="round"; if(lw){ ctx.lineWidth=lw; ctx.strokeStyle=col; ctx.stroke(); } ctx.fillStyle=col; ctx.fill(); }
+function pointAt(A,d){ const c=A.cum; let i=1; while(i<c.length-1 && c[i]<d) i++; const r=(d-c[i-1])/((c[i]-c[i-1])||1);
+  return [A.P[i-1][0]+(A.P[i][0]-A.P[i-1][0])*r, A.P[i-1][1]+(A.P[i][1]-A.P[i-1][1])*r]; }
+function drawFlows(f,t){
+  const geo=buildFlows(f,t), {Fl,band}=geo; flowGeom(Fl,t);
+  const vis=Fl.filter(A=>A.v>0.3);
+  const hidB = HID.has("aa")||HID.has("abs");
+  // tête commune de la bande à 2 étages
+  const hw=Math.max(band.wTot*.8+8, 12), yc=band.top+band.wTot/2, fr=band.wAa/band.wTot;
+  const tri=[[band.xe,yc-hw],[band.tip,yc],[band.xe,yc+hw]], yS=yc-hw+2*hw*fr;
+  function headBand(pass){
+    ctx.save(); if(hidB) ctx.filter="blur(2.5px)";
+    if(pass===0){ path(tri); ctx.closePath(); ctx.lineJoin="round"; ctx.lineWidth=5; ctx.strokeStyle="#5a1a10"; ctx.stroke(); ctx.fillStyle="#5a1a10"; ctx.fill(); }
+    else { path([[band.xe,yc-hw],[band.tip,yc],[band.xe,yS]]); ctx.closePath(); ctx.fillStyle=COLF.sun[0]; ctx.fill();
+      path([[band.xe,yS],[band.tip,yc],[band.xe,yc+hw]]); ctx.closePath(); ctx.fillStyle=COLF.ir[0]; ctx.fill(); }
+    ctx.restore();
+  }
+  // par groupe : contours puis remplissages -> les branches d'un même groupe se fondent
+  for(let g=0; g<=2; g++){
+    const G=vis.filter(A=>A.g===g);
+    for(const A of G){ ctx.save(); if(A.hid) ctx.filter="blur(2.5px)"; strokeBody(A,A.w+5,COLF[A.t][1]); fillTri(A,COLF[A.t][1],5); ctx.restore(); }
+    if(g===1) headBand(0);
+    for(const A of G){ ctx.save(); if(A.hid) ctx.filter="blur(2.5px)"; strokeBody(A,A.w,COLF[A.t][0]); fillTri(A,COLF[A.t][0],0); ctx.restore(); }
+    if(g===1){ headBand(1);
+      // trait de séparation entre les 2 étages
+      const ys=band.top+band.wAa; const xs=Fl.find(A=>A.id==="abs").pts.find(p=>Math.abs(p[1]-band.yR)<1)?.[0] ?? band.xe-60;
+      ctx.strokeStyle="rgba(60,20,10,.7)"; ctx.lineWidth=1.6; ctx.beginPath(); ctx.moveTo(xs,ys); ctx.lineTo(band.xe,ys); ctx.lineTo(band.tip,yc); ctx.stroke(); }
+  }
+  // halos de lumière qui se propagent le long des flux
+  const sp={sun:150, ir:95, heat:60};
+  for(const A of vis){
+    const I=Math.min(1,.4+A.v/342*.6), [cIn,cMid]=HALO[A.t], gap=110;
+    ctx.save(); if(A.hid) ctx.filter="blur(3px)";
+    const L=A.L, n=Math.max(1,Math.round(L/gap)), sh=(t*sp[A.t]) % (L/n);
+    for(let i=0;i<n;i++){
+      const d=(i*L/n + sh) % L, p=pointAt(A,d), fade=Math.sin(Math.PI*d/L);
+      const R=(Math.min(A.w,60)*.9+14)*(.9+.12*Math.sin(t*5+i*2));
+      const g=ctx.createRadialGradient(p[0],p[1],0,p[0],p[1],R);
+      g.addColorStop(0,`rgba(${cIn},${.95*I*fade})`); g.addColorStop(.45,`rgba(${cMid},${.55*I*fade})`); g.addColorStop(1,`rgba(${cMid},0)`);
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(p[0],p[1],R,0,7); ctx.fill();
+    }
+    if(A.end){ const e=A.pts[A.pts.length-1], R=26+A.w*.6, pul=.75+.25*Math.sin(t*3);
+      const g=ctx.createRadialGradient(e[0],e[1],0,e[0],e[1],R); g.addColorStop(0,`rgba(${cIn},${.8*pul})`); g.addColorStop(.5,`rgba(${cMid},${.35*pul})`); g.addColorStop(1,`rgba(${cMid},0)`);
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(e[0],e[1],R,0,7); ctx.fill(); }
+    ctx.restore();
+  }
+  // foyer d'émission de l'atmosphère (les deux origines s'y rejoignent)
+  const xn=geo.xn, yn=geo.yn, R=26+widthOf(f.E)*.35, pul=.8+.2*Math.sin(t*2.4);
+  const g=ctx.createRadialGradient(xn,yn,0,xn,yn,R*1.7); g.addColorStop(0,`rgba(255,235,200,${.95*pul})`); g.addColorStop(.4,`rgba(255,110,90,${.6*pul})`); g.addColorStop(1,"rgba(255,80,110,0)");
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(xn,yn,R*1.7,0,7); ctx.fill();
+  return geo;
+}
+function label(x,y,id,title,v,F,t,col,anc){
+  if(anc){ // trait de rappel vers le flux concerné
+    wline([[x,y],anc],id.length*13+3,col,2,1.2);
+    ctx.fillStyle=col; ctx.beginPath(); ctx.arc(anc[0],anc[1],4.5,0,7); ctx.fill(); ctx.strokeStyle="#fff"; ctx.lineWidth=1.5; ctx.stroke(); }
+  ctx.font=`bold 15px ${FONT}`; const hid=HID.has(id);
+  const l1 = hid ? "?" : Math.round(v)+" W/m²";
+  const l2 = hid ? "" : (P.pct ? "→ "+Math.round(v/F*100)+" %" : "");
+  ctx.font=`12.5px ${FONT}`; const wT=ctx.measureText(title).width;
+  ctx.font=`bold 15px ${FONT}`; const w1=ctx.measureText(l1+"  "+l2).width;
+  const w=Math.max(wT,w1)+14, h=40;
+  wrect(x-w/2,y-h/2,w,h,id.length*31+7,"rgba(255,255,255,.92)",col,2);
+  ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillStyle="#333"; ctx.font=`12.5px ${FONT}`; ctx.fillText(title,x,y-9);
+  if(hid){ const k=1+.15*Math.sin(t*4); ctx.save(); ctx.translate(x,y+9); ctx.scale(k,k); ctx.fillStyle="#d2452d"; ctx.font=`bold 19px ${FONT}`; ctx.fillText("?",0,0); ctx.restore(); }
+  else { ctx.fillStyle=col; ctx.font=`bold 15px ${FONT}`; ctx.fillText(l1+(l2?"  "+l2:""),x,y+9); }
+}
+function lerpC(a,b,t){ return `rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(",")})`; }
+function cloud(cx,cy,s,alpha){
+  if(s<0.05) return; ctx.save(); ctx.globalAlpha=Math.min(1,.3+alpha);
+  const bumps=[[-38,6,22],[-14,-10,26],[16,-8,24],[38,6,20],[0,10,26]];
+  ctx.fillStyle="#fff"; ctx.strokeStyle="#555"; ctx.lineWidth=2;
+  ctx.beginPath(); for(const [dx,dy,r] of bumps){ ctx.moveTo(cx+dx*s+r*s,cy+dy*s); ctx.arc(cx+dx*s,cy+dy*s,r*s,0,7);} ctx.stroke(); ctx.fill();
+  ctx.restore();
+}
+function draw(f,t){
+  ctx.setTransform(sc,0,0,sc,0,0);
+  // espace
+  ctx.fillStyle="#f6f4ee"; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle="#33363e"; ctx.fillRect(0,0,W,YA+4);
+  const rs=rng(5); for(let i=0;i<70;i++){ const x=rs()*W,y=rs()*(YA-8), tw=.45+.55*Math.abs(Math.sin(t*(.6+rs())+i)); ctx.fillStyle=`rgba(255,255,255,${tw})`; ctx.beginPath(); ctx.arc(x,y,.8+rs()*1.1,0,7); ctx.fill(); }
+  // atmosphère : bleu + teinte serre
+  const g=ctx.createLinearGradient(0,YA,0,YS);
+  const red=Math.min(1,X.ep);
+  g.addColorStop(0,"rgba(190,215,245,.35)"); g.addColorStop(1,`rgba(${Math.round(170+60*red)},${Math.round(205-40*red)},${Math.round(240-90*red)},.75)`);
+  ctx.fillStyle=g; ctx.fillRect(0,YA,W,YS-YA);
+  wline([[0,YA],[W,YA]],11,"#6a8cb8",2.2,3);
+  ctx.fillStyle="#6a8cb8"; ctx.font=`14px ${FONT}`; ctx.textAlign="left"; ctx.textBaseline="alphabetic";
+  ctx.fillStyle="#cfd8e6"; ctx.fillText("ESPACE",470,YA-8); ctx.fillStyle="#6a8cb8"; ctx.fillText("ATMOSPHÈRE",470,YA+22);
+  drawDecor(t);
+  // molécules de GES (nombre ∝ absorption IR)
+  const nm=Math.round(X.ep*22), rm=rng(9);
+  for(let i=0;i<nm;i++){ const x=420+rm()*560, y=YA+30+rm()*(YS-YA-60) + Math.sin(t*.8+i)*5, a=t*.5+i;
+    ctx.fillStyle="rgba(120,120,120,.55)"; ctx.beginPath(); ctx.arc(x,y,4,0,7); ctx.fill();
+    ctx.fillStyle="rgba(200,60,40,.5)"; ctx.beginPath(); ctx.arc(x+7*Math.cos(a),y+7*Math.sin(a),3,0,7); ctx.arc(x-7*Math.cos(a),y-7*Math.sin(a),3,0,7); ctx.fill(); }
+  if(nm>0){ wrect(440,420,150,44,3,"rgba(255,255,255,.8)","#888",1.5); ctx.fillStyle="#555"; ctx.textAlign="center";
+    ctx.font=`bold 13px ${FONT}`; ctx.textBaseline="alphabetic"; ctx.fillStyle="#c0153f"; ctx.fillText("Effet de serre",515,438); ctx.fillStyle="#555"; ctx.font=`12px ${FONT}`; ctx.fillText("GES : H₂O, CO₂, CH₄…",515,455); }
+  // soleil
+  ctx.save(); ctx.translate(48,42); ctx.rotate(t*.2); ctx.strokeStyle="#d9a400"; ctx.lineWidth=2.5;
+  for(let i=0;i<12;i++){ ctx.rotate(Math.PI/6); ctx.beginPath(); ctx.moveTo(30,0); ctx.lineTo(40+4*Math.sin(t*3+i),0); ctx.stroke(); }
+  ctx.restore(); ctx.fillStyle="#ffd21f"; ctx.beginPath(); ctx.arc(48,42,25,0,7); ctx.fill(); ctx.strokeStyle="#b38a00"; ctx.lineWidth=2; ctx.stroke();
+  // nuage (taille ∝ réflexion atm)
+  cloud(150,200,0.55+1.2*X.aa, X.aa*1.4);
+  const geo = drawFlows(f,t);
+  // étiquettes
+  const F=f.F, xa=geo.xa;
+  const FL={}; geo.Fl.forEach(A=>FL[A.id]=A);
+  const on=(id,fr)=>{ const A=FL[id]; return A&&A.cum ? pointAt(A,A.L*fr) : [0,0]; };
+  const tipOf=id=>{ const A=FL[id]; return A.pts[A.pts.length-1]; };
+  const SUN="#9a7400", IR="#7d1426";
+  // étiquettes posées SUR leur flux
+  let p=on("inc",.3);  label(p[0]+4,p[1],"inc","Rayonnement solaire",f.F,F,t,SUN);
+  p=on("ra",.58);      label(p[0],p[1],"ra","Réfléchi par l'atmosphère",f.Ra,F,t,SUN);
+  p=on("rs",.76);      label(p[0],p[1],"rs","Réfléchi par le sol",f.Rs,F,t,SUN);
+  p=on("aa",.55);      label(p[0],p[1],"aa","Solaire absorbé par l'atm.",f.Aa,F,t,SUN);
+  p=on("win",.88);     label(p[0],p[1],"win","Rayonnement terrestre non absorbé",f.win,F,t,IR);
+  p=on("eup",.55);     label(p[0],p[1],"eup","Émis par l'atm. vers l'espace",f.eup,F,t,IR);
+  label(geo.xn,geo.yn,"eat","Émis par l'atmosphère",f.E,F,t,IR);
+  // étiquettes reliées par un trait
+  label(Math.max(xa+110,775),geo.band.top+geo.band.wTot+58,"abs","Terrestre absorbé par l'atm.",f.abs,F,t,IR, on("abs",.42));
+  label(240,YS+48,"sab","Absorbé par le sol",f.Sab,F,t,SUN, tipOf("trs"));
+  label(650,YS+48,"u","Émis par le sol",f.U,F,t,IR, [650,YS-4]);
+  label(880,YS+48,"edn","Émis par l'atm. vers le sol",f.edn,F,t,IR, tipOf("edn"));
+  if(P.sa){ wrect(458,6,170,30,99,"#fff","#2f6db5",2); ctx.fillStyle="#2f6db5"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.font=`bold 15px ${FONT}`; ctx.fillText("Albédo global : "+f.alb.toFixed(2),543,21); }
+  thermo(30,YS+8,f.Ts,t);
+}
+function thermo(x,y,Ts,t){
+  const h=120, top=y-h+40;
+  wrect(x-9,top,18,h-10,55,"#fff","#333",2);
+  ctx.fillStyle="#d2452d"; ctx.beginPath(); ctx.arc(x,top+h-6,14,0,7); ctx.fill(); ctx.strokeStyle="#333"; ctx.lineWidth=2; ctx.stroke();
+  let fr;
+  if(P.st){ fr=Math.max(0,Math.min(1,(Ts-173)/(400-173))); }
+  else fr=.5+.25*Math.sin(t*1.3)*Math.sin(t*.47+1);           // mystère
+  ctx.fillRect(x-5,top+(h-14)*(1-fr)+4,10,(h-14)*fr);
+  ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.font=`bold 16px ${FONT}`;
+  ctx.fillStyle="#fff"; const txt=P.st? (Ts-273.15).toFixed(1)+" °C" : "? °C";
+  const tw=ctx.measureText(txt).width; ctx.fillStyle="rgba(255,255,255,.85)"; ctx.fillRect(x+16,top+50,tw+12,24);
+  ctx.fillStyle=P.st?"#333":"#d2452d"; ctx.fillText(txt,x+22,top+62);
+}
+
+
+/* ================== Décors ================== */
+const SNOW=[246,249,253];
+function snowFrac(){ if(DEC==="sol") return Math.min(1,X.as/0.85); return Math.max(0,Math.min(1,(X.as-0.15)/(0.85-0.15))); }
+function groundBand(rgb,seed,line="#5a4630"){
+  ctx.fillStyle=rgb; ctx.beginPath(); const gp=wob([[0,YS],[W,YS]],seed,2.5); ctx.moveTo(0,H); gp.forEach(p=>ctx.lineTo(p[0],p[1])); ctx.lineTo(W,H); ctx.closePath(); ctx.fill();
+  wline([[0,YS],[W,YS]],seed,line,2.5,2.5);
+}
+function wpoly(pts,seed,fill,stroke="#333",lw=2,amp=1.4){ path(wob(pts,seed,amp)); ctx.closePath(); if(fill){ctx.fillStyle=fill;ctx.fill();} if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();} }
+function sapin(x,h,sf,t,i){
+  const sw=Math.sin(t*1.2+i)*1.5;
+  ctx.fillStyle="#6b4a2a"; ctx.fillRect(x-3,YS-10,6,12);
+  for(let k=0;k<3;k++){ const y0=YS-8-k*h*.28, w=h*(.42-k*.1);
+    const pts=[[x-w,y0],[x+sw,y0-h*.45],[x+w,y0]];
+    wpoly(pts,i*7+k,lerpC([45,105,55],SNOW,0),"#234d2a",1.6,1);
+    if(sf>0){ const f=.25+.75*sf; wpoly([[x+sw-(w*f*.9),y0-h*.45*(1-f)],[x+sw,y0-h*.45],[x+sw+(w*f*.9),y0-h*.45*(1-f)]],i*3+k,"rgba(250,252,255,.95)",null); } }
+}
+function feuillu(x,h,sf,t,i){
+  ctx.fillStyle="#6b4a2a"; ctx.fillRect(x-3,YS-h*.5,6,h*.5+2);
+  const c=lerpC([70,130,60],SNOW,sf*.8); ctx.fillStyle=c; ctx.strokeStyle="#2e5a2a"; ctx.lineWidth=1.6;
+  ctx.beginPath(); for(const [dx,dy,r] of [[-9,-h*.55,h*.25],[9,-h*.6,h*.24],[0,-h*.8,h*.27]]){ ctx.moveTo(x+dx+r,YS+dy); ctx.arc(x+dx+Math.sin(t+i)*1,YS+dy,r,0,7);} ctx.fill(); ctx.stroke();
+}
+function vagues(x0,x1,y0,y1,t,col){
+  ctx.strokeStyle=col; ctx.lineWidth=1.6;
+  for(let y=y0+8;y<y1;y+=16){ ctx.beginPath(); for(let x=x0;x<=x1;x+=6){ const yy=y+3*Math.sin(x*.05+t*2+y); x===x0?ctx.moveTo(x,yy):ctx.lineTo(x,yy);} ctx.stroke(); }
+}
+function banquises(x0,x1,sf,seed){
+  const r=rng(seed), n=Math.round(6+14*sf);
+  for(let i=0;i<n;i++){ const cx=x0+r()*(x1-x0), cy=YS+12+r()*(H-YS-24), w=20+r()*40*(1+sf), h=6+r()*8;
+    wpoly([[cx-w/2,cy],[cx-w/3,cy-h],[cx+w/2,cy-h*.6],[cx+w/2.2,cy+h*.3]],i+seed,"#f4f8fc","#7a98b5",1.4,1); }
+}
+function drawDecor(t){
+  const sf=snowFrac(), C=rgb=>lerpC(rgb,SNOW,sf);
+  switch(DEC){
+  case "foret": {
+    groundBand(C([75,115,55]),21,"#3c5a2a");
+    const r=rng(31); for(let x=8,i=0;x<W;x+=26+r()*16,i++){ const h=55+r()*45; (r()<.6?sapin:feuillu)(x,h,sf,t,i); }
+    break; }
+  case "montagne": {
+    const peaks=[[-40,YS],[90,YS-150],[210,YS-60],[340,YS-205],[470,YS-90],[600,YS-175],[720,YS-70],[850,YS-190],[1040,YS]];
+    wpoly(peaks.concat([[1040,YS+5],[-40,YS+5]]),41,C([125,118,112]),"#4a4440",2.2,2.2);
+    for(let i=1;i<peaks.length-1;i++){ const [px,py]=peaks[i]; if(peaks[i-1][1]<py || peaks[i+1][1]<py) continue;
+      const hgt=YS-py, f=.22+.7*sf, yc=py+hgt*f, dl=(px-peaks[i-1][0])*f*hgt/(YS-peaks[i-1][1]+1e-9)*((YS-peaks[i-1][1])/hgt), dr=(peaks[i+1][0]-px)*f;
+      wpoly([[px,py],[px-dl*.95,yc],[px-dl*.5,yc-8],[px-dl*.1,yc+4],[px+dr*.4,yc-6],[px+dr*.9,yc]],50+i,"#fbfdff","#8aa0b8",1.5,1.2); }
+    groundBand(C([110,125,80]),22,"#4a5a30");
+    break; }
+  case "plage": {
+    const xs=560; groundBand(C([235,215,160]),23,"#b8975a");
+    const sea=lerpC([60,130,190],[215,232,245],sf); ctx.fillStyle=sea;
+    ctx.beginPath(); ctx.moveTo(0,YS-2); for(let x=0;x<=xs;x+=10) ctx.lineTo(x,YS-2+2*Math.sin(x*.07+t*2)); ctx.lineTo(xs+50,H); ctx.lineTo(0,H); ctx.closePath(); ctx.fill();
+    vagues(0,xs-20,YS,H,t,"rgba(255,255,255,.7)"); if(sf>0) banquises(0,xs-30,sf,61);
+    // palmier
+    const px=880; ctx.strokeStyle="#7a5530"; ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(px,YS+4); ctx.quadraticCurveTo(px-10,YS-50,px+8,YS-95); ctx.stroke();
+    for(let k=0;k<6;k++){ const a=-Math.PI/2+(k-2.5)*.55+Math.sin(t+k)*.05; ctx.strokeStyle=lerpC([50,140,60],SNOW,sf*.7); ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(px+8,YS-95); ctx.quadraticCurveTo(px+8+Math.cos(a)*30,YS-95+Math.sin(a)*30-10,px+8+Math.cos(a)*50,YS-95+Math.sin(a)*45+20); ctx.stroke(); }
+    // parasol
+    ctx.strokeStyle="#555"; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(760,YS+20); ctx.lineTo(752,YS-40); ctx.stroke();
+    wpoly([[712,YS-34],[752,YS-58],[795,YS-38]],71,"#e7513a","#333",2,1);
+    break; }
+  case "desert": {
+    groundBand(C([228,192,128]),24,"#a8803c");
+    const r=rng(81); for(let k=0;k<4;k++){ ctx.strokeStyle="rgba(160,120,60,.45)"; ctx.lineWidth=2; ctx.beginPath();
+      for(let x=0;x<=W;x+=10){ const y=YS+18+k*24+8*Math.sin(x*.012+k*2); x?ctx.lineTo(x,y):ctx.moveTo(x,y);} ctx.stroke(); }
+    const dunes=[[-20,YS],[120,YS-45],[300,YS],[480,YS-30],[640,YS],[800,YS-55],[1020,YS]];
+    ctx.fillStyle=C([236,200,135]); ctx.strokeStyle="#a8803c"; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(-20,YS);
+    for(let i=1;i<dunes.length;i++){ const [x0,y0]=dunes[i-1],[x1,y1]=dunes[i]; ctx.quadraticCurveTo((x0+x1)/2,Math.min(y0,y1)-12,x1,y1); } ctx.closePath(); ctx.fill(); ctx.stroke();
+    for(const cx of [330,910]){ ctx.strokeStyle=lerpC([60,130,60],SNOW,sf*.6); ctx.lineCap="round"; ctx.lineWidth=11; ctx.beginPath(); ctx.moveTo(cx,YS+4); ctx.lineTo(cx,YS-55); ctx.stroke();
+      ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(cx,YS-25); ctx.lineTo(cx-16,YS-25); ctx.lineTo(cx-16,YS-42); ctx.moveTo(cx,YS-32); ctx.lineTo(cx+15,YS-32); ctx.lineTo(cx+15,YS-48); ctx.stroke(); }
+    break; }
+  case "banquise": {
+    groundBand(lerpC([40,85,135],[200,220,238],sf),25,"#2a4a70");
+    vagues(0,W,YS,H,t,"rgba(255,255,255,.35)");
+    wpoly([[0,YS+6],[0,YS-25],[160,YS-30],[330,YS-18],[420,YS+6],[420,H],[0,H]],91,"#f2f7fc","#7a98b5",2,2);
+    wpoly([[600,YS+4],[640,YS-60],[690,YS-95],[730,YS-50],[780,YS+4]],92,"#eaf3fb","#6a8cb0",2,1.5);
+    wpoly([[640,YS-60],[690,YS-95],[700,YS-40]],93,"rgba(170,205,235,.7)",null);
+    banquises(430,W,Math.max(.3,sf),95);
+    break; }
+  case "ville": {
+    groundBand(C([95,95,100]),26,"#444");
+    const r=rng(101); for(let x=10,i=0;x<W-20;i++){ const w=34+r()*36, h=40+r()*120;
+      wpoly([[x,YS],[x,YS-h],[x+w,YS-h],[x+w,YS]],120+i,lerpC([150+r()*40,150+r()*30,160+r()*30],[235,235,240],sf*.3),"#333",1.8,1);
+      if(sf>0) wpoly([[x-2,YS-h],[x+w+2,YS-h],[x+w+2,YS-h-3-5*sf],[x-2,YS-h-3-5*sf]],140+i,"#fbfdff",null);
+      ctx.fillStyle="rgba(255,225,120,.75)"; for(let wy=YS-h+10;wy<YS-12;wy+=18) for(let wx=x+6;wx<x+w-8;wx+=12) if(r()<.6) ctx.fillRect(wx,wy,6,9);
+      x+=w+6+r()*10; }
+    ctx.strokeStyle="#ddd"; ctx.setLineDash([16,12]); ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(0,YS+40); ctx.lineTo(W,YS+40); ctx.stroke(); ctx.setLineDash([]);
+    break; }
+  case "ocean": {
+    groundBand(lerpC([40,110,175],[215,232,245],sf),27,"#24527a");
+    vagues(0,W,YS,H,t,"rgba(255,255,255,.6)"); if(sf>0) banquises(0,W,sf,111);
+    const bx=820+20*Math.sin(t*.3), by=YS-4+2*Math.sin(t*2);
+    wpoly([[bx-40,by],[bx+40,by],[bx+28,by+14],[bx-28,by+14]],131,"#b0502a","#333",2,.8);
+    ctx.strokeStyle="#333"; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(bx,by); ctx.lineTo(bx,by-55); ctx.stroke();
+    wpoly([[bx+2,by-52],[bx+2,by-6],[bx+34,by-8]],132,"#fff","#333",1.6,.8);
+    break; }
+  default: {
+    const gc=lerpC([150,110,70],SNOW,sf);
+    groundBand(gc,21);
+    ctx.strokeStyle="rgba(80,60,40,.25)"; ctx.lineWidth=1.2; for(let x=10;x<W;x+=22){ ctx.beginPath(); ctx.moveTo(x,YS+18); ctx.lineTo(x+14,YS+6+ (x%3)*8); ctx.stroke(); }
+  } }
+  ctx.lineCap="round";
+  ctx.fillStyle="#5a4630"; ctx.textAlign="left"; ctx.font=`14px ${FONT}`; ctx.fillText("SOL",8,H-10);
+}
+
+let last=performance.now(), frame=0;
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000); last=now;
+  if(running) step(dt);
+  const f=fluxes(); f.abs=f.abs;
+  draw(f,(now-T0)/1000);
+  if(frame++%6===0) updPanels(f);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__bilan = {X, st:()=>st, fluxes, equilibrium, P};
+</script>
+</body>
+</html>
