@@ -67,6 +67,8 @@
   .touches button.fn{background:#eaf2fb}
   .touches button.act{font-family:var(--font);background:#ffcf33}
   .touches button.sec{font-family:var(--font);background:#fff}
+  .touches button#bRecv.attend{background:#d9f2d9;animation:recv 1s ease-in-out infinite}
+  @keyframes recv{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
   .touches button.ang{font-family:var(--mono);font-weight:bold;background:#e8f6e8;min-width:62px}
   .touches button.ang.deg{background:#ffe1d6}
   .touches button.ang .gros{font-size:1.05em}
@@ -176,6 +178,7 @@
         <button class="fn" data-i="_">_</button>
         <button class="act" id="bAide">❓ Aide</button>
         <button class="sec" id="bClear">🧽 Effacer</button>
+        <button class="sec" id="bRecv" title="Récupérer le calcul envoyé par une autre animation">📥 Récupérer</button>
       </div>
       <div class="note">Entrée pour calculer · ↑ ↓ pour retrouver un calcul · <code>_</code> = dernier résultat · le module <code>math</code> est déjà importé.</div>
     </div>
@@ -935,6 +938,26 @@ $('bAide').addEventListener('click',()=>{ mood('content'); aide(); cmd.focus(); 
 function effacer(){ hist.innerHTML=''; line('info','# console effacée (les variables sont gardées)'); mood('neutre');
   say(['Écran tout propre ! ✨ Tes variables sont toujours dans ma mémoire.']); cmd.focus(); }
 $('bClear').addEventListener('click',effacer);
+/* ---- réception d'un calcul envoyé par une autre anim (même site => même stockage) : pas besoin du presse-papiers (SEB) ---- */
+function lireTransfert(){ try{ const o=JSON.parse(localStorage.getItem('robox_transfert')||'null');
+  if(o&&o.expr&&Date.now()-o.t<3*3600*1000) return o; }catch(e){} return null; }
+function signaler(){ $('bRecv').classList.add('attend'); mood('content');
+  say(['📥 Un calcul vient d\'arriver ! Clique sur ',{t:'Récupérer',cls:'c-bl'},' pour le mettre dans ma ligne.']); }
+window.addEventListener('storage',e=>{ if(e.key==='robox_transfert'&&e.newValue) signaler(); });
+try{ const bc=new BroadcastChannel('robox'); bc.onmessage=m=>{ if(m.data&&m.data.expr){
+  try{ localStorage.setItem('robox_transfert',JSON.stringify(m.data)); }catch(e){} signaler(); } }; window.__roboxBC=bc; }catch(e){}
+$('bRecv').addEventListener('click',()=>{
+  $('bRecv').classList.remove('attend');
+  const o=lireTransfert();
+  if(!o){ mood('oh'); say(['Je n\'ai rien reçu. Remplis d\'abord la formule dans l\'autre animation, puis clique sur ',{c:'➜ Envoyer vers Robox'},'.']); cmd.focus(); return; }
+  cmd.value=o.expr; cmd.focus(); cmd.setSelectionRange(cmd.value.length,cmd.value.length); lookCmd(); mood('content');
+  const besoinT=/(^|[^a-zA-Z_])t\s*\*/.test(o.expr);
+  const affect=/^\s*[A-Za-z_]\w*\s*=[^=]/.test(o.expr);
+  if(affect){ const noms=(o.expr.match(/[A-Za-z_]\w*(?=\s*=[^=])/g)||[]).join(', ');
+    return say(['Valeurs reçues ! ✅ Appuie sur ',{t:'Entrée',cls:'c-bl'},' : je mémorise ',{c:noms},' et tu pourras t\'en servir dans tes calculs.']); }
+  say(besoinT?['Calcul reçu ! ✅ Il utilise ',{c:'t'},' : si tu ne l\'as pas encore fait, tape d\'abord ',{c:'t = ta valeur'},' puis Entrée, et reviens chercher le calcul.']
+             :['Calcul reçu ! ✅ Appuie sur ',{t:'Entrée',cls:'c-bl'},' pour le calculer.']);
+});
 function majAng(){ const b=$('bAng'), m=$('modeAng');
   b.innerHTML=DEG?'<span class="gros">DEG</span><span class="petit">rad</span>':'<span class="gros">RAD</span><span class="petit">deg</span>';
   m.textContent=DEG?'DEG':'RAD';
