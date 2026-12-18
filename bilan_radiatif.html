@@ -16,7 +16,10 @@ h1{font-size:clamp(17px,2.6vw,24px);margin:2px 0 6px;display:flex;align-items:ce
 h1 .tag{font-size:.6em;background:var(--blue);color:#fff;padding:2px 10px;border-radius:255px 15px 225px 15px/15px 225px 15px 255px}
 #cwrap{position:relative;width:100%;border:2.5px solid var(--ink);border-radius:255px 18px 225px 18px/18px 225px 18px 255px;overflow:hidden;background:#fff;box-shadow:4px 5px 0 rgba(0,0,0,.12)}
 canvas{display:block;width:100%}
-.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:flex-start}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:flex-start;transition:opacity .6s,transform .6s}
+.row.off{opacity:0;transform:translateY(20px);pointer-events:none}
+#back{position:absolute;top:8px;right:10px;z-index:2;font-size:13px}
+canvas.clic{cursor:pointer}
 .card{flex:1 1 300px;min-width:0;background:#fff;border:2px solid var(--ink);padding:8px 10px 10px;
   border-radius:255px 15px 225px 15px/15px 225px 15px 255px;box-shadow:3px 4px 0 rgba(0,0,0,.10);transition:transform .25s}
 .card:hover{transform:rotate(-.35deg) translateY(-1px)}
@@ -53,7 +56,7 @@ td input.q{color:var(--ir);font-weight:bold;text-align:center;animation:pulse 1.
 </head>
 <body>
 <h1><span id="ttl">Bilan radiatif</span> <span class="tag" id="pname">Terre</span></h1>
-<div id="cwrap"><canvas id="cv"></canvas></div>
+<div id="cwrap"><canvas id="cv"></canvas><button id="back" class="hide">🔭 Vue de l'espace</button></div>
 
 <div class="row">
   <div class="card" id="cardSl">
@@ -63,6 +66,7 @@ td input.q{color:var(--ir);font-weight:bold;text-align:center;animation:pulse 1.
       <button data-p="nues">Sans atmosphère</button>
       <button data-p="neige">❄ Terre boule de neige</button>
       <button data-p="rand">🎲 Planète fictive</button>
+      <button data-p="pbayle">🏫 Planète PBayle</button>
     </div>
     <div class="btns hide" id="decbtns"><span class="small" style="align-self:center">Décor :</span></div>
     <div id="sliders"></div>
@@ -104,8 +108,8 @@ function decodeP(s){
   }catch(e){ return {}; }
 }
 const DEF = {S:1368, aa:0.225, ka:0.196, as:0.15, ep:0.897, fd:0.532, be:0,
-  sl:"SAKGEFPD", hid:"", dec:"sol", st:1, sa:1, sb:1, pct:0, move:1, nm:"Terre", ti:"Bilan radiatif"};
-const NUMK = ["S","aa","ka","as","ep","fd","be","st","sa","sb","pct","move"];
+  sl:"SAKGEFPD", hid:"", dec:"sol", st:1, sa:1, sb:1, pct:0, move:1, intro:1, sv:1, nm:"Terre", et:"Soleil", ti:"Bilan radiatif"};
+const NUMK = ["S","aa","ka","as","ep","fd","be","st","sa","sb","pct","move","intro","sv"];
 const P = Object.assign({}, DEF);
 const qs = new URLSearchParams(location.search);
 if(qs.get("p")) Object.assign(P, decodeP(qs.get("p")));
@@ -195,17 +199,22 @@ if(P.sl.includes("D") && !locked){ decBox.classList.remove("hide");
   for(const k in DECORS){ const b=document.createElement("button"); b.textContent=DECORS[k].lab;
     b.onclick=()=>{ DEC=k; }; decBox.appendChild(b); } }
 const PRESETS = {
-  terre:{S:1368,aa:.225,ka:.196,as:.15,ep:.897,fd:.532,be:0,nm:"Terre"},
-  nues:{S:1368,aa:0,ka:0,as:.30,ep:0,fd:.5,be:0,nm:"Terre sans atmosphère"},
-  neige:{S:1368,aa:.225,ka:.196,as:.85,ep:.897,fd:.532,be:0,nm:"Terre boule de neige"},
+  terre:{S:1368,aa:.225,ka:.196,as:.15,ep:.897,fd:.532,be:0,nm:"Terre",et:"Soleil"},
+  nues:{S:1368,aa:0,ka:0,as:.30,ep:0,fd:.5,be:0,nm:"Terre sans atmosphère",et:"Soleil"},
+  neige:{S:1368,aa:.225,ka:.196,as:.85,ep:.897,fd:.532,be:0,nm:"Terre boule de neige",et:"Soleil"},
+  pbayle:{S:1650,aa:.18,ka:.15,as:.22,ep:.82,fd:.55,be:0,nm:"Planète PBayle",et:"Bayle Major"},
 };
-const NOMS = ["Zorg","Kepler-X","Tralfamador","Plouf-b","Gliese-Fred","Bayle-1"];
+function starName(){ const A=["Durandal","Kerbos","Altaïr-B","Orphée","Bayle Major","Sirocco"], H="0123456789ABCDEF";
+  let c=""; for(let i=0;i<8;i++) c+=H[Math.floor(Math.random()*16)];
+  return A[Math.floor(Math.random()*A.length)]+" "+(10+Math.floor(Math.random()*90))+"#"+c; }
+const NOMS = ["Zorg","Kepler-X","Tralfamador","Plouf-b","Gliese-Fred","PBayle"];
 document.querySelectorAll("#presets button").forEach(b=>b.onclick=()=>{
   let p = PRESETS[b.dataset.p];
   if(!p){ const r=(a,c)=>a+Math.random()*(c-a);
-    p={S:Math.round(r(300,2800)),aa:r(0,.5),ka:r(0,.3),as:r(.05,.8),ep:r(0,.98),fd:r(.45,.65),be:0,nm:"Planète "+NOMS[Math.floor(Math.random()*NOMS.length)]}; }
-  for(const k in X) X[k]=p[k]; clampX(); setName(p.nm); syncSliders();
+    p={S:Math.round(r(300,2800)),aa:r(0,.5),ka:r(0,.3),as:r(.05,.8),ep:r(0,.98),fd:r(.45,.65),be:0,nm:"Planète "+NOMS[Math.floor(Math.random()*NOMS.length)], et:starName()}; }
+  for(const k in X) X[k]=p[k]; clampX(); setName(p.nm); STARNAME=p.et||"Étoile"; syncSliders();
 });
+let STARNAME = String(P.et||"Étoile");
 function setName(n){ document.getElementById("pname").textContent = n; }
 setName(P.nm); document.getElementById("ttl").textContent = P.ti;
 
@@ -252,6 +261,7 @@ const fx = v => (Math.round(v*10)/10).toFixed(1);
 
 const bil = document.getElementById("bil"); const bcell = {};
 if(!P.sb) document.getElementById("cardBil").classList.add("hide");
+if(!P.sv) document.getElementById("cardVal").classList.add("hide");
 bil.innerHTML = `<tr><td></td><td class="unit">reçu</td><td class="unit">perdu</td><td class="unit">bilan</td></tr>`;
 for(const [k,lab] of [["toa","Planète (vue de l'espace)"],["atm","Atmosphère"],["sol","Sol"]]){
   const tr=document.createElement("tr"); tr.innerHTML=`<td class="n">${lab}</td><td></td><td></td><td></td>`;
@@ -609,17 +619,124 @@ function drawDecor(t){
   ctx.fillStyle="#5a4630"; ctx.textAlign="left"; ctx.font=`14px ${FONT}`; ctx.fillText("SOL",8,H-10);
 }
 
+
+/* ================== Intro : étoile + planète, clic -> zoom ================== */
+let MODE = P.intro ? "intro" : "bilan", zt0 = 0;
+const ZDUR = 1.6, PX = 730, PY = 300, PR = 95, SX = 170, SY = 300;
+const rowEl = document.querySelector(".row"), backB = document.getElementById("back");
+if(MODE==="intro") rowEl.classList.add("off");
+function toLog(e){ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)*W/r.width, (e.clientY-r.top)*H/r.height]; }
+function onPlanet(e){ const [x,y]=toLog(e); return Math.hypot(x-PX,y-PY) < PR+25; }
+cv.addEventListener("mousemove", e=>cv.classList.toggle("clic", MODE==="intro" && onPlanet(e)));
+cv.addEventListener("click", e=>{ if(MODE==="intro" && onPlanet(e)){ MODE="zoom"; zt0=performance.now(); cv.classList.remove("clic"); } });
+backB.onclick=()=>{ MODE="intro"; backB.classList.add("hide"); rowEl.classList.add("off"); };
+const STARS = (()=>{ const r=rng(2026); return Array.from({length:220},()=>({x:r()*W, y:r()*H, m:.4+r()*1.6, p:r()*6})); })();
+function drawSpace(t, z, cx, cy){
+  ctx.fillStyle="#14161c"; ctx.fillRect(0,0,W,H);
+  const neb=ctx.createRadialGradient(PX,PY,0,PX,PY,520); neb.addColorStop(0,"rgba(60,70,120,.35)"); neb.addColorStop(1,"rgba(20,22,28,0)");
+  ctx.fillStyle=neb; ctx.fillRect(0,0,W,H);
+  for(const s of STARS){
+    const a=.35+.65*Math.abs(Math.sin(t*.8+s.p));
+    if(z>1.05){ // étoiles en traînées : effet "vitesse lumière"
+      const dx=s.x-cx, dy=s.y-cy, k=Math.min(6,(z-1)*.9);
+      ctx.strokeStyle=`rgba(255,255,255,${Math.min(1,a+.3)})`; ctx.lineWidth=s.m;
+      ctx.beginPath(); ctx.moveTo(cx+dx*(1+k*.15),cy+dy*(1+k*.15)); ctx.lineTo(cx+dx*(1+k*.15)+dx*k*.35, cy+dy*(1+k*.15)+dy*k*.35); ctx.stroke();
+    } else { ctx.fillStyle=`rgba(255,255,255,${a})`; ctx.beginPath(); ctx.arc(s.x,s.y,s.m,0,7); ctx.fill(); }
+  }
+}
+function drawStar(t){
+  const R=45+28*Math.sqrt(X.S/1368), pul=1+.04*Math.sin(t*3);
+  const g=ctx.createRadialGradient(SX,SY,0,SX,SY,R*3.2*pul); g.addColorStop(0,"rgba(255,250,220,1)"); g.addColorStop(.25,"rgba(255,215,60,.95)"); g.addColorStop(.5,"rgba(255,150,30,.35)"); g.addColorStop(1,"rgba(255,120,0,0)");
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(SX,SY,R*3.2*pul,0,7); ctx.fill();
+  ctx.save(); ctx.translate(SX,SY); ctx.rotate(t*.15); ctx.strokeStyle="rgba(255,220,90,.8)"; ctx.lineWidth=3;
+  for(let i=0;i<16;i++){ ctx.rotate(Math.PI/8); ctx.beginPath(); ctx.moveTo(R*1.05,0); ctx.lineTo(R*(1.35+.12*Math.sin(t*4+i)),0); ctx.stroke(); }
+  ctx.restore();
+  ctx.fillStyle="#ffe14a"; ctx.beginPath(); ctx.arc(SX,SY,R,0,7); ctx.fill(); ctx.strokeStyle="#c98d00"; ctx.lineWidth=2.5; ctx.stroke();
+}
+function drawPlanet(t){
+  const sf=snowFrac();
+  // halo d'atmosphère (bleu -> rouge avec l'effet de serre)
+  const ep=Math.min(1,X.ep), ag=ctx.createRadialGradient(PX,PY,PR*.9,PX,PY,PR*1.35);
+  ag.addColorStop(0,`rgba(${Math.round(110+140*ep)},${Math.round(170-60*ep)},${Math.round(255-130*ep)},${.25+.5*Math.min(1,ep+X.aa)})`); ag.addColorStop(1,"rgba(100,150,255,0)");
+  ctx.fillStyle=ag; ctx.beginPath(); ctx.arc(PX,PY,PR*1.35,0,7); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(PX,PY,PR,0,7); ctx.clip();
+  ctx.fillStyle=lerpC([40,100,170],[225,236,246],sf*.8); ctx.fillRect(PX-PR,PY-PR,2*PR,2*PR);
+  const r=rng(44), rot=(t*14)%(4*PR);
+  for(let i=0;i<9;i++){ const bx=r()*4*PR, by=PY-PR*.7+r()*PR*1.4, bw=20+r()*45, bh=12+r()*30;
+    for(const off of [0,-4*PR]){ const x=PX-2*PR+((bx+rot)%(4*PR))+off;
+      ctx.fillStyle=lerpC([70,140,60],SNOW,sf); ctx.beginPath(); ctx.ellipse(x,by,bw,bh,r()*.0+i,0,7); ctx.fill(); } }
+  const cap=PR*(.18+.9*X.as); ctx.fillStyle="rgba(250,252,255,.95)";
+  ctx.beginPath(); ctx.ellipse(PX,PY-PR,PR,cap*.55,0,0,7); ctx.fill(); ctx.beginPath(); ctx.ellipse(PX,PY+PR,PR,cap*.55,0,0,7); ctx.fill();
+  const nc=Math.round(4+X.aa*30), rc=rng(91);
+  for(let i=0;i<nc;i++){ const y=PY-PR+rc()*2*PR, x=PX-2*PR+((rc()*4*PR + t*22)%(4*PR)), l=30+rc()*60;
+    ctx.strokeStyle=`rgba(255,255,255,${.5+.4*rc()})`; ctx.lineWidth=5+rc()*7; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(x,y); ctx.quadraticCurveTo(x+l/2,y-6,x+l,y); ctx.stroke(); }
+  // ombre (côté nuit à l'opposé de l'étoile)
+  const sh=ctx.createLinearGradient(PX-PR,PY,PX+PR,PY); sh.addColorStop(0,"rgba(0,0,10,0)"); sh.addColorStop(.55,"rgba(0,0,10,.15)"); sh.addColorStop(1,"rgba(0,0,10,.75)");
+  ctx.fillStyle=sh; ctx.fillRect(PX-PR,PY-PR,2*PR,2*PR);
+  ctx.restore();
+  ctx.strokeStyle="rgba(255,255,255,.55)"; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(PX,PY,PR,0,7); ctx.stroke();
+}
+function drawBeams(t){
+  for(let k=-2;k<=2;k++){
+    const y0=SY+k*14, y1=PY+k*30, n=5;
+    for(let i=0;i<n;i++){ const u=((i/n)+t*.35+k*.13)%1, x=SX+60+(PX-PR-SX-60)*u, y=y0+(y1-y0)*u, a=Math.sin(Math.PI*u);
+      const g=ctx.createRadialGradient(x,y,0,x,y,16); g.addColorStop(0,`rgba(255,250,210,${.9*a})`); g.addColorStop(.5,`rgba(255,210,60,${.4*a})`); g.addColorStop(1,"rgba(255,200,0,0)");
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,16,0,7); ctx.fill(); }
+  }
+}
+function drawIntro(t, z=1, shake=0){
+  ctx.setTransform(sc,0,0,sc,0,0);
+  const jx=(Math.random()-.5)*shake, jy=(Math.random()-.5)*shake;
+  drawSpace(t, z, PX, PY);
+  ctx.save(); ctx.translate(PX+jx,PY+jy); ctx.scale(z,z); ctx.translate(-PX,-PY);
+  drawBeams(t); drawStar(t); drawPlanet(t);
+  ctx.restore();
+  if(z===1){
+    const pul=1+.08*Math.sin(t*4);
+    ctx.strokeStyle=`rgba(140,200,255,${.5+.3*Math.sin(t*4)})`; ctx.lineWidth=3; ctx.setLineDash([10,8]); ctx.lineDashOffset=-t*20;
+    ctx.beginPath(); ctx.arc(PX,PY,(PR+18)*pul,0,7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillStyle="#fff"; ctx.font=`bold 22px ${FONT}`;
+    ctx.fillText(document.getElementById("pname").textContent, PX, PY+PR+45);
+    ctx.font=`17px ${FONT}`; ctx.fillStyle=`rgba(190,225,255,${.6+.4*Math.sin(t*3)})`;
+    ctx.fillText("👆 Clique sur la planète pour voir son bilan radiatif", W/2, H-28);
+    ctx.fillStyle="#ffe9a0"; ctx.font=`bold 18px ${FONT}`; ctx.fillText(STARNAME, SX, SY+120);
+  }
+}
+function render(f,t,now){
+  if(MODE==="intro"){ drawIntro(t); return; }
+  if(MODE==="zoom"){
+    const u=Math.min(1,(now-zt0)/1000/ZDUR);
+    const A=.72;                                         // fin de la plongée
+    if(u<A){ const v=u/A, e=v*v*v;                       // accélération
+      drawIntro(t, 1+e*40, 2+e*26); }
+    else { const v=(u-A)/(1-A), bump=1+.18*Math.exp(-6*v)*Math.cos(v*14);   // arrivée avec rebond
+      ctx.setTransform(sc,0,0,sc,0,0); ctx.save();
+      draw(f,t);
+      ctx.restore();
+      // re-cadrage élastique : on redessine en zoom par-dessus
+      if(bump!==1){ const img=ctx.getImageData(0,0,cv.width,cv.height); ctx.setTransform(1,0,0,1,0,0);
+        ctx.clearRect(0,0,cv.width,cv.height); const tmp=document.createElement("canvas"); tmp.width=cv.width; tmp.height=cv.height; tmp.getContext("2d").putImageData(img,0,0);
+        const cx=cv.width*PX/W, cy=cv.height*PY/H; ctx.translate(cx,cy); ctx.scale(bump,bump); ctx.translate(-cx,-cy); ctx.drawImage(tmp,0,0); ctx.setTransform(sc,0,0,sc,0,0); }
+      ctx.fillStyle=`rgba(255,255,255,${Math.max(0,1-v*2.2)})`; ctx.fillRect(0,0,W,H);   // flash
+    }
+    if(u<A && u>A-.12){ ctx.setTransform(sc,0,0,sc,0,0); ctx.fillStyle=`rgba(255,255,255,${(u-(A-.12))/.12})`; ctx.fillRect(0,0,W,H); }
+    if(u>=1){ MODE="bilan"; rowEl.classList.remove("off"); if(P.intro) backB.classList.remove("hide"); }
+    return;
+  }
+  draw(f,t);
+}
+
 let last=performance.now(), frame=0;
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000); last=now;
   if(running) step(dt);
   const f=fluxes(); f.abs=f.abs;
-  draw(f,(now-T0)/1000);
+  render(f,(now-T0)/1000,now);
   if(frame++%6===0) updPanels(f);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-window.__bilan = {X, st:()=>st, fluxes, equilibrium, P};
+window.__bilan = {X, st:()=>st, fluxes, equilibrium, P, mode:()=>MODE};
 </script>
 </body>
 </html>
