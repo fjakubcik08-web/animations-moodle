@@ -182,8 +182,15 @@ function majBtn(){ bE.classList.toggle('on',saison==="E"); bH.classList.toggle('
   document.getElementById('hint').textContent = rapOn
     ? "La vue zoome sur le rapporteur, centré sur le repère rouge : fais-le glisser sur le sol (ou utilise les flèches)."
     : "Fais glisser le repère rouge sur le sol (ou utilise les flèches). La loupe montre le repère et le bout de l'ombre."; }
-bE.addEventListener('click',()=>{ saison="E"; majBtn(); });
-bH.addEventListener('click',()=>{ saison="H"; majBtn(); });
+/* changement de saison : en vue zoomée -> dézoom, changement, pause, rezoom */
+let saisonFx=null;
+function changerSaison(sn){
+  if(saisonFx || sn===saison) return;
+  if(rapOn && !REDUCE) saisonFx={t0:performance.now(), cible:sn};
+  else { saison=sn; majBtn(); }
+}
+bE.addEventListener('click',()=>changerSaison("E"));
+bH.addEventListener('click',()=>changerSaison("H"));
 bRap.addEventListener('click',()=>{ rapOn=!rapOn; majBtn(); });
 
 const val=document.getElementById('val');
@@ -326,7 +333,7 @@ function resize(){
 }
 function rayonW(){ return Math.min(W*0.10, Hc*0.20); }            // rayon du rapporteur (monde)
 function camCible(){
-  if(!rapOn) return {z:1, cx:W/2, cy:Hc/2};
+  if(!rapOn || (saisonFx && performance.now()-saisonFx.t0 < 1300)) return {z:1, cx:W/2, cy:Hc/2};
   const Rw=rayonW(), Rs=Math.min(W*0.46, Hc*0.74), z=Math.max(1,Math.min(7,Rs/Rw));
   let cx=geo.x0+d*geo.ppm, cy=geo.gy-Rw*0.44;
   const hw=W/(2*z), hh=Hc/(2*z);
@@ -496,13 +503,19 @@ function scene(c, z, ox, oy, now){
 }
 
 function frame(now){
+  if(saisonFx){
+    const ts=now-saisonFx.t0;
+    if(ts>600 && saison!==saisonFx.cible){ saison=saisonFx.cible; majBtn(); }
+    if(ts>2000) saisonFx=null;
+  }
   if(W){
-    const tg=camCible(), a=REDUCE?1:0.16;
+    const dt=Math.min(100, now-(frame.last||now)); frame.last=now;
+    const tg=camCible(), a=REDUCE?1:1-Math.exp(-dt/110);
     cam.z+=(tg.z-cam.z)*a; cam.cx+=(tg.cx-cam.cx)*a; cam.cy+=(tg.cy-cam.cy)*a;
     ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
     scene(ctx, cam.z, W/2-cam.cx*cam.z, Hc/2-cam.cy*cam.z, now);
     // loupe ×3 sur les graduations (rapporteur sorti, zoom installé)
-    if(rapOn && cam.z>1.8 && geo.E){
+    if(rapOn && !saisonFx && cam.z>1.8 && Math.abs(cam.z-camCible().z)<0.25 && geo.E){
       const {gy,x0,ppm}=geo, rx=x0+d*ppm, R=rayonW(), E=geo.E;
       let fx=rx, fy=gy-R;
       const px=E.x-rx, py=E.y-gy, b=px*E.ux+py*E.uy, cc=px*px+py*py-R*R, D=b*b-cc;
@@ -534,6 +547,22 @@ function frame(now){
       ctx.fillStyle="#fffbe6"; ctx.strokeStyle="#222"; ctx.lineWidth=1.5;
       ctx.fillRect(lx+6,ly+lh+3,tw,17); ctx.strokeRect(lx+6,ly+lh+3,tw,17);
       ctx.fillStyle="#222"; ctx.textAlign="left"; ctx.textBaseline="top"; ctx.fillText(lab,lx+11,ly+lh+4);
+      ctx.restore();
+    }
+  }
+  if(saisonFx && W){                       // cartouche de la nouvelle saison
+    const ts=now-saisonFx.t0;
+    if(ts>600 && ts<1500){
+      const a = ts<750 ? (ts-600)/150 : ts>1300 ? (1500-ts)/200 : 1;
+      const lab = saison==="E" ? "☀️ 21 juin" : "❄️ 21 décembre";
+      ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0); ctx.globalAlpha=Math.max(0,Math.min(1,a));
+      const fs=Math.max(18,Math.round(W*0.045)); ctx.font="bold "+fs+"px "+FONT;
+      const tw=ctx.measureText(lab).width+32, th=fs*1.7, x=W/2, y=Hc*0.20;
+      ctx.translate(x,y); ctx.rotate(-0.04);
+      ctx.fillStyle="#222"; ctx.fillRect(-tw/2+5,-th/2+5,tw,th);
+      ctx.fillStyle=saison==="E"?"#ffe066":"#a5d8ff"; ctx.fillRect(-tw/2,-th/2,tw,th);
+      ctx.strokeStyle="#222"; ctx.lineWidth=3; ctx.strokeRect(-tw/2,-th/2,tw,th);
+      ctx.fillStyle="#222"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(lab,0,1);
       ctx.restore();
     }
   }
