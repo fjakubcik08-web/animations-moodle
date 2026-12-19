@@ -76,6 +76,7 @@ function decodeP(s){
 const Q = new URLSearchParams(location.search);
 const PAR = Object.assign({}, DEF, Q.get("p") ? decodeP(Q.get("p")) : {});
 for(const k of Object.keys(DEF)) if(Q.has(k) && k!=="p") PAR[k] = parseFloat(Q.get(k));
+if(Q.has("dt")) PAR.dt = Q.get("dt");
 const LATMAX = 80;
 let lat = Math.max(-LATMAX, Math.min(LATMAX, Math.round(PAR.lat)));
 let view = PAR.gz ? 1 : 0;          // 0 espace, 1 sol
@@ -260,7 +261,7 @@ function drawSpace(g){
     const ra = R*1.08, a0 = -Math.PI/2, a1 = -Math.PI/2 + dl;
     ctx.beginPath(); ctx.arc(cx, cy, ra, Math.min(a0,a1), Math.max(a0,a1));
     ctx.strokeStyle="#ffe066"; ctx.lineWidth=2.2; ctx.stroke();
-    label(Math.abs(PAR.d).toFixed(1).replace(".",",")+"°", cx + (PAR.d>0? 1:-1)*R*0.34, Math.max(16, cy-R*1.2), 13, "#fff7d1");
+    label(Math.abs(PAR.d).toFixed(1).replace(".",",")+"°", cx + (PAR.d>0? -1:1)*R*0.2, Math.max(16, cy-R*1.16), 13, "#fff7d1");
   }
   txt("N", cx+px*R*1.2, cy+py*R*1.2, 16, "#fff", "center", true);
   txt("S", cx-px*R*1.2, cy-py*R*1.2, 16, "#fff", "center", true);
@@ -320,8 +321,9 @@ function drawSpace(g){
     ctx.strokeStyle="#8fe07a"; ctx.lineWidth=2; ctx.stroke();
     ctx.setLineDash([]);
     const vy = Math.abs(a) < 0.35 ? ey - bw - 12 : ey - (a>=0?10:-10);
-    if(Math.abs(a) < 0.35) txt("verticale du lieu", Math.min(ex + 4, W-120), vy, 13, "#cfe3ff", "left", true);
-    else txt("verticale du lieu", ex - 8, ey + (a>=0 ? 2 : -2), 13, "#cfe3ff", "right", true);
+    if(Math.abs(a) < 0.35) txt("verticale du lieu", Math.min(ex + 4, W-120), iy - bw - 14, 13, "#cfe3ff", "left", true);
+    else if(a >= 0) txt("verticale du lieu", ex - 8, ey + 2, 13, "#cfe3ff", "right", true);
+    else txt("verticale du lieu", Math.min(ex, W-70), Math.min(ey + 14, H-30), 13, "#cfe3ff", "center", true);
     if(PAR.sh){
       const r = R*0.2, h = 90 - Math.abs(incid());
       ctx.beginPath();
@@ -341,7 +343,7 @@ function drawSpace(g){
     txt("🔍 clique sur la tache pour te placer au sol", W-10, H-14 + Math.sin(t)*1.5, 14, "#8ec5ff", "right", true);
   }
   txt("(échelle non respectée)", 10, H-14, 12, "#9aa3b5", "left");
-  const dd = PAR.d, saison = Math.abs(dd) < 0.05 ? "Équinoxe"
+  const dd = PAR.d, saison = PAR.dt ? "Le " + PAR.dt : Math.abs(dd) < 0.05 ? "Équinoxe"
         : Math.abs(dd - 23.4) < 0.3 ? "Solstice de juin" : Math.abs(dd + 23.4) < 0.3 ? "Solstice de décembre"
         : "Déclinaison du Soleil : " + dd + "°";
   txt(saison, 12, 20, 14, "#ffe9b0", "left", true);
@@ -503,7 +505,7 @@ function drawGround(){
     const lh = h < 35 ? [pv + sg*(r*1.5 + 40), gy - 18] : [pv + sg*(r*1.45*Math.cos(am) + 22), gy - r*1.45*Math.sin(am) - 4];
     label("h = "+Math.round(h)+"°", Math.max(45, Math.min(W-45, lh[0])), lh[1], 14, "#e7f1ff");
   }
-  txt("Vue au sol, à la latitude "+latStr(lat), 12, 20, 15, "#222", "left", true);
+  txt("Vue au sol, à la latitude "+latStr(lat) + (PAR.dt ? ", le "+PAR.dt : ""), 12, 20, 15, "#222", "left", true);
   txt("(échelle non respectée)", 10, H-14, 12, "#888", "left");
 }
 
