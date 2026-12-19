@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Énergie solaire et latitude</title>
+<style>
+  html,body{margin:0;padding:0;background:#fbf8f0;overflow-x:hidden;overflow-y:auto;}
+  body{font-family:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;color:#222;}
+  #wrap{max-width:980px;margin:0 auto;padding:8px;box-sizing:border-box;}
+  #cv{width:100%;display:block;background:#fffdf6;border:2.5px solid #222;
+      border-radius:14px 6px 12px 8px / 8px 12px 6px 14px;cursor:default;touch-action:none;}
+  .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px;}
+  button{font-family:inherit;font-size:15px;padding:5px 11px;background:#fff;border:2px solid #222;
+      border-radius:10px 4px 9px 5px / 5px 9px 4px 10px;cursor:pointer;box-shadow:2px 2px 0 #222;}
+  button:active{transform:translate(1px,1px);box-shadow:1px 1px 0 #222;}
+  button:disabled{opacity:.4;cursor:default;}
+  input[type=range]{flex:1 1 160px;min-width:120px;accent-color:#e8892b;}
+  .lab{font-size:16px;white-space:nowrap;}
+  .val{display:inline-flex;align-items:center;gap:6px;font-size:16px;white-space:nowrap;}
+  .val input{font-family:inherit;font-size:16px;width:84px;text-align:center;padding:3px 4px;
+      border:2px solid #222;border-radius:8px 3px 7px 4px;background:#fff7e0;}
+  #zoomBtn{background:#e7f1ff;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div class="bar" id="barLat">
+    <button id="bm">◀ −1°</button>
+    <input type="range" id="sl" min="-80" max="80" step="1" value="0">
+    <button id="bp">+1° ▶</button>
+    <span class="lab" id="latTxt">Latitude : 0°</span>
+  </div>
+  <div class="bar">
+    <span class="val" id="sBox">Surface éclairée S = <input id="sOut" readonly> m²</span>
+    <button id="zoomBtn">🔍 Vue au sol</button>
+  </div>
+</div>
+<script>
+"use strict";
+// ---------- paramètres (XOR + base64url, clé propre à cette animation) ----------
+const KEY = "PBayle-SoleilTerre#1es";
+const DEF = {P:400, lat:0, d:0, lk:0, ss:1, sh:1, sl:1, z:1, dec:2, gz:0};
+function decodeP(s){
+  try{
+    s = s.replace(/-/g,"+").replace(/_/g,"/"); while(s.length%4) s+="=";
+    const bin = atob(s), k = new TextEncoder().encode(KEY), b = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) b[i] = bin.charCodeAt(i) ^ k[i%k.length];
+    return JSON.parse(new TextDecoder().decode(b));
+  }catch(e){ return {}; }
+}
+const Q = new URLSearchParams(location.search);
+const PAR = Object.assign({}, DEF, Q.get("p") ? decodeP(Q.get("p")) : {});
+for(const k of Object.keys(DEF)) if(Q.has(k) && k!=="p") PAR[k] = parseFloat(Q.get(k));
+const LATMAX = 80;
+let lat = Math.max(-LATMAX, Math.min(LATMAX, Math.round(PAR.lat)));
+let view = PAR.gz ? 1 : 0;          // 0 espace, 1 sol
+let anim = null;                     // transition {t0, from, to}
+const FONT = "'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
+const D2R = Math.PI/180;
+
+// ---------- DOM ----------
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sl = document.getElementById("sl"), latTxt = document.getElementById("latTxt");
+const sOut = document.getElementById("sOut"), zoomBtn = document.getElementById("zoomBtn");
+sl.min = -LATMAX; sl.max = LATMAX; sl.value = lat;
+if(PAR.lk){ document.getElementById("barLat").querySelectorAll("button,input").forEach(e=>e.disabled=true); }
+if(!PAR.ss) document.getElementById("sBox").style.display = "none";
+if(!PAR.z) zoomBtn.style.display = "none";
+sOut.addEventListener("focus", ()=>sOut.select());
+
+function incid(){ return (lat - PAR.d); }                 // angle d'incidence (°), signé
+function surf(){ return 1/Math.cos(Math.abs(incid())*D2R); }
+function fmt(v){ return v.toFixed(PAR.dec); }
+function latStr(v){ return v===0 ? "0° (équateur)" : Math.abs(v)+"° " + (v>0?"N":"S"); }
+
+function setLat(v){
+  if(PAR.lk) return;
+  lat = Math.max(-LATMAX, Math.min(LATMAX, Math.round(v)));
+  sl.value = lat; refresh();
+}
+document.getElementById("bm").onclick = ()=>setLat(lat-1);
+document.getElementById("bp").onclick = ()=>setLat(lat+1);
+sl.oninput = ()=>setLat(+sl.value);
+zoomBtn.onclick = ()=>go(view===0 ? 1 : 0);
+
+function go(v){
+  if(!PAR.z || anim) return;
+  anim = {t0:performance.now(), from:view, to:v};
+  requestAnimationFrame(loop);
+}
+
+// ---------- utilitaires xkcd ----------
+function hash(n){ const s = Math.sin(n*127.1+311.7)*43758.5453; return s-Math.floor(s); }
+function wob(seed){ return (hash(seed)-0.5); }
+function wline(x1,y1,x2,y2,seed,amp){
+  amp = amp ?? 1.6;
+  const L = Math.hypot(x2-x1,y2-y1), n = Math.max(2, Math.round(L/18));
+  const nx = -(y2-y1)/(L||1), ny = (x2-x1)/(L||1);
+  ctx.moveTo(x1,y1);
+  for(let i=1;i<=n;i++){
+    const t=i/n, o = (i<n) ? wob(seed+i*3.7)*amp : 0;
+    ctx.lineTo(x1+(x2-x1)*t+nx*o, y1+(y2-y1)*t+ny*o);
+  }
+}
+function strokeW(x1,y1,x2,y2,seed,col,w){
+  ctx.beginPath(); wline(x1,y1,x2,y2,seed); ctx.strokeStyle=col||"#222"; ctx.lineWidth=w||2.2; ctx.stroke();
+}
+function arrowHead(x,y,ang,s){
+  ctx.beginPath();
+  ctx.moveTo(x,y); ctx.lineTo(x-s*Math.cos(ang-0.4), y-s*Math.sin(ang-0.4));
+  ctx.moveTo(x,y); ctx.lineTo(x-s*Math.cos(ang+0.4), y-s*Math.sin(ang+0.4));
+  ctx.stroke();
+}
+function txt(s,x,y,size,col,align,bold){
+  ctx.font = (bold?"bold ":"")+size+"px "+FONT; ctx.fillStyle=col||"#222";
+  ctx.textAlign=align||"left"; ctx.textBaseline="middle"; ctx.fillText(s,x,y);
+}
+function label(s,x,y,size,bg){
+  ctx.font = size+"px "+FONT; const w = ctx.measureText(s).width+14, h=size+10;
+  ctx.save(); ctx.translate(x,y); ctx.rotate(-0.02);
+  ctx.fillStyle = bg||"#fff"; ctx.strokeStyle="#222"; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.roundRect(-w/2,-h/2,w,h,[9,4,8,5]); ctx.fill(); ctx.stroke();
+  txt(s,0,1,size,"#222","center"); ctx.restore();
+}
+
+// ---------- continents (lon, lat) grossiers ----------
+const CONT = [
+ [[-17,21],[-10,30],[-5,36],[10,37],[20,32],[32,31],[35,28],[43,12],[51,12],[42,-2],[40,-15],[35,-25],[28,-33],[20,-35],[17,-29],[12,-17],[13,-5],[9,4],[-8,5],[-17,14]],
+ [[-9,37],[-9,43],[-2,44],[-5,48],[2,51],[8,54],[10,57],[12,56],[18,55],[21,57],[24,60],[30,60],[28,66],[20,70],[28,71],[40,67],[45,55],[40,47],[30,45],[28,41],[23,40],[20,40],[15,38],[12,42],[8,44],[3,43],[-1,38]],
+ [[35,28],[39,22],[43,13],[52,16],[59,22],[56,26],[50,28],[47,30],[36,34]],
+ [[45,40],[60,45],[70,40],[75,30],[80,15],[88,22],[100,15],[105,10],[110,20],[120,30],[130,40],[140,55],[160,65],[130,72],[100,77],[70,73],[60,68],[45,55]],
+ [[-80,8],[-62,10],[-50,0],[-35,-6],[-40,-22],[-55,-35],[-68,-55],[-75,-45],[-72,-20],[-81,-5]],
+ [[-165,65],[-140,70],[-95,72],[-75,62],[-55,52],[-70,43],[-80,30],[-81,25],[-97,20],[-87,15],[-80,8],[-105,20],[-118,32],[-125,48],[-150,60]],
+ [[-55,60],[-45,60],[-20,70],[-25,82],[-60,82],[-70,76]],
+ [[114,-22],[130,-12],[142,-11],[153,-28],[146,-39],[135,-35],[115,-34]],
+ [[44,-16],[50,-15],[48,-25],[44,-24]]
+];
+const LON_NOON = -70;   // méridien de midi sur le bord droit (Afrique face à nous)
+
+// ---------- géométrie ----------
+let W=0,H=0,DPR=1;
+function resize(){
+  DPR = window.devicePixelRatio||1;
+  W = cv.clientWidth; H = Math.round(Math.max(300, Math.min(W*0.62, 560)));
+  cv.style.height = H+"px"; cv.width = W*DPR; cv.height = H*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0); draw();
+}
+function geo(){
+  const R = Math.min(H*0.40, W*0.27);
+  const cx = W*0.34, cy = H*0.5;
+  const a = incid()*D2R;                 // angle du point d'impact depuis +x (vers le haut)
+  return {R,cx,cy,a, ix:cx+R*Math.cos(a), iy:cy-R*Math.sin(a), bw:R*0.075};
+}
+function proj(lon,la,g){
+  const lp = (lon-LON_NOON)*D2R, f = la*D2R, dl = -PAR.d*D2R;
+  let x = Math.cos(f)*Math.cos(lp), y = Math.sin(f), z = Math.cos(f)*Math.sin(lp);
+  const xr = x*Math.cos(dl)-y*Math.sin(dl), yr = x*Math.sin(dl)+y*Math.cos(dl);
+  if(z<0){ const n=Math.hypot(xr,yr)||1; return [g.cx+g.R*xr/n, g.cy-g.R*yr/n]; }
+  return [g.cx+g.R*xr, g.cy-g.R*yr];
+}
+
+// ---------- vue espace ----------
+function drawSpace(g){
+  const {R,cx,cy,a,ix,iy,bw} = g;
+  // petit soleil
+  const sx = W-38, sy = (geo().iy < 80) ? H-60 : 34;
+  ctx.save(); ctx.strokeStyle="#e8892b"; ctx.lineWidth=2.2;
+  for(let k=0;k<10;k++){ const t=k*Math.PI/5; strokeW(sx+19*Math.cos(t),sy+19*Math.sin(t),sx+28*Math.cos(t),sy+28*Math.sin(t),k*9,"#e8892b",2.2); }
+  ctx.beginPath(); ctx.arc(sx,sy,14,0,7); ctx.fillStyle="#ffd34d"; ctx.fill(); ctx.stroke(); ctx.restore();
+  txt("Soleil →", sx-36, sy, 15, "#b45f06", "right");
+
+  // Terre : océan
+  ctx.save();
+  const disk = new Path2D();
+  for(let k=0;k<=72;k++){ const t=k/72*2*Math.PI, r=R*(1+wob(k*1.3)*0.008); disk.lineTo(cx+r*Math.cos(t), cy+r*Math.sin(t)); }
+  disk.closePath();
+  const gr = ctx.createRadialGradient(cx+R*0.25,cy-R*0.25,R*0.1,cx,cy,R);
+  gr.addColorStop(0,"#9fd3f5"); gr.addColorStop(1,"#3d8fd1");
+  ctx.fillStyle=gr; ctx.fill(disk);
+  ctx.save(); ctx.clip(disk);
+  // continents
+  for(let c=0;c<CONT.length;c++){
+    const poly = CONT[c];
+    const nv = poly.filter(q=>Math.sin((q[0]-LON_NOON)*D2R)>0.05).length;
+    if(nv < poly.length*0.6) continue;
+    ctx.beginPath();
+    for(let i=0;i<poly.length;i++){
+      const p=poly[i], q=poly[(i+1)%poly.length];
+      for(let s=0;s<4;s++){
+        const t=s/4, [x,y] = proj(p[0]+(q[0]-p[0])*t, p[1]+(q[1]-p[1])*t, g);
+        const j = wob(c*100+i*7+s)*1.2;
+        (i===0&&s===0) ? ctx.moveTo(x+j,y-j) : ctx.lineTo(x+j,y-j);
+      }
+    }
+    ctx.closePath(); ctx.fillStyle="#8cc97a"; ctx.fill();
+    ctx.strokeStyle="#3f6e35"; ctx.lineWidth=1.4; ctx.stroke();
+  }
+  // nuit (côté gauche)
+  const ng = ctx.createLinearGradient(cx-R,0,cx+R*0.15,0);
+  ng.addColorStop(0,"rgba(20,25,60,0.55)"); ng.addColorStop(0.5,"rgba(20,25,60,0.25)"); ng.addColorStop(1,"rgba(20,25,60,0)");
+  ctx.fillStyle=ng; ctx.fillRect(cx-R-5,cy-R-5,R*1.2,2*R+10);
+  // équateur et axe
+  const dl = PAR.d*D2R;
+  ctx.setLineDash([6,6]); ctx.strokeStyle="rgba(255,255,255,0.9)"; ctx.lineWidth=1.8;
+  ctx.beginPath(); ctx.moveTo(cx-R*Math.cos(dl), cy-R*Math.sin(dl)); ctx.lineTo(cx+R*Math.cos(dl), cy+R*Math.sin(dl)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+  ctx.strokeStyle="#222"; ctx.lineWidth=2.6; ctx.stroke(disk);
+  ctx.restore();
+  // axe des pôles
+  const px = Math.sin(dl), py = -Math.cos(dl);
+  strokeW(cx-px*R*1.12, cy-py*R*1.12, cx+px*R*1.12, cy+py*R*1.12, 5, "#555", 1.8);
+  txt("N", cx+px*R*1.2, cy+py*R*1.2, 16, "#222", "center", true);
+  txt("S", cx-px*R*1.2, cy-py*R*1.2, 16, "#222", "center", true);
+  txt("équateur", cx-R*Math.cos(dl)+6, cy-R*Math.sin(dl)-12, 13, "#fff", "left");
+
+  // angle de latitude
+  if(PAR.sl){
+    const ae = -dl, al = lat*D2R - dl;   // angles depuis +x (sens trigo, vers le haut)
+    ctx.save(); ctx.setLineDash([5,4]);
+    strokeW(cx,cy,ix,iy,11,"#fff",2);
+    ctx.setLineDash([]);
+    if(lat!==0){
+      ctx.beginPath(); const r=R*0.28;
+      ctx.arc(cx,cy,r,-Math.max(ae,al),-Math.min(ae,al));
+      ctx.strokeStyle="#ffe066"; ctx.lineWidth=2.6; ctx.stroke();
+      const am = (ae+al)/2;
+      label(Math.abs(lat)+"°", cx+r*1.55*Math.cos(am), cy-r*1.55*Math.sin(am), 14, "#fff7d1");
+    }
+    ctx.restore();
+  }
+
+  // faisceau cylindrique
+  const xe = W-30, y1 = iy-bw, y2 = iy+bw;
+  const xs = y=> cx+Math.sqrt(Math.max(0,R*R-(y-cy)*(y-cy)));
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(xe,y1); ctx.lineTo(xs(y1),y1);
+  for(let k=1;k<=12;k++){ const y=y1+(y2-y1)*k/12; ctx.lineTo(xs(y),y); }
+  ctx.lineTo(xe,y2); ctx.closePath();
+  ctx.fillStyle="rgba(247,160,70,0.72)"; ctx.fill();
+  ctx.beginPath(); wline(xe,y1,xs(y1),y1,21,1.2); ctx.moveTo(xe,y2); wline(xe,y2,xs(y2),y2,23,1.2);
+  ctx.strokeStyle="#b45f06"; ctx.lineWidth=2; ctx.stroke();
+  // capuchon du cylindre
+  ctx.beginPath(); ctx.ellipse(xe,iy,bw*0.38,bw,0,0,7); ctx.fillStyle="#f9b56a"; ctx.fill(); ctx.stroke();
+  // tache au sol
+  const tang = Math.PI/2 - a, c = Math.max(0.17, Math.cos(a));
+  ctx.beginPath(); ctx.ellipse(ix,iy,bw*0.42,bw/c,-a,0,7);
+  ctx.fillStyle="#fff1b8"; ctx.fill(); ctx.strokeStyle="#c77700"; ctx.lineWidth=2.2; ctx.stroke();
+  ctx.restore();
+  // étiquette du faisceau
+  let up = a >= 0 ? -1 : 1;       // côté libre (opposé à l'angle h)
+  if(Math.abs(a) < 0.35) up = 1;
+  if(iy - bw - 34 < 0) up = 1; if(iy + bw + 34 > H) up = -1;
+  // verticale du lieu (pointillés) + horizon + hauteur h
+  {
+    let L = R*0.42;
+    if(Math.sin(a) > 0.01) L = Math.min(L, (iy-30)/Math.sin(a));
+    if(Math.sin(a) < -0.01) L = Math.min(L, (H-30-iy)/(-Math.sin(a)));
+    const ex = ix + L*Math.cos(a), ey = iy - L*Math.sin(a);
+    ctx.save(); ctx.setLineDash([7,5]);
+    ctx.beginPath(); ctx.moveTo(ix,iy); ctx.lineTo(ex,ey); ctx.strokeStyle="#1d3557"; ctx.lineWidth=2.2; ctx.stroke();
+    const ta = a >= 0 ? a - Math.PI/2 : a + Math.PI/2, T = R*0.30;      // horizon côté Soleil
+    ctx.beginPath(); ctx.moveTo(ix - T*Math.cos(ta), iy + T*Math.sin(ta)); ctx.lineTo(ix + T*Math.cos(ta), iy - T*Math.sin(ta));
+    ctx.strokeStyle="#2f6b2a"; ctx.lineWidth=2; ctx.stroke();
+    ctx.setLineDash([]);
+    const vy = Math.abs(a) < 0.35 ? ey - bw - 12 : ey - (a>=0?10:-10);
+    txt("verticale du lieu", Math.min(ex + 4, W-120), vy, 13, "#1d3557", "left", true);
+    if(PAR.sh){
+      const r = R*0.2, h = 90 - Math.abs(incid());
+      ctx.beginPath();
+      if(a >= 0) ctx.arc(ix, iy, r, 0, -ta, false); else ctx.arc(ix, iy, r, -ta, 0, false);
+      ctx.strokeStyle="#1a5fb4"; ctx.lineWidth=2.6; ctx.stroke();
+      const am = ta/2;
+      const k = h < 35 ? 1 : 0, sgn = a >= 0 ? 1 : -1;
+      label("h = "+Math.round(h)+"°", ix + r*1.9*Math.cos(am) + 8 + k*r, iy - r*1.9*Math.sin(am) + sgn*k*(bw+18), 14, "#e7f1ff");
+    }
+    ctx.restore();
+  }
+  const lx = (Math.max(xs(y1),xs(y2))+xe)/2 + 40;
+  const hb = Math.abs(incid()) > 55 && up === (a >= 0 ? 1 : -1);   // conflit avec h : pousser plus loin
+  label("S₀ = 1 m²   P = "+PAR.P+" W", Math.min(lx + (hb?60:0), W-110), iy + up*(bw + 20 + (hb?26:0)), 14, "#ffe9cf");
+  if(PAR.z){
+    const t = performance.now()/400;
+    txt("🔍 clique sur la tache pour te placer au sol", W-10, H-14 + Math.sin(t)*1.5, 14, "#1a5fb4", "right", true);
+  }
+  txt("(échelle non respectée)", 10, H-14, 12, "#888", "left");
+}
+
+
+// ---------- décor de la vue au sol selon la latitude ----------
+function zoneOf(al){ return al < 23.5 ? 0 : al < 45 ? 1 : al < 66.5 ? 2 : 3; }  // tropical, tempéré chaud, tempéré froid, polaire
+function wpoly(pts, seed, fill, stroke, lw){
+  ctx.beginPath();
+  for(let i=0;i<pts.length;i++){ const j=wob(seed+i*5.1)*1.5; i? ctx.lineTo(pts[i][0]+j,pts[i][1]-j) : ctx.moveTo(pts[i][0],pts[i][1]); }
+  ctx.closePath(); if(fill){ ctx.fillStyle=fill; ctx.fill(); }
+  if(stroke){ ctx.strokeStyle=stroke; ctx.lineWidth=lw||2; ctx.stroke(); }
+}
+function mountain(x, base, w, h, seed, snow, col){
+  const top=[x, base-h];
+  const pts=[[x-w/2,base],[x-w*0.22,base-h*0.55],[x-w*0.08,base-h*0.8],top,[x+w*0.12,base-h*0.7],[x+w*0.3,base-h*0.45],[x+w/2,base]];
+  const path = new Path2D();
+  pts.forEach((p,i)=>{ const j=wob(seed+i*5.1)*1.5; i? path.lineTo(p[0]+j,p[1]-j) : path.moveTo(p[0],p[1]); });
+  path.closePath();
+  ctx.fillStyle = col||"#9aa7b8"; ctx.fill(path);
+  if(snow){                       // neige au-dessus d'une ligne en dents de scie
+    const ys = base - h*(1-snow);
+    ctx.save(); ctx.clip(path);
+    ctx.beginPath(); ctx.moveTo(x-w/2, base-h-5);
+    ctx.lineTo(x+w/2, base-h-5);
+    const n = 9;
+    for(let k=n;k>=0;k--){ const xx = x-w/2 + w*k/n, yy = ys + (k%2 ? 9 : -5) + wob(seed+k)*4; ctx.lineTo(xx, yy); }
+    ctx.closePath(); ctx.fillStyle="#ffffff"; ctx.fill();
+    ctx.strokeStyle="#8a98ab"; ctx.lineWidth=1.3; ctx.stroke();
+    ctx.restore();
+  }
+  ctx.strokeStyle="#3b4252"; ctx.lineWidth=2.2; ctx.stroke(path);
+}
+function palm(x, base, sz, seed){
+  ctx.strokeStyle="#7a4b22"; ctx.lineWidth=Math.max(3,sz*0.07); ctx.lineCap="round";
+  const tx = x + sz*0.25, ty = base - sz;
+  ctx.beginPath(); ctx.moveTo(x,base); ctx.quadraticCurveTo(x+sz*0.02, base-sz*0.6, tx, ty); ctx.stroke();
+  ctx.lineWidth=1.2; ctx.strokeStyle="#5b3716";
+  for(let k=1;k<7;k++){ const t=k/7, px=x+(tx-x)*t*t, py=base-sz*t; ctx.beginPath(); ctx.moveTo(px-sz*0.03,py); ctx.lineTo(px+sz*0.04,py-2); ctx.stroke(); }
+  ctx.strokeStyle="#2f7d32"; ctx.lineWidth=Math.max(2.5,sz*0.05);
+  const fr=[[-0.55,0.15],[-0.35,-0.25],[0.05,-0.35],[0.45,-0.2],[0.6,0.18],[-0.15,0.3]];
+  for(const [dx,dy] of fr){ ctx.beginPath(); ctx.moveTo(tx,ty); ctx.quadraticCurveTo(tx+dx*sz*0.5, ty+dy*sz*0.6-sz*0.12, tx+dx*sz, ty+dy*sz*0.5+sz*0.15); ctx.stroke(); }
+  ctx.fillStyle="#6b4218";
+  for(const d of [[-4,4],[3,5],[0,8]]){ ctx.beginPath(); ctx.arc(tx+d[0], ty+d[1], Math.max(2.5,sz*0.035), 0, 7); ctx.fill(); }
+  ctx.lineCap="butt";
+}
+function roundTree(x, base, sz, seed, col){
+  strokeW(x, base, x+1, base-sz*0.45, seed, "#6b4423", Math.max(3,sz*0.08));
+  ctx.beginPath();
+  for(let k=0;k<=24;k++){ const t=k/24*2*Math.PI, r=sz*0.32*(1+wob(seed+k)*0.18); ctx.lineTo(x+r*1.1*Math.cos(t), base-sz*0.68+r*Math.sin(t)); }
+  ctx.closePath(); ctx.fillStyle=col||"#7cb55c"; ctx.fill(); ctx.strokeStyle="#2f5a25"; ctx.lineWidth=2; ctx.stroke();
+}
+function conifer(x, base, sz, seed, snow){
+  strokeW(x, base, x, base-sz*0.15, seed, "#5a3a1e", Math.max(3,sz*0.07));
+  for(let k=0;k<3;k++){
+    const yb = base - sz*0.12 - k*sz*0.27, w = sz*(0.42-k*0.1), ht = sz*0.42;
+    wpoly([[x-w,yb],[x,yb-ht],[x+w,yb]], seed+k*9, "#2e6b3f", "#1d3b25", 1.8);
+    if(snow) wpoly([[x-w*0.5,yb-ht*0.5],[x,yb-ht],[x+w*0.5,yb-ht*0.5],[x+w*0.15,yb-ht*0.42],[x-w*0.2,yb-ht*0.46]], seed+k*9+3, "#fff", "#1d3b25", 1.2);
+  }
+}
+function iceBlock(x, base, w, h, seed){
+  wpoly([[x-w/2,base],[x-w*0.42,base-h*0.8],[x-w*0.1,base-h],[x+w*0.3,base-h*0.9],[x+w/2,base]], seed, "#dff1fb", "#3b5d7a", 2);
+  strokeW(x-w*0.1,base-h,x,base-h*0.4,seed+3,"#8fb7d3",1.4);
+}
+function drawDecor(gy, al){
+  const z = zoneOf(al), u = H/400;
+  // ciel
+  const sky = [["#fff1cf","#ffe0a3"],["#e9f5ff","#cfe8ff"],["#e6eff8","#d3e2f1"],["#e9eef4","#d8e1ea"]][z];
+  const gs = ctx.createLinearGradient(0,0,0,gy); gs.addColorStop(0,sky[1]); gs.addColorStop(1,sky[0]);
+  ctx.fillStyle=gs; ctx.fillRect(0,0,W,gy);
+  if(z===0){            // mer + palmiers
+    ctx.fillStyle="#7cc4e8"; ctx.fillRect(0,gy-22*u,W,22*u);
+    ctx.strokeStyle="#fff"; ctx.lineWidth=1.6;
+    for(let x=15;x<W;x+=46){ ctx.beginPath(); ctx.moveTo(x,gy-12*u); ctx.quadraticCurveTo(x+8,gy-17*u,x+16,gy-12*u); ctx.stroke(); }
+    mountain(W*0.12, gy-20*u, 150*u, 70*u, 3, 0, "#8fbf8a");
+    palm(W*0.06, gy, 120*u, 1); palm(W*0.16, gy, 90*u, 2); palm(W*0.88, gy, 130*u, 3); palm(W*0.95, gy, 85*u, 4);
+  } else if(z===1){     // collines + arbres ronds
+    mountain(W*0.18, gy, 260*u, 95*u, 7, 0, "#a9c98f"); mountain(W*0.8, gy, 300*u, 120*u, 8, 0.18, "#9fb1a1");
+    roundTree(W*0.05, gy, 95*u, 11, "#8cbf5f"); roundTree(W*0.13, gy, 70*u, 12, "#79ad52");
+    roundTree(W*0.9, gy, 100*u, 13, "#8cbf5f"); conifer(W*0.97, gy, 80*u, 14, false);
+  } else if(z===2){     // montagnes enneigées + sapins
+    mountain(W*0.14, gy, 280*u, 190*u, 21, 0.4); mountain(W*0.34, gy, 200*u, 130*u, 22, 0.32);
+    mountain(W*0.82, gy, 320*u, 210*u, 23, 0.42);
+    conifer(W*0.05, gy, 95*u, 24, false); conifer(W*0.12, gy, 75*u, 25, false);
+    conifer(W*0.9, gy, 100*u, 26, false); conifer(W*0.97, gy, 80*u, 27, false);
+  } else {              // polaire
+    mountain(W*0.15, gy, 300*u, 160*u, 31, 0.75, "#c9d6e3"); mountain(W*0.78, gy, 340*u, 190*u, 32, 0.8, "#c9d6e3");
+    iceBlock(W*0.06, gy, 70*u, 45*u, 33); iceBlock(W*0.93, gy, 90*u, 55*u, 34);
+    ctx.fillStyle="#fff"; ctx.strokeStyle="#9fb6cc"; ctx.lineWidth=1;
+    for(let k=0;k<40;k++){ const x=hash(k*3.1)*W, y=hash(k*7.7)*(gy-10); ctx.beginPath(); ctx.arc(x,y,1.6+hash(k)*1.6,0,7); ctx.fill(); ctx.stroke(); }
+  }
+  // sol
+  const gc = ["#f0dca6","#d8e3a8","#cfe0b4","#f6f9fc"][z];
+  ctx.fillStyle=gc; ctx.fillRect(0,gy,W,H-gy);
+  strokeW(0,gy,W,gy,3,"#222",2.6);
+  const hc = ["#c9a96a","#9b8a66","#8d9c74","#b8cbdc"][z];
+  for(let x=10;x<W;x+=22) strokeW(x,gy+4,x-12,gy+16,x,hc,1.5);
+  if(z===1 || z===2) for(let x=6;x<W;x+=37){ strokeW(x,gy,x-3,gy-8,x+1,"#4f8a3c",1.6); strokeW(x+4,gy,x+6,gy-10,x+2,"#4f8a3c",1.6); }
+  if(z===0) for(let x=30;x<W;x+=90){ ctx.beginPath(); ctx.arc(x,gy+24,2,0,7); ctx.fillStyle="#b08a4a"; ctx.fill(); }
+}
+
+// ---------- vue au sol ----------
+function drawGround(){
+  const i = Math.abs(incid()), h = 90 - i, hr = h*D2R, sg = incid() >= 0 ? 1 : -1;
+  const gy = H*0.74;
+  drawDecor(gy, Math.abs(lat));
+  // échelle : diamètre du faisceau
+  const S = 1/Math.sin(hr);
+  const dpx = Math.min(H*0.24, W*0.72/(1/Math.sin((90-LATMAX)*D2R)+0.6));
+  const Lpx = dpx*S;
+  const xc0 = sg>0 ? W*0.42 : W*0.58;
+  const xA = Math.max(20, Math.min(W-20-Lpx, xc0 - Lpx/2)), xB = xA + Lpx;
+  const ux = sg*Math.cos(hr), uy = -Math.sin(hr);       // direction vers le Soleil
+  const far = Math.hypot(W,H)*1.2;
+  // faisceau (bande)
+  ctx.beginPath();
+  ctx.moveTo(xA,gy); ctx.lineTo(xA+ux*far, gy+uy*far); ctx.lineTo(xB+ux*far, gy+uy*far); ctx.lineTo(xB,gy); ctx.closePath();
+  ctx.fillStyle="rgba(247,160,70,0.55)"; ctx.fill();
+  ctx.beginPath(); wline(xA,gy,xA+ux*far,gy+uy*far,41,1.3); ctx.moveTo(xB,gy); wline(xB,gy,xB+ux*far,gy+uy*far,43,1.3);
+  ctx.strokeStyle="#b45f06"; ctx.lineWidth=2.2; ctx.stroke();
+  // flèches de lumière
+  ctx.strokeStyle="#c46b00"; ctx.lineWidth=1.8;
+  for(let k=1;k<=3;k++){
+    const f = k/4, bx = xA+(xB-xA)*f, by = gy;
+    const ax = bx+ux*dpx*2.2, ay = by+uy*dpx*2.2, ex = bx+ux*dpx*0.5, ey = by+uy*dpx*0.5;
+    ctx.beginPath(); wline(ax,ay,ex,ey,k*13,1); ctx.stroke(); arrowHead(ex,ey,Math.atan2(ey-ay,ex-ax),9);
+  }
+  // section du faisceau (1 m²) : ellipse perpendiculaire au faisceau
+  const sd = dpx*2.9, scx = (xA+xB)/2 + ux*sd, scy = gy + uy*sd;
+  ctx.beginPath(); ctx.ellipse(scx,scy,dpx*0.5,dpx*0.17,Math.atan2(uy,ux)+Math.PI/2,0,7);
+  ctx.fillStyle="#ffd7a8"; ctx.fill(); ctx.strokeStyle="#b45f06"; ctx.lineWidth=2; ctx.stroke();
+  label("S₀ = 1 m²   P = "+PAR.P+" W", Math.min(W-100, Math.max(100, scx + sg*dpx*0.9)), Math.max(22, scy - dpx*0.35), 14, "#ffe9cf");
+  // tache au sol
+  ctx.beginPath(); ctx.ellipse((xA+xB)/2, gy, Lpx/2, dpx*0.17, 0, 0, 7);
+  ctx.fillStyle="#fff1b8"; ctx.fill(); ctx.strokeStyle="#c77700"; ctx.lineWidth=2.4; ctx.stroke();
+  // cote de la tache
+  ctx.strokeStyle="#222"; ctx.lineWidth=1.8;
+  const yc = gy + dpx*0.17 + 18;
+  ctx.beginPath(); wline(xA,yc,xB,yc,61,0.8); ctx.stroke();
+  arrowHead(xB,yc,0,8); arrowHead(xA,yc,Math.PI,8);
+  if(PAR.ss) label("S = "+fmt(S)+" m²", (xA+xB)/2, yc+20, 15, "#fff7e0");
+  else label("S = ?", (xA+xB)/2, yc+20, 15, "#fff7e0");
+  // angle h (hauteur du Soleil)
+  if(PAR.sh){
+    const r = Math.min(dpx*0.9, 70);
+    const pv = sg>0 ? xB : xA;
+    ctx.beginPath();
+    if(sg>0) ctx.arc(pv, gy, r, -hr, 0); else ctx.arc(pv, gy, r, Math.PI, Math.PI+hr);
+    ctx.strokeStyle="#1a5fb4"; ctx.lineWidth=2.4; ctx.stroke();
+    strokeW(pv,gy,pv+sg*r*1.5,gy,71,"#1a5fb4",1.6);
+    const am = hr/2;
+    const lh = h < 35 ? [pv + sg*(r*1.5 + 40), gy - 18] : [pv + sg*(r*1.45*Math.cos(am) + 22), gy - r*1.45*Math.sin(am) - 4];
+    label("h = "+Math.round(h)+"°", Math.max(45, Math.min(W-45, lh[0])), lh[1], 14, "#e7f1ff");
+  }
+  txt("Vue au sol, à la latitude "+latStr(lat), 12, 20, 15, "#222", "left", true);
+  txt("(échelle non respectée)", 10, H-14, 12, "#888", "left");
+}
+
+// ---------- rendu ----------
+function draw(){
+  ctx.setTransform(DPR,0,0,DPR,0,0); ctx.globalAlpha = 1; ctx.setLineDash([]);
+  ctx.clearRect(0,0,W,H);
+  const g = geo();
+  if(!anim){
+    view===0 ? drawSpace(g) : drawGround();
+  } else {
+    let t = Math.min(1,(performance.now()-anim.t0)/650);
+    const e = t<.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+    const z = anim.to===1 ? e : 1-e;             // 0 espace -> 1 sol
+    ctx.save(); ctx.globalAlpha = 1 - Math.max(0,(z-0.45)/0.55);
+    const s = 1 + z*5;
+    const th = (g.a >= 0 ? g.a - Math.PI/2 : g.a + Math.PI/2);   // amène la verticale locale vers le haut
+    ctx.translate(g.ix,g.iy); ctx.rotate(z*th); ctx.scale(s,s); ctx.translate(-g.ix,-g.iy);
+    drawSpace(g); ctx.restore();
+    ctx.save(); ctx.globalAlpha = Math.max(0,(z-0.45)/0.55); drawGround(); ctx.restore();
+    if(t>=1){ view = anim.to; anim = null; refresh(); }
+  }
+}
+function refresh(){
+  latTxt.textContent = "Latitude : " + latStr(lat);
+  sOut.value = fmt(surf());
+  zoomBtn.textContent = view===0 ? "🔍 Vue au sol" : "🌍 Vue de l'espace";
+  draw();
+}
+function loop(){ draw(); if(anim || view===0) requestAnimationFrame(loop); }
+
+// clic / glisser sur le canvas
+let drag = false;
+function pos(ev){ const r=cv.getBoundingClientRect(); return [ev.clientX-r.left, ev.clientY-r.top]; }
+cv.addEventListener("pointerdown", ev=>{
+  if(anim) return;
+  const [x,y] = pos(ev);
+  if(view===0){
+    const g = geo();
+    if(Math.hypot(x-g.ix,y-g.iy) < g.bw*2.2 + 14){ go(1); return; }
+    if(!PAR.lk && x > g.ix - 10){ drag = true; cv.setPointerCapture(ev.pointerId); moveTo(y); }
+  } else { go(0); }
+});
+cv.addEventListener("pointermove", ev=>{
+  const [x,y] = pos(ev);
+  if(drag){ moveTo(y); return; }
+  if(view===0){ const g=geo(); cv.style.cursor = Math.hypot(x-g.ix,y-g.iy) < g.bw*2.2+14 ? "zoom-in" : (!PAR.lk && x>g.ix-10 ? "ns-resize" : "default"); }
+  else cv.style.cursor = PAR.z ? "zoom-out" : "default";
+});
+cv.addEventListener("pointerup", ()=>drag=false);
+function moveTo(y){
+  const g = geo(); const s = Math.max(-1,Math.min(1,(g.cy-y)/g.R));
+  setLat(Math.asin(s)/D2R + PAR.d);
+}
+
+new ResizeObserver(resize).observe(document.getElementById("wrap"));
+resize(); refresh(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
