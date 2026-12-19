@@ -44,11 +44,14 @@
   .val input{font-family:inherit;font-size:16px;width:84px;text-align:center;padding:3px 4px;
       border:2px solid #222;border-radius:8px 3px 7px 4px;background:#fff7e0;}
   #zoomBtn{background:#e7f1ff;}
+  #introBtn{position:absolute;left:50%;bottom:13%;transform:translateX(-50%) rotate(-1deg);z-index:2;
+      font-size:18px;padding:9px 18px;background:#ffe9b0;display:none;}
+  #introBtn:active{transform:translateX(-50%) translate(1px,1px);}
 </style>
 </head>
 <body>
 <div id="wrap">
-  <div id="stage"><canvas id="cv"></canvas></div>
+  <div id="stage"><canvas id="cv"></canvas><button id="introBtn">🚀 Aller vers la Terre</button></div>
   <div class="bar" id="barLat">
     <button id="bm">◀ −1°</button>
     <input type="range" id="sl" min="-80" max="80" step="1" value="0">
@@ -64,7 +67,7 @@
 "use strict";
 // ---------- paramètres (XOR + base64url, clé propre à cette animation) ----------
 const KEY = "PBayle-SoleilTerre#1es";
-const DEF = {P:400, lat:0, d:0, lk:0, ss:1, sh:1, sl:1, z:1, dec:2, gz:0};
+const DEF = {P:400, lat:0, d:0, lk:0, ss:1, sh:1, sl:1, z:1, dec:2, gz:0, intro:1};
 function decodeP(s){
   try{
     s = s.replace(/-/g,"+").replace(/_/g,"/"); while(s.length%4) s+="=";
@@ -79,7 +82,7 @@ for(const k of Object.keys(DEF)) if(Q.has(k) && k!=="p") PAR[k] = parseFloat(Q.g
 if(Q.has("dt")) PAR.dt = Q.get("dt");
 const LATMAX = 80;
 let lat = Math.max(-LATMAX, Math.min(LATMAX, Math.round(PAR.lat)));
-let view = PAR.gz ? 1 : 0;          // 0 espace, 1 sol
+let view = PAR.intro ? -1 : (PAR.gz ? 1 : 0);   // -1 intro, 0 espace, 1 sol
 let anim = null;                     // transition {t0, from, to}
 const FONT = "'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
 const D2R = Math.PI/180;
@@ -122,6 +125,8 @@ document.getElementById("bm").onclick = ()=>setLat(lat-1);
 document.getElementById("bp").onclick = ()=>setLat(lat+1);
 sl.oninput = ()=>setLat(+sl.value);
 zoomBtn.onclick = ()=>go(view===0 ? 1 : 0);
+const introBtn = document.getElementById("introBtn");
+introBtn.onclick = ()=>{ if(anim) return; anim = {t0:performance.now(), from:-1, to:0}; introBtn.style.display="none"; };
 
 function go(v){
   if(!PAR.z || anim) return;
@@ -196,6 +201,58 @@ function proj(lon,la,g){
   const xr = x*Math.cos(dl)-y*Math.sin(dl), yr = x*Math.sin(dl)+y*Math.cos(dl);
   if(z<0){ const n=Math.hypot(xr,yr)||1; return [g.cx+g.R*xr/n, g.cy-g.R*yr/n]; }
   return [g.cx+g.R*xr, g.cy-g.R*yr];
+}
+
+
+// ---------- écran d'introduction : Soleil géant -> petite Terre ----------
+function introGeo(){ return {ex:W*0.13, ey:H*0.5, er:Math.max(5, H*0.028), sx:W*1.02, sy:H*0.5, sr:H*0.62}; }
+function drawIntro(){
+  const g = introGeo(), t = T();
+  // couronne
+  const pulse = 1 + 0.05*Math.sin(t*1.7);
+  const cg = ctx.createRadialGradient(g.sx,g.sy,g.sr*0.8,g.sx,g.sy,g.sr*1.45*pulse);
+  cg.addColorStop(0,"rgba(255,200,90,0.55)"); cg.addColorStop(1,"rgba(255,140,40,0)");
+  ctx.fillStyle=cg; ctx.beginPath(); ctx.arc(g.sx,g.sy,g.sr*1.45*pulse,0,7); ctx.fill();
+  // rayons : traits lumineux qui partent du Soleil vers la Terre
+  const x0 = g.sx - g.sr*0.98;
+  ctx.save(); ctx.lineCap="round";
+  for(let k=0;k<14;k++){
+    const yy = g.ey + (k/13 - 0.5)*H*0.9, y1 = g.sy + (yy-g.sy)*0.9;
+    ctx.setLineDash([22+(k%3)*8, 30+(k%2)*12]); ctx.lineDashOffset = -(t*160 + k*41);
+    ctx.strokeStyle = k===6||k===7 ? "#fff2c2" : "rgba(255,214,140,0.55)";
+    ctx.lineWidth = k===6||k===7 ? 3 : 2;
+    ctx.shadowColor="#ffd27a"; ctx.shadowBlur=8;
+    ctx.beginPath(); ctx.moveTo(x0, y1); ctx.lineTo(g.ex + 20, yy); ctx.stroke();
+  }
+  ctx.restore();
+  // Soleil géant (bord tremblé, granulation)
+  ctx.save();
+  ctx.beginPath();
+  for(let k=0;k<=90;k++){ const a=Math.PI/2 + k/90*Math.PI, r=g.sr*(1+wob(k*2.1)*0.012);
+    k ? ctx.lineTo(g.sx+r*Math.cos(a), g.sy+r*Math.sin(a)) : ctx.moveTo(g.sx+r*Math.cos(a), g.sy+r*Math.sin(a)); }
+  ctx.lineTo(W+5, g.sy+g.sr); ctx.lineTo(W+5, g.sy-g.sr); ctx.closePath();
+  const sg = ctx.createRadialGradient(g.sx-g.sr*0.3,g.sy,g.sr*0.1,g.sx,g.sy,g.sr);
+  sg.addColorStop(0,"#fff4b8"); sg.addColorStop(0.6,"#ffc94a"); sg.addColorStop(1,"#ff9a2e");
+  ctx.fillStyle=sg; ctx.fill(); ctx.strokeStyle="#c25e00"; ctx.lineWidth=3; ctx.stroke();
+  ctx.clip();
+  for(let k=0;k<40;k++){ const a=hash(k*3.3)*Math.PI+Math.PI/2, r=hash(k*7.1)*g.sr*0.95;
+    ctx.beginPath(); ctx.arc(g.sx+r*Math.cos(a), g.sy+r*Math.sin(a), 4+hash(k)*10*(1+0.2*Math.sin(t*2+k)),0,7);
+    ctx.fillStyle="rgba(255,150,30,0.25)"; ctx.fill(); }
+  ctx.restore();
+  // petite Terre
+  ctx.save();
+  const eg = ctx.createRadialGradient(g.ex,g.ey,g.er*0.5,g.ex,g.ey,g.er*3.2);
+  eg.addColorStop(0,"rgba(120,190,255,0.5)"); eg.addColorStop(1,"rgba(120,190,255,0)");
+  ctx.fillStyle=eg; ctx.beginPath(); ctx.arc(g.ex,g.ey,g.er*3.2,0,7); ctx.fill();
+  ctx.beginPath(); ctx.arc(g.ex,g.ey,g.er,0,7); ctx.fillStyle="#3d8fd1"; ctx.fill();
+  ctx.beginPath(); ctx.arc(g.ex-g.er*0.25,g.ey-g.er*0.1,g.er*0.45,0,7); ctx.fillStyle="#8cc97a"; ctx.fill();
+  ctx.beginPath(); ctx.arc(g.ex,g.ey,g.er,0,7); ctx.strokeStyle="#fff"; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.restore();
+  if(anim) return;                       // pas de textes pendant le zoom
+  txt("Terre", g.ex, g.ey - g.er - 16, 16, "#cfe3ff", "center", true);
+  txt("Soleil", W - g.sr*0.45, H*0.12, 22, "#fff4b8", "center", true);
+  txt("Le Soleil envoie de l'énergie vers la Terre", W*0.40, H*0.12, 17, "#ffe9b0", "center", true);
+  txt("(échelle non respectée)", 10, H-14, 12, "#9aa3b5", "left");
 }
 
 // ---------- vue espace ----------
@@ -515,7 +572,15 @@ function draw(){
   ctx.clearRect(0,0,W,H);
   const g = geo();
   if(!anim){
-    view===0 ? drawSpace(g) : drawGround();
+    view===-1 ? drawIntro() : view===0 ? drawSpace(g) : drawGround();
+  } else if(anim.from===-1){
+    let t = Math.min(1,(performance.now()-anim.t0)/1100);
+    const e = t<.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2, ig = introGeo();
+    ctx.save(); ctx.globalAlpha = Math.max(0, 1 - e*1.6);
+    const s = 1 + e*18; ctx.translate(ig.ex,ig.ey); ctx.scale(s,s); ctx.translate(-ig.ex,-ig.ey);
+    drawIntro(); ctx.restore();
+    ctx.save(); ctx.globalAlpha = Math.max(0,(e-0.35)/0.65); drawSpace(g); ctx.restore();
+    if(t>=1){ view = 0; anim = null; refresh(); }
   } else {
     let t = Math.min(1,(performance.now()-anim.t0)/650);
     const e = t<.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
@@ -533,6 +598,9 @@ function refresh(){
   latTxt.textContent = "Latitude : " + latStr(lat);
   sOut.value = fmt(surf());
   zoomBtn.textContent = view===0 ? "🔍 Vue au sol" : "🌍 Vue de l'espace";
+  const intro = view===-1;
+  document.querySelectorAll(".bar").forEach(b=>b.style.visibility = intro ? "hidden" : "visible");
+  introBtn.style.display = intro && !anim ? "block" : "none";
   draw();
 }
 let looping=false;
@@ -542,7 +610,7 @@ function loop(){ draw(); requestAnimationFrame(loop); }
 let drag = false;
 function pos(ev){ const r=cv.getBoundingClientRect(); return [ev.clientX-r.left, ev.clientY-r.top]; }
 cv.addEventListener("pointerdown", ev=>{
-  if(anim) return;
+  if(anim || view===-1) return;
   const [x,y] = pos(ev);
   if(view===0){
     const g = geo();
@@ -553,6 +621,7 @@ cv.addEventListener("pointerdown", ev=>{
 cv.addEventListener("pointermove", ev=>{
   const [x,y] = pos(ev);
   if(drag){ moveTo(y); return; }
+  if(view===-1){ cv.style.cursor="default"; return; }
   if(view===0){ const g=geo(); cv.style.cursor = Math.hypot(x-g.ix,y-g.iy) < g.bw*2.2+14 ? "zoom-in" : (!PAR.lk && x>g.ix-10 ? "ns-resize" : "default"); }
   else cv.style.cursor = PAR.z ? "zoom-out" : "default";
 });
