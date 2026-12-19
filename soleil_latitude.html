@@ -8,8 +8,31 @@
   html,body{margin:0;padding:0;background:#fbf8f0;overflow-x:hidden;overflow-y:auto;}
   body{font-family:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;color:#222;}
   #wrap{max-width:980px;margin:0 auto;padding:8px;box-sizing:border-box;}
-  #cv{width:100%;display:block;background:#fffdf6;border:2.5px solid #222;
-      border-radius:14px 6px 12px 8px / 8px 12px 6px 14px;cursor:default;touch-action:none;}
+  #stage{position:relative;overflow:hidden;background:#04050d;border:2.5px solid #222;
+      border-radius:14px 6px 12px 8px / 8px 12px 6px 14px;}
+  #stage::before,#stage::after{content:"";position:absolute;inset:-60%;pointer-events:none;z-index:0;}
+  #stage::before{
+      background-image:
+        radial-gradient(1.2px 1.2px at 20px 30px,#fff,transparent),
+        radial-gradient(1px 1px at 90px 120px,#fff,transparent),
+        radial-gradient(1.5px 1.5px at 160px 60px,#ffe9b0,transparent),
+        radial-gradient(1px 1px at 50px 170px,#cfe3ff,transparent),
+        radial-gradient(1.3px 1.3px at 130px 190px,#fff,transparent),
+        radial-gradient(1px 1px at 190px 140px,#fff,transparent);
+      background-size:210px 210px;
+      animation:drift 160s linear infinite, twinkle 3.5s ease-in-out infinite alternate;}
+  #stage::after{
+      background-image:
+        radial-gradient(2px 2px at 40px 80px,#fff,transparent),
+        radial-gradient(1.6px 1.6px at 220px 40px,#cfe3ff,transparent),
+        radial-gradient(1.8px 1.8px at 150px 250px,#ffe9b0,transparent),
+        radial-gradient(1.2px 1.2px at 280px 180px,#fff,transparent);
+      background-size:320px 320px;
+      animation:drift 260s linear infinite reverse, twinkle 5.5s ease-in-out infinite alternate-reverse;}
+  @keyframes drift{from{transform:translate(0,0)}to{transform:translate(210px,105px)}}
+  @keyframes twinkle{0%{opacity:.35}50%{opacity:1}100%{opacity:.6}}
+  @media (prefers-reduced-motion:reduce){#stage::before,#stage::after{animation:none}}
+  #cv{position:relative;z-index:1;width:100%;display:block;background:transparent;cursor:default;touch-action:none;}
   .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px;}
   button{font-family:inherit;font-size:15px;padding:5px 11px;background:#fff;border:2px solid #222;
       border-radius:10px 4px 9px 5px / 5px 9px 4px 10px;cursor:pointer;box-shadow:2px 2px 0 #222;}
@@ -25,7 +48,7 @@
 </head>
 <body>
 <div id="wrap">
-  <canvas id="cv"></canvas>
+  <div id="stage"><canvas id="cv"></canvas></div>
   <div class="bar" id="barLat">
     <button id="bm">◀ −1°</button>
     <input type="range" id="sl" min="-80" max="80" step="1" value="0">
@@ -59,6 +82,20 @@ let view = PAR.gz ? 1 : 0;          // 0 espace, 1 sol
 let anim = null;                     // transition {t0, from, to}
 const FONT = "'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
 const D2R = Math.PI/180;
+const RM = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+function T(){ return RM ? 0 : performance.now()/1000; }
+function streaks(x1,y1,x2,y2,half,n,col){   // rayons qui défilent de (x1,y1) vers (x2,y2)
+  const L=Math.hypot(x2-x1,y2-y1), ux=(x2-x1)/L, uy=(y2-y1)/L, nx=-uy, ny=ux;
+  ctx.save(); ctx.lineCap="round"; ctx.strokeStyle=col; ctx.shadowColor="#fff3c4"; ctx.shadowBlur=8;
+  for(let k=0;k<n;k++){
+    const o = (k/(n-1)-0.5)*2*half*0.8;
+    ctx.setLineDash([18+8*(k%3), 26+10*(k%2)]); ctx.lineDashOffset = -(T()*120 + k*37);
+    ctx.lineWidth = 2 + (k%2);
+    ctx.globalAlpha = 0.55 + 0.35*Math.sin(T()*3 + k);
+    ctx.beginPath(); ctx.moveTo(x1+nx*o, y1+ny*o); ctx.lineTo(x2+nx*o, y2+ny*o); ctx.stroke();
+  }
+  ctx.restore();
+}
 
 // ---------- DOM ----------
 const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
@@ -88,7 +125,6 @@ zoomBtn.onclick = ()=>go(view===0 ? 1 : 0);
 function go(v){
   if(!PAR.z || anim) return;
   anim = {t0:performance.now(), from:view, to:v};
-  requestAnimationFrame(loop);
 }
 
 // ---------- utilitaires xkcd ----------
@@ -168,8 +204,12 @@ function drawSpace(g){
   const sx = W-38, sy = (geo().iy < 80) ? H-60 : 34;
   ctx.save(); ctx.strokeStyle="#e8892b"; ctx.lineWidth=2.2;
   for(let k=0;k<10;k++){ const t=k*Math.PI/5; strokeW(sx+19*Math.cos(t),sy+19*Math.sin(t),sx+28*Math.cos(t),sy+28*Math.sin(t),k*9,"#e8892b",2.2); }
+  const pulse = 1 + 0.12*Math.sin(T()*2.2);
+  const hg = ctx.createRadialGradient(sx,sy,8,sx,sy,48*pulse);
+  hg.addColorStop(0,"rgba(255,220,120,0.75)"); hg.addColorStop(1,"rgba(255,180,60,0)");
+  ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(sx,sy,48*pulse,0,7); ctx.fill();
   ctx.beginPath(); ctx.arc(sx,sy,14,0,7); ctx.fillStyle="#ffd34d"; ctx.fill(); ctx.stroke(); ctx.restore();
-  txt("Soleil →", sx-36, sy, 15, "#b45f06", "right");
+  txt("Soleil →", sx-36, sy, 15, "#ffc266", "right");
 
   // Terre : océan
   ctx.save();
@@ -211,9 +251,19 @@ function drawSpace(g){
   ctx.restore();
   // axe des pôles
   const px = Math.sin(dl), py = -Math.cos(dl);
-  strokeW(cx-px*R*1.12, cy-py*R*1.12, cx+px*R*1.12, cy+py*R*1.12, 5, "#555", 1.8);
-  txt("N", cx+px*R*1.2, cy+py*R*1.2, 16, "#222", "center", true);
-  txt("S", cx-px*R*1.2, cy-py*R*1.2, 16, "#222", "center", true);
+  strokeW(cx-px*R*1.12, cy-py*R*1.12, cx+px*R*1.12, cy+py*R*1.12, 5, "#b8c4d6", 1.8);
+  // perpendiculaire au plan de l'écliptique + inclinaison de l'axe
+  if(Math.abs(PAR.d) > 0.05){
+    ctx.save(); ctx.setLineDash([4,6]);
+    ctx.beginPath(); ctx.moveTo(cx, cy-R*1.18); ctx.lineTo(cx, cy+R*1.18);
+    ctx.strokeStyle="rgba(255,255,255,0.55)"; ctx.lineWidth=1.6; ctx.stroke(); ctx.restore();
+    const ra = R*1.08, a0 = -Math.PI/2, a1 = -Math.PI/2 + dl;
+    ctx.beginPath(); ctx.arc(cx, cy, ra, Math.min(a0,a1), Math.max(a0,a1));
+    ctx.strokeStyle="#ffe066"; ctx.lineWidth=2.2; ctx.stroke();
+    label(Math.abs(PAR.d).toFixed(1).replace(".",",")+"°", cx + (PAR.d>0? 1:-1)*R*0.34, Math.max(16, cy-R*1.2), 13, "#fff7d1");
+  }
+  txt("N", cx+px*R*1.2, cy+py*R*1.2, 16, "#fff", "center", true);
+  txt("S", cx-px*R*1.2, cy-py*R*1.2, 16, "#fff", "center", true);
   txt("équateur", cx-R*Math.cos(dl)+6, cy-R*Math.sin(dl)-12, 13, "#fff", "left");
 
   // angle de latitude
@@ -239,15 +289,19 @@ function drawSpace(g){
   ctx.beginPath(); ctx.moveTo(xe,y1); ctx.lineTo(xs(y1),y1);
   for(let k=1;k<=12;k++){ const y=y1+(y2-y1)*k/12; ctx.lineTo(xs(y),y); }
   ctx.lineTo(xe,y2); ctx.closePath();
-  ctx.fillStyle="rgba(247,160,70,0.72)"; ctx.fill();
+  ctx.save(); ctx.shadowColor="rgba(255,190,90,0.9)"; ctx.shadowBlur=22+6*Math.sin(T()*2.5);
+  ctx.fillStyle="rgba(255,176,80,0.93)"; ctx.fill(); ctx.restore();
+  { ctx.save(); ctx.clip(); streaks(xe, iy, Math.min(xs(y1),xs(y2))-4, iy, bw, 4, "#fff6d6"); ctx.restore(); }
   ctx.beginPath(); wline(xe,y1,xs(y1),y1,21,1.2); ctx.moveTo(xe,y2); wline(xe,y2,xs(y2),y2,23,1.2);
   ctx.strokeStyle="#b45f06"; ctx.lineWidth=2; ctx.stroke();
   // capuchon du cylindre
   ctx.beginPath(); ctx.ellipse(xe,iy,bw*0.38,bw,0,0,7); ctx.fillStyle="#f9b56a"; ctx.fill(); ctx.stroke();
   // tache au sol
   const tang = Math.PI/2 - a, c = Math.max(0.17, Math.cos(a));
+  ctx.save(); ctx.shadowColor="#fff3a0"; ctx.shadowBlur=18+8*Math.sin(T()*3);
   ctx.beginPath(); ctx.ellipse(ix,iy,bw*0.42,bw/c,-a,0,7);
-  ctx.fillStyle="#fff1b8"; ctx.fill(); ctx.strokeStyle="#c77700"; ctx.lineWidth=2.2; ctx.stroke();
+  ctx.fillStyle="#fff1b8"; ctx.fill(); ctx.restore();
+  ctx.strokeStyle="#c77700"; ctx.lineWidth=2.2; ctx.stroke();
   ctx.restore();
   // étiquette du faisceau
   let up = a >= 0 ? -1 : 1;       // côté libre (opposé à l'angle h)
@@ -260,18 +314,19 @@ function drawSpace(g){
     if(Math.sin(a) < -0.01) L = Math.min(L, (H-30-iy)/(-Math.sin(a)));
     const ex = ix + L*Math.cos(a), ey = iy - L*Math.sin(a);
     ctx.save(); ctx.setLineDash([7,5]);
-    ctx.beginPath(); ctx.moveTo(ix,iy); ctx.lineTo(ex,ey); ctx.strokeStyle="#1d3557"; ctx.lineWidth=2.2; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ix,iy); ctx.lineTo(ex,ey); ctx.strokeStyle="#cfe3ff"; ctx.lineWidth=2.2; ctx.stroke();
     const ta = a >= 0 ? a - Math.PI/2 : a + Math.PI/2, T = R*0.30;      // horizon côté Soleil
     ctx.beginPath(); ctx.moveTo(ix - T*Math.cos(ta), iy + T*Math.sin(ta)); ctx.lineTo(ix + T*Math.cos(ta), iy - T*Math.sin(ta));
-    ctx.strokeStyle="#2f6b2a"; ctx.lineWidth=2; ctx.stroke();
+    ctx.strokeStyle="#8fe07a"; ctx.lineWidth=2; ctx.stroke();
     ctx.setLineDash([]);
     const vy = Math.abs(a) < 0.35 ? ey - bw - 12 : ey - (a>=0?10:-10);
-    txt("verticale du lieu", Math.min(ex + 4, W-120), vy, 13, "#1d3557", "left", true);
+    if(Math.abs(a) < 0.35) txt("verticale du lieu", Math.min(ex + 4, W-120), vy, 13, "#cfe3ff", "left", true);
+    else txt("verticale du lieu", ex - 8, ey + (a>=0 ? 2 : -2), 13, "#cfe3ff", "right", true);
     if(PAR.sh){
       const r = R*0.2, h = 90 - Math.abs(incid());
       ctx.beginPath();
       if(a >= 0) ctx.arc(ix, iy, r, 0, -ta, false); else ctx.arc(ix, iy, r, -ta, 0, false);
-      ctx.strokeStyle="#1a5fb4"; ctx.lineWidth=2.6; ctx.stroke();
+      ctx.strokeStyle="#7fb8ff"; ctx.lineWidth=2.6; ctx.stroke();
       const am = ta/2;
       const k = h < 35 ? 1 : 0, sgn = a >= 0 ? 1 : -1;
       label("h = "+Math.round(h)+"°", ix + r*1.9*Math.cos(am) + 8 + k*r, iy - r*1.9*Math.sin(am) + sgn*k*(bw+18), 14, "#e7f1ff");
@@ -280,12 +335,16 @@ function drawSpace(g){
   }
   const lx = (Math.max(xs(y1),xs(y2))+xe)/2 + 40;
   const hb = Math.abs(incid()) > 55 && up === (a >= 0 ? 1 : -1);   // conflit avec h : pousser plus loin
-  label("S₀ = 1 m²   P = "+PAR.P+" W", Math.min(lx + (hb?60:0), W-110), iy + up*(bw + 20 + (hb?26:0)), 14, "#ffe9cf");
+  label("S₀ = 1 m²   P = "+PAR.P+" W", Math.max(lx, W-120), iy + up*(bw + 20 + (hb?26:0)), 14, "#ffe9cf");
   if(PAR.z){
     const t = performance.now()/400;
-    txt("🔍 clique sur la tache pour te placer au sol", W-10, H-14 + Math.sin(t)*1.5, 14, "#1a5fb4", "right", true);
+    txt("🔍 clique sur la tache pour te placer au sol", W-10, H-14 + Math.sin(t)*1.5, 14, "#8ec5ff", "right", true);
   }
-  txt("(échelle non respectée)", 10, H-14, 12, "#888", "left");
+  txt("(échelle non respectée)", 10, H-14, 12, "#9aa3b5", "left");
+  const dd = PAR.d, saison = Math.abs(dd) < 0.05 ? "Équinoxe"
+        : Math.abs(dd - 23.4) < 0.3 ? "Solstice de juin" : Math.abs(dd + 23.4) < 0.3 ? "Solstice de décembre"
+        : "Déclinaison du Soleil : " + dd + "°";
+  txt(saison, 12, 20, 14, "#ffe9b0", "left", true);
 }
 
 
@@ -401,7 +460,11 @@ function drawGround(){
   // faisceau (bande)
   ctx.beginPath();
   ctx.moveTo(xA,gy); ctx.lineTo(xA+ux*far, gy+uy*far); ctx.lineTo(xB+ux*far, gy+uy*far); ctx.lineTo(xB,gy); ctx.closePath();
-  ctx.fillStyle="rgba(247,160,70,0.55)"; ctx.fill();
+  ctx.save(); ctx.shadowColor="rgba(255,200,100,0.9)"; ctx.shadowBlur=24+8*Math.sin(T()*2.5);
+  ctx.fillStyle="rgba(247,160,70,0.55)"; ctx.fill(); ctx.restore();
+  { const bx=(xA+xB)/2, half=(xB-xA)*Math.sin(hr)/2;
+    ctx.save(); ctx.beginPath(); ctx.moveTo(xA,gy); ctx.lineTo(xA+ux*far, gy+uy*far); ctx.lineTo(xB+ux*far, gy+uy*far); ctx.lineTo(xB,gy); ctx.closePath(); ctx.clip();
+    streaks(bx+ux*far, gy+uy*far, bx, gy, half, 5, "#fff6d6"); ctx.restore(); }
   ctx.beginPath(); wline(xA,gy,xA+ux*far,gy+uy*far,41,1.3); ctx.moveTo(xB,gy); wline(xB,gy,xB+ux*far,gy+uy*far,43,1.3);
   ctx.strokeStyle="#b45f06"; ctx.lineWidth=2.2; ctx.stroke();
   // flèches de lumière
@@ -417,8 +480,10 @@ function drawGround(){
   ctx.fillStyle="#ffd7a8"; ctx.fill(); ctx.strokeStyle="#b45f06"; ctx.lineWidth=2; ctx.stroke();
   label("S₀ = 1 m²   P = "+PAR.P+" W", Math.min(W-100, Math.max(100, scx + sg*dpx*0.9)), Math.max(22, scy - dpx*0.35), 14, "#ffe9cf");
   // tache au sol
+  ctx.save(); ctx.shadowColor="#fff3a0"; ctx.shadowBlur=20+8*Math.sin(T()*3);
   ctx.beginPath(); ctx.ellipse((xA+xB)/2, gy, Lpx/2, dpx*0.17, 0, 0, 7);
-  ctx.fillStyle="#fff1b8"; ctx.fill(); ctx.strokeStyle="#c77700"; ctx.lineWidth=2.4; ctx.stroke();
+  ctx.fillStyle="#fff1b8"; ctx.fill(); ctx.restore();
+  ctx.strokeStyle="#c77700"; ctx.lineWidth=2.4; ctx.stroke();
   // cote de la tache
   ctx.strokeStyle="#222"; ctx.lineWidth=1.8;
   const yc = gy + dpx*0.17 + 18;
@@ -468,7 +533,8 @@ function refresh(){
   zoomBtn.textContent = view===0 ? "🔍 Vue au sol" : "🌍 Vue de l'espace";
   draw();
 }
-function loop(){ draw(); if(anim || view===0) requestAnimationFrame(loop); }
+let looping=false;
+function loop(){ draw(); requestAnimationFrame(loop); }
 
 // clic / glisser sur le canvas
 let drag = false;
