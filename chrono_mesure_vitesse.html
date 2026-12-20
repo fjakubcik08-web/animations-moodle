@@ -58,11 +58,14 @@ function decodeP(p){
   try{let b=p.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';
     const raw=atob(b);let s='';
     for(let j=0;j<raw.length;j++)s+=String.fromCharCode(raw.charCodeAt(j)^XKEY.charCodeAt(j%XKEY.length));
-    const [main,...task]=s.split('|');
+    const [main,...seg]=s.split('|');
+    const task=seg.filter(x=>x.indexOf('=')<0), opt={};   // options facultatives « clé=valeur » (absentes des anciens liens)
+    seg.filter(x=>x.indexOf('=')>=0).forEach(x=>{const q=x.split('=');opt[q[0]]=q[1];});
     const f=main.split(';');const dt=+f[0];const pts=f.slice(1).map(c=>c.split(',').map(v=>+v/1000));
     if(!(dt>0)||pts.length<3||pts.some(q=>q.length!==2||!isFinite(q[0])||!isFinite(q[1])))return null;
     const T=task.length>=2?{i:+task[0],vs:+task[1],tolL:task[2]?+task[2]:0.2,tolA:task[3]?+task[3]:5,unit:task[4]==='m'?'m':'cm'}:null;
-    return {dt:dt/1000,pts,task:T,plain:s};
+    if(T&&opt.vi){const L=opt.vi.split(',').map(Number).filter(j=>Number.isInteger(j)&&j>=0&&j<pts.length-1);if(L.length)T.multi=L;}  // option vi=2,4,5 : un code par vecteur
+    return {dt:dt/1000,pts,task:T,plain:s,traj:opt.tr==='1'};
   }catch(e){return null;}
 }
 function demo(){ // sans ?p= : parabole aléatoire (tests en local)
@@ -79,7 +82,7 @@ function demo(){ // sans ?p= : parabole aléatoire (tests en local)
 }
 const Q=new URLSearchParams(location.search);
 const D=(Q.get('p')&&decodeP(Q.get('p')))||demo();
-const P=D.pts, DT=D.dt, TASK=D.task;
+const P=D.pts, DT=D.dt, TASK=D.task, TRAJ=!!D.traj;
 
 /* ---------- Utilitaires ---------- */
 const fr=(x,d=2)=>x.toFixed(d).replace('.',',');
@@ -181,6 +184,15 @@ function drawBack(){
     if(big&&g!==0)txt(fr(g*cellW,d),X0-9,Y,14,INK,'right');}
   txt('O',X0-10,Y0+16,15,INK,'right');
 }
+function drawTraj(){   // option tr=1 : trajectoire en pointillés (courbe lisse passant par les points)
+  if(!TRAJ||P.length<2)return;
+  const S=P.map(p=>[SX(p[0]),SY(p[1])]);
+  ctx.save();ctx.strokeStyle='rgba(60,60,60,.55)';ctx.lineWidth=1.8;ctx.setLineDash([7,6]);ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(S[0][0],S[0][1]);
+  for(let j=0;j<S.length-1;j++){const p0=S[Math.max(0,j-1)],p1=S[j],p2=S[j+1],p3=S[Math.min(S.length-1,j+2)];
+    ctx.bezierCurveTo(p1[0]+(p2[0]-p0[0])/6,p1[1]+(p2[1]-p0[1])/6,p2[0]-(p3[0]-p1[0])/6,p2[1]-(p3[1]-p1[1])/6,p2[0],p2[1]);}
+  ctx.stroke();ctx.restore();
+}
 function drawPoints(){
   for(let j=0;j<P.length;j++){
     const X=SX(P[j][0]),Y=SY(P[j][1]);
@@ -212,7 +224,7 @@ function draw(){
   if(!(W>0&&H>0))return;
   k=k0*Z;ox=ox0*Z+tx;oy=oy0*Z+ty;
   ctx.setTransform(dpr,0,0,dpr,0,0);if(!paper||paper.w!==W||paper.h!==H)paper=makePaper(W,H);ctx.drawImage(paper.c,0,0,W,H);
-  drawBack();drawMeasures();drawPoints();drawVec();
+  drawBack();drawTraj();drawMeasures();drawPoints();drawVec();
   $('leg').innerHTML=`Δt = ${fr(DT*1000,0)} ms<br>1 carreau ↔ ${fr(cellW*100,cellW<0.1?1:0)} cm`+(TASK?`<br>vitesses : 1 carreau ↔ ${fr(TASK.vs,TASK.vs<1?2:1)} m/s`:'');
 }
 const sub=n=>'<sub>'+n+'</sub>';
@@ -320,9 +332,11 @@ cv.addEventListener('pointerup',e=>{
 function fnv(str){let h=0x811c9dc5;for(let j=0;j<str.length;j++){h^=str.charCodeAt(j);h=Math.imul(h,0x01000193)>>>0;}return h>>>0;}
 const ALPH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function mkCode(bits){let h=fnv(D.plain+'#'+bits+'#vitesse'),c='';for(let j=0;j<5;j++){c+=ALPH[h&31];h=Math.floor(h/32);}return c;}
-function grade(){
-  const i=TASK.i,isName=v=>{const pn=parseName(v.name);return pn&&pn[0].toLowerCase()==='v'&&pn[1]===String(i);};
-  const vec=vecs.find(isName)||vecs[vecs.length-1]||null;   // vecteur noté : celui nommé v_i, sinon le dernier tracé
+function grade(i,multi){
+  if(i===undefined)i=TASK.i;
+  const isName=v=>{const pn=parseName(v.name);return pn&&pn[0].toLowerCase()==='v'&&pn[1]===String(i);};
+  let vec=vecs.find(isName)||null;   // vecteur noté : celui nommé v_i, sinon le dernier tracé
+  if(!vec)vec=multi?(vecs.filter(v=>v.a===i).pop()||null):(vecs[vecs.length-1]||null);   // multi : le dernier tracé depuis A_i
   if(!vec)return '0000';
   const okO=vec.a===i?1:0;
   const a=P[i],b=P[i+1],u=[b[0]-a[0],b[1]-a[1]],o=P[vec.a],w=[vec.tip[0]-o[0],vec.tip[1]-o[1]];
@@ -330,7 +344,11 @@ function grade(){
   const dmm=Math.round(1000*Math.hypot(u[0],u[1]))/1000,Lexp=dmm/DT/TASK.vs,okL=Math.abs(lenCarr(vec)-Lexp)<=TASK.tolL?1:0;
   return ''+okO+okD+okL+(isName(vec)?1:0);
 }
-$('val').onclick=()=>{if(!TASK)return;$('vname').blur();$('code').textContent='Code : '+mkCode(grade());draw();};
+function mkCodeI(i,bits){let h=fnv(D.plain+'#'+i+'#'+bits+'#vitesse'),c='';for(let j=0;j<5;j++){c+=ALPH[h&31];h=Math.floor(h/32);}return c;}
+$('val').onclick=()=>{if(!TASK)return;$('vname').blur();
+  if(TASK.multi)$('code').innerHTML=TASK.multi.map(i=>'<span style="white-space:nowrap">v<sub>'+i+'</sub> : '+mkCodeI(i,grade(i,true))+'</span>').join(' &nbsp; ');
+  else $('code').textContent='Code : '+mkCode(grade());
+  draw();};
 setTool('R');
 cv.addEventListener('pointerleave',()=>{if(!mdrag&&hoverPt>=0){hoverPt=-1;draw();}});
 function zoomAt(f,mx,my){const nZ=Math.max(0.3,Math.min(12,Z*f));f=nZ/Z;tx=mx-(mx-tx)*f;ty=my-(my-ty)*f;Z=nZ;draw();}
