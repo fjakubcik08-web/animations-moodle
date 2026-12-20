@@ -434,76 +434,97 @@ function drawDeco(){
       ctx.fillStyle = "rgba(255,190,40,.85)"; wcircle(x,y,0.6*c,131); ctx.fill(); ctx.stroke();
     } else { ctx.fillStyle = "#f08c00"; ctx.beginPath(); ctx.arc(x,y,5,0,7); ctx.fill(); }
   }
-  /* ---- décors ajoutés (déc. 2026) : poubelle, basket, foot, chat, zorglub ---- */
+  /* ---- décors ajoutés (déc. 2026) : poubelle, basket, foot, chat, zorglub ----
+     tir parabolique en mètres : tailles RÉELLES (panier à 3,05 m, cage 2,44 m...) ; sinon tailles en carreaux */
+  const REAL = P.mv === "para" && LU === 1;
+  const S = REAL ? c/MC : 0;                               // pixels par mètre
+  const L = (m, car) => REAL ? m*S : car*c;                 // longueur : m mètres (réel) ou car carreaux
   const impX = (P.mv === "para" && isFinite(MOT.tEnd)) ? MOT.pos(MOT.tEnd)[0] : BB.x1;   // point de chute
   const y0g = Y(0), xL = X(0), yL = Y(P.mv === "para" ? P.h : 0);                        // sol, point de lancement
   function socle(seed){       // support sous le point de lancement (si h > 0)
     if(!(P.mv === "para" && P.h > 0)) return;
     ctx.fillStyle = "rgba(150,130,110,.22)"; ctx.strokeStyle = "rgba(90,70,50,.6)"; ctx.lineWidth = 2;
-    wpoly([[xL-0.9*c,y0g],[xL-0.9*c,yL+0.55*c],[xL+0.4*c,yL+0.55*c],[xL+0.4*c,y0g]],1,seed,true); ctx.fill(); ctx.stroke();
+    wpoly([[xL-L(0.5,0.9),y0g],[xL-L(0.5,0.9),yL+L(0.25,0.55)],[xL+L(0.2,0.4),yL+L(0.25,0.55)],[xL+L(0.2,0.4),y0g]],1,seed,true); ctx.fill(); ctx.stroke();
   }
   if(has("poubelle")){
-    const x = X(impX), w = 1.1*c, h = 1.3*c;
+    const x = X(impX), w = L(0.45,1.1), h = L(0.6,1.3);
     ctx.fillStyle = "rgba(120,140,120,.28)"; ctx.strokeStyle = "rgba(50,70,50,.85)"; ctx.lineWidth = 2;
     wpoly([[x-w/2,y0g-h],[x+w/2,y0g-h],[x+0.4*w,y0g],[x-0.4*w,y0g]],1,141,true); ctx.fill(); ctx.stroke();
     for(const f of [-0.2,0,0.2]) wline(x+f*w, y0g-0.85*h, x+f*0.85*w, y0g-0.12*h, 0.5, 143+f*10);
     wline(x-0.58*w, y0g-h, x+0.58*w, y0g-h, 0.6, 147);
   }
   if(has("basket")){
-    const xp = X(impX) + 1.4*c, hb = 3.1*c;
-    ctx.strokeStyle = "rgba(60,60,60,.8)"; ctx.lineWidth = 3; wline(xp, y0g, xp, y0g-hb-0.4*c, 1, 151);
-    ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 2;
-    wpoly([[xp-0.15*c,y0g-hb-1.1*c],[xp+0.05*c,y0g-hb-1.1*c],[xp+0.05*c,y0g-hb+0.2*c],[xp-0.15*c,y0g-hb+0.2*c]],0.6,153,true); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = "rgba(230,110,20,.95)"; ctx.lineWidth = 2.5; wline(xp-0.15*c, y0g-hb, xp-1.05*c, y0g-hb, 0.5, 155);
+    const HR = 3.05;                                         // hauteur réglementaire du cercle
+    let xc = null;                                           // centre du cercle : là où la trajectoire redescend à 3,05 m
+    if(REAL && isFinite(MOT.tEnd)){
+      const N = 600; let last = -1;
+      for(let i=0;i<=N;i++){ const t = MOT.tEnd*i/N; if(MOT.pos(t)[1] >= HR) last = i; }
+      if(last >= 0 && last < N){ let lo = MOT.tEnd*last/N, hi = MOT.tEnd*(last+1)/N;
+        for(let j=0;j<60;j++){ const m = (lo+hi)/2; if(MOT.pos(m)[1] >= HR) lo = m; else hi = m; }
+        xc = MOT.pos((lo+hi)/2)[0]; }
+    }
+    const rimR = L(0.225,0.45), rimX = xc !== null ? X(xc) : X(impX) + L(1.2,1.4) - rimR - L(0.15,0.15);
+    const rimY = REAL ? Y(HR) : y0g - 3.1*c;
+    const xb = rimX + rimR + L(0.15,0.15), xp = xb + L(0.3,0.25);   // planche, poteau
+    const bTop = REAL ? Y(2.9 + 1.05) : rimY - 1.1*c, bBot = REAL ? Y(2.9) : rimY + 0.2*c;
+    ctx.strokeStyle = "rgba(60,60,60,.8)"; ctx.lineWidth = 3;
+    wline(xp, y0g, xp, bTop + 0.3*(bBot-bTop), 1, 151); wline(xp, bTop + 0.3*(bBot-bTop), xb, bTop + 0.3*(bBot-bTop), 0.6, 152);
+    ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 2;
+    wpoly([[xb-L(0.05,0.1),bTop],[xb+L(0.05,0.1),bTop],[xb+L(0.05,0.1),bBot],[xb-L(0.05,0.1),bBot]],0.6,153,true); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "rgba(230,110,20,.95)"; ctx.lineWidth = 2.5; wline(rimX-rimR, rimY, xb, rimY, 0.5, 155);
     ctx.strokeStyle = "rgba(90,90,90,.5)"; ctx.lineWidth = 1.2;
-    for(let i=0;i<4;i++){ const a = xp-0.15*c - i*0.3*c; wline(a, y0g-hb, a - 0.12*c + (i===0?0.1*c:0), y0g-hb+0.55*c, 0.4, 157+i); }
+    const nd = L(0.4,0.55);
+    for(let i=0;i<=4;i++){ const a0 = rimX - rimR + i*rimR/2; wline(a0, rimY, rimX - 0.6*rimR + i*0.3*rimR, rimY + nd, 0.4, 157+i); }
+    wline(rimX - 0.6*rimR, rimY + nd, rimX + 0.6*rimR, rimY + nd, 0.3, 163);
   }
   if(has("foot")){
-    const xg = X(impX) + 0.6*c, hg = 1.9*c, d = 0.9*c;
+    const xg = X(impX) + L(0.3,0.6), hg = L(2.44,1.9), d = L(1.5,0.9), dz = L(0.3,0.25);
     ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 4;
-    wline(xg, y0g, xg, y0g-hg, 0.8, 161); wline(xg, y0g-hg, xg+d, y0g-hg+0.25*c, 0.8, 162);
+    wline(xg, y0g, xg, y0g-hg, 0.8, 161); wline(xg, y0g-hg, xg+d, y0g-hg+dz, 0.8, 162);
     ctx.strokeStyle = "rgba(60,60,60,.85)"; ctx.lineWidth = 1.6;
-    wline(xg, y0g, xg, y0g-hg, 0.8, 163); wline(xg, y0g-hg, xg+d, y0g-hg+0.25*c, 0.8, 164); wline(xg+d, y0g-hg+0.25*c, xg+d, y0g, 0.8, 165);
+    wline(xg, y0g, xg, y0g-hg, 0.8, 163); wline(xg, y0g-hg, xg+d, y0g-hg+dz, 0.8, 164); wline(xg+d, y0g-hg+dz, xg+d, y0g, 0.8, 165);
     ctx.strokeStyle = "rgba(90,90,90,.35)"; ctx.lineWidth = 1;
-    for(let i=1;i<4;i++){ const f = i/4; wline(xg+f*d, y0g-hg+f*0.25*c, xg+f*d, y0g, 0.3, 166+i); }
-    for(let i=1;i<5;i++){ const yy = y0g - i*hg/5; wline(xg, yy, xg+d, yy+0.25*c*(i/5), 0.3, 171+i); }
-    ctx.fillStyle = "rgba(80,170,80,.25)"; ctx.fillRect(X(BB.x0)-6*c, y0g, W+12*c, 0.25*c);
+    for(let i=1;i<4;i++){ const f = i/4; wline(xg+f*d, y0g-hg+f*dz, xg+f*d, y0g, 0.3, 166+i); }
+    for(let i=1;i<5;i++){ const yy = y0g - i*hg/5; wline(xg, yy, xg+d, yy+dz*(i/5), 0.3, 171+i); }
+    ctx.fillStyle = "rgba(80,170,80,.25)"; ctx.fillRect(-10, y0g, W+20, Math.max(4, 0.25*c));
   }
   if(has("chat")){
-    const ys = (P.mv === "para" && P.h > 0) ? yL + 0.35*c : y0g, xs = xL;   // étagère juste sous le point de départ
+    const u = L(0.35,1);                                     // hauteur d'un chat assis ≈ 35 cm
+    const ys = (P.mv === "para" && P.h > 0) ? yL + 0.35*u : y0g, xs = xL;   // étagère juste sous le point de départ
     if(ys !== y0g){
       ctx.fillStyle = "rgba(170,120,70,.45)"; ctx.strokeStyle = "rgba(100,65,30,.85)"; ctx.lineWidth = 2;
-      wpoly([[xs-3.2*c,ys],[xs+0.4*c,ys],[xs+0.4*c,ys+0.22*c],[xs-3.2*c,ys+0.22*c]],0.6,181,true); ctx.fill(); ctx.stroke();
-      wline(xs-2.6*c, ys+0.22*c, xs-2.6*c, ys+0.7*c, 0.4, 182); wline(xs-2.6*c, ys+0.7*c, xs-2.2*c, ys+0.22*c, 0.4, 183);
+      wpoly([[xs-3.2*u,ys],[xs+0.4*u,ys],[xs+0.4*u,ys+0.18*u],[xs-3.2*u,ys+0.18*u]],0.6,181,true); ctx.fill(); ctx.stroke();
+      wline(xs-2.6*u, ys+0.18*u, xs-2.6*u, ys+0.7*u, 0.4, 182); wline(xs-2.6*u, ys+0.7*u, xs-2.2*u, ys+0.18*u, 0.4, 183);
     }
-    const cx = xs - 1.5*c, cy = ys;                  // chat assis, patte tendue vers le point de départ
+    const cx = xs - 1.5*u, cy = ys;                  // chat assis, patte tendue vers le point de départ
     ctx.fillStyle = "rgba(240,160,60,.55)"; ctx.strokeStyle = "rgba(60,40,20,.9)"; ctx.lineWidth = 2;
-    wpoly([[cx-0.45*c,cy],[cx-0.35*c,cy-0.75*c],[cx+0.3*c,cy-0.8*c],[cx+0.45*c,cy]],0.8,185,true); ctx.fill(); ctx.stroke();
-    wcircle(cx+0.05*c, cy-1.05*c, 0.33*c, 187); ctx.fill(); ctx.stroke();
-    wpoly([[cx-0.22*c,cy-1.28*c],[cx-0.18*c,cy-1.55*c],[cx+0.0*c,cy-1.35*c]],0.3,189,true); ctx.fill(); ctx.stroke();
-    wpoly([[cx+0.1*c,cy-1.35*c],[cx+0.28*c,cy-1.55*c],[cx+0.32*c,cy-1.26*c]],0.3,191,true); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "rgba(30,30,30,.9)"; ctx.beginPath(); ctx.arc(cx-0.05*c, cy-1.08*c, 0.045*c, 0, 7); ctx.arc(cx+0.15*c, cy-1.08*c, 0.045*c, 0, 7); ctx.fill();
+    wpoly([[cx-0.45*u,cy],[cx-0.35*u,cy-0.75*u],[cx+0.3*u,cy-0.8*u],[cx+0.45*u,cy]],0.8,185,true); ctx.fill(); ctx.stroke();
+    wcircle(cx+0.05*u, cy-1.05*u, 0.33*u, 187); ctx.fill(); ctx.stroke();
+    wpoly([[cx-0.22*u,cy-1.28*u],[cx-0.18*u,cy-1.55*u],[cx+0.0*u,cy-1.35*u]],0.3,189,true); ctx.fill(); ctx.stroke();
+    wpoly([[cx+0.1*u,cy-1.35*u],[cx+0.28*u,cy-1.55*u],[cx+0.32*u,cy-1.26*u]],0.3,191,true); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "rgba(30,30,30,.9)"; ctx.beginPath(); ctx.arc(cx-0.05*u, cy-1.08*u, 0.045*u, 0, 7); ctx.arc(cx+0.15*u, cy-1.08*u, 0.045*u, 0, 7); ctx.fill();
     ctx.strokeStyle = "rgba(60,40,20,.9)"; ctx.lineWidth = 2;
-    wline(cx+0.3*c, cy-0.55*c, xs-0.25*c, cy-0.25*c, 0.4, 193);                       // patte
-    ctx.beginPath(); ctx.moveTo(cx-0.42*c, cy-0.1*c); ctx.quadraticCurveTo(cx-1.1*c, cy-0.2*c, cx-0.9*c, cy-0.9*c); ctx.stroke();   // queue
+    wline(cx+0.3*u, cy-0.55*u, xs-0.25*u, cy-0.25*u, 0.4, 193);                       // patte
+    ctx.beginPath(); ctx.moveTo(cx-0.42*u, cy-0.1*u); ctx.quadraticCurveTo(cx-1.1*u, cy-0.2*u, cx-0.9*u, cy-0.9*u); ctx.stroke();   // queue
   }
   if(has("zorglub")){
     socle(201);
+    const u = L(0.5,1);                                      // machine ≈ 50 cm
     const a = (P.mv === "para" ? P.al : 30)*Math.PI/180;
     ctx.save(); ctx.translate(xL, yL); ctx.rotate(-a);
     ctx.fillStyle = "rgba(120,90,200,.35)"; ctx.strokeStyle = "rgba(60,30,120,.9)"; ctx.lineWidth = 2;
-    wpoly([[-0.9*c,-0.22*c],[0.05*c,-0.16*c],[0.05*c,0.16*c],[-0.9*c,0.22*c]],0.6,203,true); ctx.fill(); ctx.stroke();
+    wpoly([[-0.9*u,-0.22*u],[0.05*u,-0.16*u],[0.05*u,0.16*u],[-0.9*u,0.22*u]],0.6,203,true); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = "rgba(0,170,200,.85)"; ctx.lineWidth = 1.5;          // bobine
-    for(let i=0;i<5;i++){ const xx = -0.8*c + i*0.16*c; wline(xx, -0.3*c, xx+0.05*c, 0.3*c, 0.3, 205+i); }
+    for(let i=0;i<5;i++){ const xx = -0.8*u + i*0.16*u; wline(xx, -0.3*u, xx+0.05*u, 0.3*u, 0.3, 205+i); }
     ctx.restore();
     ctx.fillStyle = "rgba(120,90,200,.3)"; ctx.strokeStyle = "rgba(60,30,120,.9)"; ctx.lineWidth = 2;
-    wpoly([[xL-1.4*c,yL+0.55*c],[xL-1.4*c,yL-0.35*c],[xL-0.55*c,yL-0.35*c],[xL-0.55*c,yL+0.55*c]],0.6,211,true); ctx.fill(); ctx.stroke();
-    for(const [dx,dy] of [[-1.15,-0.05],[-0.8,-0.05],[-1.15,0.3],[-0.8,0.3]]){ wcircle(xL+dx*c, yL+dy*c, 0.1*c, 213+dx*7+dy*3); ctx.stroke(); }
-    ctx.strokeStyle = "rgba(60,30,120,.9)"; wline(xL-0.97*c, yL-0.35*c, xL-0.97*c, yL-1.15*c, 0.5, 217);   // antenne
+    wpoly([[xL-1.4*u,yL+0.55*u],[xL-1.4*u,yL-0.35*u],[xL-0.55*u,yL-0.35*u],[xL-0.55*u,yL+0.55*u]],0.6,211,true); ctx.fill(); ctx.stroke();
+    for(const [dx,dy] of [[-1.15,-0.05],[-0.8,-0.05],[-1.15,0.3],[-0.8,0.3]]){ wcircle(xL+dx*u, yL+dy*u, 0.1*u, 213+dx*7+dy*3); ctx.stroke(); }
+    ctx.strokeStyle = "rgba(60,30,120,.9)"; wline(xL-0.97*u, yL-0.35*u, xL-0.97*u, yL-1.15*u, 0.5, 217);   // antenne
     ctx.strokeStyle = "rgba(255,190,0,.95)"; ctx.lineWidth = 1.8;
-    for(let i=0;i<5;i++){ const t = i*Math.PI*2/5 + 0.3, r1 = 0.12*c, r2 = 0.32*c, ax = xL-0.97*c, ay = yL-1.22*c;
+    for(let i=0;i<5;i++){ const t = i*Math.PI*2/5 + 0.3, r1 = 0.12*u, r2 = 0.32*u, ax = xL-0.97*u, ay = yL-1.22*u;
       wline(ax + r1*Math.cos(t), ay + r1*Math.sin(t), ax + r2*Math.cos(t+0.25), ay + r2*Math.sin(t+0.25), 0.3, 219+i); }
-    ctx.fillStyle = "rgba(255,90,140,.85)"; ctx.beginPath(); ctx.arc(xL-0.97*c, yL-1.22*c, 0.08*c, 0, 7); ctx.fill();
+    ctx.fillStyle = "rgba(255,90,140,.85)"; ctx.beginPath(); ctx.arc(xL-0.97*u, yL-1.22*u, 0.08*u, 0, 7); ctx.fill();
   }
   ctx.restore();
 }
