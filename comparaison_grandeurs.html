@@ -28,6 +28,8 @@ canvas{width:100%;display:block;border:2px solid #333;border-radius:10px 14px 9p
 <script>
 "use strict";
 const FONT="'Comic Sans MS','Comic Neue','Chalkboard SE',cursive";
+const EMO="'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif";
+const FLIP=new Set(["🐌","🐆","🚶","🚴","🚗","🏃","🐜","🐘","🐋","🚄"]);   // émojis tournés vers la gauche
 const KEY="P01-Compar-Grandeurs-2nde";   // clé XOR propre à cette animation
 const W=1000,H=580,G=470;               // repère logique du canvas
 const COLA="#9cc3ea",COLB="#f2b179",INK="#222";let TXT=INK,CURBG="",STROKE=INK;
@@ -37,9 +39,9 @@ const DEF={r:0,v:1,s:0,o:"A",t:[
  {y:"richesse",ti:"Richesse",a:"J-Claude",va:18,b:"Maurice",vb:5000,u:"€"},
  {y:"taille",ti:"Taille",a:"Noyau",va:1e-15,b:"Atome",vb:1e-10,u:"m",n:1},
  {y:"masse",ti:"Masse",a:"Électron",va:9.11e-31,b:"Proton",vb:1.673e-27,u:"kg"},
- {y:"vitesse",ti:"Vitesse",a:"Son",va:340,b:"Lumière",vb:3.00e8,u:"m/s"},
- {y:"duree",ti:"Durée",a:"Une vie humaine",va:80,b:"Pyramides de Gizeh",vb:4500,u:"ans"},
- {y:"volume",ti:"Volume",a:"Terre",va:1.08e21,b:"Soleil",vb:1.41e27,u:"m³",f:"espace"}
+ {y:"vitesse",ti:"Vitesse",a:"Son",va:340,b:"Lumière",vb:3.00e8,u:"m/s",ia:"🔊",ib:"💡"},
+ {y:"duree",ti:"Durée",a:"Un battement de cœur",va:0.8,b:"Une journée",vb:86400,u:"s",ia:"❤️",ib:"🌞"},
+ {y:"volume",ti:"Volume",a:"Terre",va:1.08e21,b:"Soleil",vb:1.41e27,u:"m³",f:"espace",ia:"🌍",ib:"☀️"}
 ]};
 
 // ---------- décodage ?p= (XOR + base64url) ----------
@@ -105,8 +107,13 @@ function txt(s,x,y,size,align,col,bold){col=col||TXT;
   ctx.font=(bold?"bold ":"")+size+"px "+FONT;ctx.textAlign=align||"center";ctx.textBaseline="middle";
   ctx.fillStyle=col||INK;ctx.fillText(s,x+jp()*.3,y+jp()*.3);
 }
-function label(x,y,nm,v,u,align){
+function emo(e,x,y,size,flip){
+  if(!e)return;ctx.save();ctx.font=Math.round(size)+"px "+EMO;ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.translate(x,y);if(flip)ctx.scale(-1,1);ctx.fillStyle="#000";ctx.fillText(e,0,0);ctx.restore();
+}
+function label(x,y,nm,v,u,align,ico){
   txt(nm,x,y,24,align,null,true);
+  if(ico){ctx.font="bold 24px "+FONT;const w=ctx.measureText(nm).width;emo(ico,x-w/2-24,y,30);}
   if(CFG.v)txt(fmt(v)+" "+u,x,y+30,22,align);
 }
 
@@ -123,7 +130,7 @@ function loupe(tx,ty,size,lx,ly,inside){
 }
 
 // ---------- scènes ----------
-function data(T){const mx=Math.max(T.va,T.vb);return[[T.a,T.va,T.va/mx,COLA],[T.b,T.vb,T.vb/mx,COLB]];}
+function data(T){const mx=Math.max(T.va,T.vb);return[[T.a,T.va,T.va/mx,COLA,T.ia],[T.b,T.vb,T.vb/mx,COLB,T.ib]];}
 // billet vu de dessus en perspective (face supérieure de la pile)
 function billet(x,yTop,w,d,u){
   const sk=d*.9,P=[[x+sk,yTop-d],[x+w+sk,yTop-d],[x+w,yTop],[x,yTop]];
@@ -150,23 +157,23 @@ function pile(x,yb,w,h,u){
 }
 function sceneRichesse(T){
   const Hmax=330,w=150;
-  data(T).forEach(([nm,v,f],i)=>{
+  data(T).forEach(([nm,v,f,col,ico],i)=>{
     const cx=i?720:250,h=Hmax*f,x=cx-w/2-15;
     if(h>=3)pile(x,G,w,h,T.u);
     else{pile(x,G,w,h,T.u);
       loupe(x+w/2,G-2,h,cx+150,G-210,(lx,ly,s)=>{const yb=ly+30;
         pile(lx-75,yb,110,s,T.u);});}
-    label(cx,G+40,nm,v,T.u);
+    label(cx,G+40,nm,v,T.u,"center",ico);
   });
   rline(20,G,980,G);
 }
 function sceneMasse(T){
   const Rmax=175;txt("(aire du disque proportionnelle à la masse)",620,32,18,"center","#666");
-  data(T).forEach(([nm,v,f,col],i)=>{
+  data(T).forEach(([nm,v,f,col,ico],i)=>{
     const cx=i?700:250,r=Rmax*Math.sqrt(f);
     if(r>=3)rcircle(cx,G-r,r,col);
     else loupe(cx,G-2,r,cx+60,G-180,(lx,ly,s)=>rcircle(lx,ly,s,col));
-    label(cx,G+40,nm,v,T.u);
+    label(cx,G+40,nm,v,T.u,"center",ico);
   });
   rline(20,G,980,G);
 }
@@ -177,18 +184,18 @@ function sceneRond(T,vol){
     rcircle(cx,cy,Rmax,big[3]+"88");
     if(rs>=3)rcircle(cx,cy,rs,sm[3]);
     else loupe(cx,cy,rs*2,860,120,(lx,ly,s)=>rcircle(lx,ly,s/2,sm[3]));
-    label(250,G+40,A[0],A[1],T.u);label(750,G+40,B[0],B[1],T.u);
-    rcircle(150,G+40,9,A[3],2);rcircle(650,G+40,9,B[3],2);
+    label(250,G+40,A[0],A[1],T.u,"center",A[4]);label(750,G+40,B[0],B[1],T.u,"center",B[4]);
+    rcircle(110,G+40,9,A[3],2);rcircle(610,G+40,9,B[3],2);
     return;
   }
   const Rmax=190,flot=CURBG==="espace",yc=r=>flot?265:G-r;
   if(vol)txt("(sphères dessinées à l'échelle)",620,32,18,"center",TXT==="#fff"?"#ccc":"#666");
-  data(T).forEach(([nm,v,f,col],i)=>{
+  data(T).forEach(([nm,v,f,col,ico],i)=>{
     const cx=i?720:240,r=Rmax*(vol?Math.cbrt(f):f);
     if(r>=3){rcircle(cx,yc(r),r,col);
       if(vol&&r>12){ctx.beginPath();ctx.arc(cx-r*.35,yc(r)-r*.35,r*.25,0,7);ctx.fillStyle="#ffffff88";ctx.fill();}}
     else loupe(cx,yc(r),2*r,cx+70,flot?150:G-190,(lx,ly,s)=>rcircle(lx,ly,s/2,col));
-    label(cx,G+40,nm,v,T.u);
+    label(cx,G+40,nm,v,T.u,"center",ico);
   });
   if(!flot)rline(20,G,980,G);
 }
@@ -200,9 +207,10 @@ function fleche2(xa,xb,y,lw,sz){ // double flèche horizontale
 }
 function sceneLigne(T,frise){
   const x0=90,Lmax=820;
-  data(T).forEach(([nm,v,f,col],i)=>{
+  data(T).forEach(([nm,v,f,col,ico],i)=>{
     const y=i?380:190,L=Lmax*f;
     txt(nm+(CFG.v?" : "+fmt(v)+" "+T.u:""),x0,y-50,24,"left",null,true);
+    if(ico){const pul=ico==="❤️"?1+.12*Math.max(0,Math.sin(performance.now()/130)):1;emo(ico,x0-46,y,40*pul);}
     if(frise){
       rline(x0,y-14,x0,y+14,3);
       if(L>=3){rline(x0,y,x0+L,y,6);head(x0+L,y,1,Math.min(14,L/2),3);}
@@ -218,14 +226,14 @@ function sceneLigne(T,frise){
 let t0=performance.now();
 function sceneVitesse(T){
   const x0=90,L=820,SP=410,t=(performance.now()-t0)/1000;
-  data(T).forEach(([nm,v,f,col],i)=>{
+  data(T).forEach(([nm,v,f,col,ico],i)=>{
     const y=i?380:190,pos=SP*f*t,laps=Math.floor(pos/L),x=x0+pos-laps*L;
     txt(nm+(CFG.v?" : "+fmt(v)+" "+T.u:""),x0,y-60,24,"left",null,true);
     rline(x0-20,y+22,x0+L+20,y+22,2);
     for(let k=0;k<=8;k+=2){ctx.fillStyle="#333";ctx.fillRect(x0-3,y-16+k*4,6,4);}
     rline(x0,y-20,x0,y+22,2);
-    if(f>.02&&t>0.05)for(let k=1;k<=3;k++)rline(x-14-k*12,y-8+k*5,x-30-k*18,y-8+k*5,2);
-    rcircle(x,y,14,col);
+    if(f>.02&&t>0.05)for(let k=1;k<=3;k++)rline(x-(ico?10:0)-14-k*12,y-8+k*5,x-30-k*18,y-8+k*5,2);
+    if(ico)emo(ico,x,y-4,42,FLIP.has(ico));else rcircle(x,y,14,col);
     txt("tours : "+laps,x0+L,y-60,22,"right");
   });
 }
