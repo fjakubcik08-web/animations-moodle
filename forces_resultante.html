@@ -330,7 +330,7 @@ function nom(n,x,y,c){
 }
 function fleche(o,b,c,n,cote,seed){
   const L=dist(o,b); if(L<2) return; const u=[(b[0]-o[0])/L,(b[1]-o[1])/L], h=Math.min(16*Z,L*.45);
-  ctx.strokeStyle=ctx.fillStyle=c; ctx.lineWidth=3.4*Z; ctx.lineCap="round"; ctx.beginPath(); wob(o[0],o[1],b[0]-u[0]*h*.7,b[1]-u[1]*h*.7,seed,true); ctx.stroke();
+  ctx.strokeStyle=ctx.fillStyle=c; ctx.lineWidth=3.4*Z; ctx.lineCap="round"; ctx.beginPath(); if(INC.length){ ctx.moveTo(...o); ctx.lineTo(b[0]-u[0]*h*.7,b[1]-u[1]*h*.7); } else wob(o[0],o[1],b[0]-u[0]*h*.7,b[1]-u[1]*h*.7,seed,true); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(...b); ctx.lineTo(b[0]-h*(u[0]*.94-u[1]*.36),b[1]-h*(u[1]*.94+u[0]*.36)); ctx.lineTo(b[0]-h*(u[0]*.94+u[1]*.36),b[1]-h*(u[1]*.94-u[0]*.36)); ctx.closePath(); ctx.fill();
   ctx.beginPath(); ctx.arc(...o,4*Z,0,7); ctx.fill(); nom(n,o[0]+(b[0]-o[0])*.66-u[1]*22*Z*cote,o[1]+(b[1]-o[1])*.66+u[0]*22*Z*cote+3*Z,c);
 }
@@ -357,8 +357,18 @@ function dessinerFond(){                          // papier + scène : une seule
     ctx.font=`bold 16px ${FONT}`; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.strokeStyle="rgba(255,253,246,.95)"; ctx.lineWidth=5; ctx.lineJoin="round"; ctx.strokeText(k,q[0]-16,q[1]-12); ctx.fillStyle=INK; ctx.fillText(k,q[0]-16,q[1]-12); }
 }
 /* vecteurs superposés (colinéaires) de la construction : décalés à l'affichage seulement */
+const FERME=5.5;                                  // polygone fermé si l'écart est inférieur à 0,17 carreau
+/* triangle accepté : fermé pile, SANS toucher aux directions (R reste perpendiculaire au plan) ; seules les longueurs affichées se calent */
+function fermeExact(){
+  const t=INC.length&&fermeOrdre(); if(!t) return null;
+  const V=Object.fromEntries(t.map(n=>[n,vect(n)])), base=t.includes("P")?"P":t[0], [b,c]=t.filter(n=>n!==base), B=V[b], C=V[c], A0=V[base], det=B[0]*C[1]-B[1]*C[0];
+  if(Math.abs(det)>.05*Math.hypot(...B)*Math.hypot(...C)){ const x=(-A0[0]*C[1]+A0[1]*C[0])/det, y=(-B[0]*A0[1]+B[1]*A0[0])/det; V[b]=[B[0]*x,B[1]*x]; V[c]=[C[0]*y,C[1]*y]; }
+  else { const u=INC[0], q=t.filter(n=>n!==u); V[u]=[-V[q[0]][0]-V[q[1]][0],-V[q[0]][1]-V[q[1]][1]]; }
+  const o={}; let p=[...K[t[0]]]; for(const n of t){ const e=[p[0]+V[n][0],p[1]+V[n][1]]; o[n]={o:p,b:e}; p=e; } return o;
+}
 function construction(){
-  const L=[...copies().map(n=>({n,o:K[n],b:bout(n)})),...TRC.filter(n=>U[n]).map(n=>({n,o:U[n].o,b:U[n].b}))];
+  const X=fermeExact();
+  const L=[...copies().map(n=>X?{n,...X[n]}:{n,o:K[n],b:bout(n)}),...TRC.filter(n=>U[n]).map(n=>({n,o:U[n].o,b:U[n].b}))];
   L.forEach((v,i)=>{
     let u=[v.b[0]-v.o[0],v.b[1]-v.o[1]]; const l=Math.hypot(...u)||1; u=[u[0]/l,u[1]/l]; const sg=u[1]<-.01||(Math.abs(u[1])<=.01&&u[0]<0)?-1:1, w=[u[0]*sg,u[1]*sg], N=[-w[1],w[0]];
     const pr=q=>(q[0]-v.o[0])*w[0]+(q[1]-v.o[1])*w[1], ec=q=>Math.abs((q[0]-v.o[0])*N[0]+(q[1]-v.o[1])*N[1]), I=(a,b)=>[Math.min(a,b),Math.max(a,b)], [a0,a1]=I(0,pr(v.b));
@@ -384,12 +394,12 @@ function dessiner(){
   if(VZ) $("hint").textContent=$("hint").textContent.replace(/^À droite : (.)/,(m,c)=>c.toUpperCase());
 }
 
-/* longueurs : vecteur choisi, et toutes les inconnues déjà tracées ; −0,1 / +0,1 (maintenir = répéter) */
+/* longueurs de toutes les forces tracées ; −0,1 / +0,1 (maintenir = répéter) */
 function mesures(){
-  const m=$("mes"), tu=TRC.includes(sel), L=[...new Set(VZ?[sel,...IDS]:[sel,...INC])].filter(n=>tu&&n===sel?U[n]:F[n]);
+  const m=$("mes"), tu=TRC.includes(sel), L=[...(tu?[sel]:[]),...IDS].filter(n=>tu&&n===sel?U[n]:F[n]);
   m.innerHTML=L.length?L.map(n=>{ const v=n==="S"?U.S:F[n];
-    return `<span style="white-space:nowrap;margin-right:14px">📏 Longueur de ${n==="S"?"Σ"+nomHtml("F"):nomHtml(n)} : <b>${(dist(v.o,v.b)/CAR).toFixed(1).replace(".",",")}</b> carreaux ${n==="S"?"":`<button data-n="${n}" data-d="-0.1">−0,1</button> <button data-n="${n}" data-d="0.1">+0,1</button>`}</span>`; }).join("")
-    :'<span style="color:#888">📏 La longueur du vecteur choisi s\'affiche ici.</span>';
+    return `<span style="white-space:nowrap;margin-right:14px;${n===sel?"font-weight:bold":""}">📏 Longueur de ${n==="S"?"Σ"+nomHtml("F"):nomHtml(n)} : <b>${(dist(v.o,v.b)/CAR).toFixed(1).replace(".",",")}</b> carreaux ${n==="S"?"":`<button data-n="${n}" data-d="-0.1">−0,1</button> <button data-n="${n}" data-d="0.1">+0,1</button>`}</span>`; }).join("")
+    :'<span style="color:#888">📏 La longueur de tes vecteurs s\'affichera ici.</span>';
 }
 function allonger(n,d){
   const v=vect(n), l=Math.hypot(...v), t=Math.max(.6,Math.round(l/CAR*10)/10+d)*CAR/l, b=[F[n].o[0]+v[0]*t,F[n].o[1]+v[1]*t], av=K[n]&&bout(n);
@@ -484,9 +494,10 @@ function sommeJuste(){                             // bonnes forces, copies bout
   const L=copies(); if(L.length!==ATT.length||!ATT.every(f=>L.includes(f.n))) return false;
   return permut(L).some(o=>o.every((n,i)=>!i||dist(bout(o[i-1]),K[n])<3)&&(U.S?dist(U.S.o,K[o[0]])<8&&dist(U.S.b,bout(o[o.length-1]))<8&&(!NULLE||dist(U.S.o,U.S.b)<CAR):NULLE));
 }
-function fermeJuste(){                             // toutes les forces bout à bout, polygone fermé à 0,2 carreau près (ordre libre)
-  const L=copies(); if(L.length!==ATT.length||!ATT.every(f=>L.includes(f.n))) return false;
-  return permut(L).some(t=>t.every((n,i)=>dist(bout(t[(i||t.length)-1]),K[n])<7));
+const fermeJuste=()=>!!fermeOrdre();
+function fermeOrdre(){                             // toutes les forces bout à bout, polygone fermé à FERME près (ordre libre)
+  const L=copies(); if(L.length!==ATT.length||!ATT.every(f=>L.includes(f.n))) return null;
+  return permut(L).find(t=>t.every((n,i)=>dist(bout(t[(i||t.length)-1]),K[n])<FERME));
 }
 /* FNV-1a 32 bits de "FSOM|graine|masque" -> XXXX-XXX ; masque : 1, 2, 4 = forces dans l'ordre de la scène, 8 = somme ou polygone fermé, 16 = force en trop */
 function codeFin(s,m){ let h=hsh(`FSOM|${s}|${m}`), c=""; const A="23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; for(let i=0;i<7;i++){ c+=A[h%32]; h=Math.floor(h/32); } return c.slice(0,4)+"-"+c.slice(4); }
