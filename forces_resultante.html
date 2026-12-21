@@ -366,6 +366,20 @@ function fermeExact(){
   else { const u=INC[0], q=t.filter(n=>n!==u); V[u]=[-V[q[0]][0]-V[q[1]][0],-V[q[0]][1]-V[q[1]][1]]; }
   const o={}; let p=[...K[t[0]]]; for(const n of t){ const e=[p[0]+V[n][0],p[1]+V[n][1]]; o[n]={o:p,b:e}; p=e; } return o;
 }
+/* aura : une extrémité touche exactement celle d'un autre vecteur (contact seulement, ne dit pas si la force est juste) */
+function jonctions(L){
+  const J=[], mil=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  for(const v of L) for(const q of L) if(q!==v){
+    if(v.n!=="S"&&q.n!=="S"){ if(dist(v.b,q.o)<.6) J.push(mil(v.b2,q.o2)); }
+    else if(v.n==="S"){ if(dist(v.o,q.o)<.6) J.push(mil(v.o2,q.o2)); if(dist(v.b,q.b)<.6) J.push(mil(v.b2,q.b2)); } }
+  return J;
+}
+function aura(p,anneau){
+  ctx.save(); ctx.beginPath();
+  if(anneau){ ctx.arc(...p,12*Z,0,7); ctx.strokeStyle="#12b886"; ctx.lineWidth=2.4*Z; ctx.stroke(); }
+  else { const g=ctx.createRadialGradient(...p,2*Z,...p,26*Z); g.addColorStop(0,"rgba(32,201,151,.75)"); g.addColorStop(.5,"rgba(32,201,151,.35)"); g.addColorStop(1,"rgba(32,201,151,0)"); ctx.arc(...p,26*Z,0,7); ctx.fillStyle=g; ctx.fill(); }
+  ctx.restore();
+}
 function construction(){
   const X=fermeExact();
   const L=[...copies().map(n=>X?{n,...X[n]}:{n,o:K[n],b:bout(n)}),...TRC.filter(n=>U[n]).map(n=>({n,o:U[n].o,b:U[n].b}))];
@@ -374,8 +388,9 @@ function construction(){
     const pr=q=>(q[0]-v.o[0])*w[0]+(q[1]-v.o[1])*w[1], ec=q=>Math.abs((q[0]-v.o[0])*N[0]+(q[1]-v.o[1])*N[1]), I=(a,b)=>[Math.min(a,b),Math.max(a,b)], [a0,a1]=I(0,pr(v.b));
     v.r=0; v.col=false; for(const q of L){ if(q===v) continue; const [b0,b1]=I(pr(q.o),pr(q.b)); if(ec(q.o)<7&&ec(q.b)<7&&Math.min(a1,b1)-Math.max(a0,b0)>8){ v.col=true; if(L.indexOf(q)<i) v.r=Math.max(v.r,q.r+1); } }
     const d=[N[0]*10*Z*v.r,N[1]*10*Z*v.r], mv=q=>[q[0]+d[0],q[1]+d[1]];
-    fleche(mv(v.o),mv(v.b),COUL[v.n],v.n,v.col?(v.r?1:-1)*sg:v.n==="P"||v.n==="S"?-1:1,IDS.includes(v.n)?900+IDS.indexOf(v.n)*77:4242+i);
+    v.o2=mv(v.o); v.b2=mv(v.b); v.cote=v.col?(v.r?1:-1)*sg:v.n==="P"||v.n==="S"?-1:1; v.g=IDS.includes(v.n)?900+IDS.indexOf(v.n)*77:4242+i;
   });
+  const J=jonctions(L); J.forEach(p=>aura(p,false)); L.forEach(v=>fleche(v.o2,v.b2,COUL[v.n],v.n,v.cote,v.g)); J.forEach(p=>aura(p,true));
 }
 const image=document.createElement("canvas"); let imageOk=false;
 function dessiner(){
@@ -390,7 +405,7 @@ function dessiner(){
   $("zoom").textContent=VZ?"🗗 Revoir la situation":"⛶ Agrandir"; $("zoom").classList.toggle("on",!!VZ);
   document.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("on",b.dataset.tool===sel));
   mesures();
-  $("hint").textContent = sel==="E"?"Appuie sur un vecteur pour l'effacer.":sel==="S"?"À droite : appuie, glisse, relâche pour tracer ΣF.":sel==="M"?(INC.length?"À droite : assemble les copies de tes vecteurs, puis ajuste la force inconnue avec −0,1 et +0,1 (sous la feuille).":"À droite : fais glisser les copies de tes vecteurs pour construire leur somme."):INC.includes(sel)?"Force inconnue : donne-lui le bon point d'application, la bonne direction et le bon sens. Sa longueur s'ajustera ensuite.":"Appuie sur le point d'application, glisse, relâche. La pointe et l'origine se déplacent ensuite.";
+  $("hint").textContent = sel==="E"?"Appuie sur un vecteur pour l'effacer.":sel==="S"?"À droite : appuie, glisse, relâche pour tracer ΣF.":sel==="M"?(INC.length?"À droite : assemble les copies de tes vecteurs, puis ajuste "+(INC.length>1?"les forces inconnues":"la force inconnue")+" avec −0,1 et +0,1 (sous la feuille).":"À droite : fais glisser les copies de tes vecteurs pour construire leur somme."):INC.includes(sel)?"Force inconnue : donne-lui le bon point d'application, la bonne direction et le bon sens. Sa longueur s'ajustera ensuite.":"Appuie sur le point d'application, glisse, relâche. La pointe et l'origine se déplacent ensuite.";
   if(VZ) $("hint").textContent=$("hint").textContent.replace(/^À droite : (.)/,(m,c)=>c.toUpperCase());
 }
 
@@ -473,7 +488,7 @@ function fin(){
   else if(d.t==="K"){ if(INC.length) suivre(d.n); }
   else if(d.t==="F"){ const n=d.n;
     if(dist(F[n].o,F[n].b)<12){ delete F[n]; delete K[n]; detacher(n); }
-    else if(P.so){ if(!K[n]){ const i=copies().length; K[n]=[SW+(INC.length>1?[330,80,180]:[180,80,290])[i%3],vect(n)[1]<0?230:200]; borner(n); } else if(INC.length) suivre(n); else borner(n); } }
+    else if(P.so){ if(!K[n]){ const i=copies().length; K[n]=[SW+(P.sc==="funambule"?[330,80,180]:[180,80,290])[i%3],vect(n)[1]<0?230:200]; borner(n); } else if(INC.length) suivre(n); else borner(n); } }
   cadrer(); dessiner();
 }
 cv.addEventListener("pointerup",fin); cv.addEventListener("pointercancel",fin);
