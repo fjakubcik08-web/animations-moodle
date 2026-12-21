@@ -65,7 +65,7 @@ sub{font-size:.7em}
     <div class="panel on" data-tab="vec">
       <div class="grp"><div class="gb"><label class="ech">1 carreau ↔ <input id="ech" autocomplete="off" placeholder="?"> N</label></div><div class="gl">Mon échelle des forces</div></div>
       <div class="grp"><div class="gb" id="pal"></div><div class="gl">Tracer une force</div></div>
-      <div class="grp" id="gsom"><div class="gb"><button class="btn" data-tool="M">⇉ Translater</button><button class="btn f" data-tool="S">Σ<span class="vec">F</span></button></div><div class="gl">Construire la somme</div></div>
+      <div class="grp" id="gsom"><div class="gb"><button class="btn" data-tool="M">⇉ Translater</button><button class="btn f" data-tool="S">Σ<span class="vec">F</span></button><button class="btn" id="zoom">⛶ Agrandir</button></div><div class="gl">Construire la somme</div></div>
     </div>
     <div class="panel" data-tab="aff">
       <div class="grp"><div class="gb"><button class="btn on" id="sec">▤ Lignes fines</button><button class="btn" id="jpg">📷 Export JPG</button></div><div class="gl">Feuille</div></div>
@@ -114,11 +114,12 @@ const X0 = 180, Y0 = -30, RD = Math.PI/180;       // coin de la vue dans le rep�
 
 /* ===== TRAITS À MAIN LEVÉE ===== */
 function hsh(s){ let h=2166136261; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619)>>>0; } return h; }
+let Z = 1;                                        // épaisseurs et textes des vecteurs (réduits en vue agrandie)
 let sd = 1; const sn = () => (sd = (Math.imul(sd,1664525)+1013904223)>>>0);
 function wob(x1,y1,x2,y2,seed,move){
   const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy); if(move) ctx.moveTo(x1,y1);
   if(L<1){ ctx.lineTo(x2,y2); return; }
-  const n=Math.max(2,Math.ceil(L/10)), nx=-dy/L, ny=dx/L, p1=(seed%997)/997*6.283, p2=((seed>>>10)%991)/991*6.283, f=1+((seed>>>20)%2), A=Math.min(1.5,L/25+.3);
+  const n=Math.max(2,Math.ceil(L/10)), nx=-dy/L, ny=dx/L, p1=(seed%997)/997*6.283, p2=((seed>>>10)%991)/991*6.283, f=1+((seed>>>20)%2), A=Math.min(1.5,L/25+.3)*Z;
   for(let i=1;i<=n;i++){ const t=i/n, o=A*Math.sin(Math.PI*t)*(.7*Math.sin(6.283*f*t+p1)+.3*Math.sin(18.85*t+p2)); ctx.lineTo(x1+dx*t+nx*o,y1+dy*t+ny*o); }
 }
 function ln(x1,y1,x2,y2,w=2.4,c=INK){ ctx.lineWidth=w; ctx.strokeStyle=c; ctx.lineCap="round"; ctx.beginPath(); wob(x1,y1,x2,y2,sn(),true); ctx.stroke(); }
@@ -320,19 +321,35 @@ function papier(){
   ctx.strokeStyle="#a9bbe2"; ctx.lineWidth=1; ctx.beginPath(); for(let x=0;x<=W;x+=CAR){ ctx.moveTo(x,0); ctx.lineTo(x,H); } for(let y=0;y<=H;y+=CAR){ ctx.moveTo(0,y); ctx.lineTo(W,y); } ctx.stroke();
 }
 function nom(n,x,y,c){
-  const [a,i]=n==="S"?["ΣF",""]:n.split("_"); x=Math.max(6,Math.min(W-40,x-8)); y=Math.max(24,Math.min(H-14,y));
-  ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.lineJoin="round"; ctx.font=`italic bold 21px ${FONT}`; const w=ctx.measureText(a).width, w0=n==="S"?ctx.measureText("Σ").width:0;
-  ctx.strokeStyle="rgba(255,253,246,.95)"; ctx.lineWidth=5; ctx.strokeText(a,x,y); ctx.fillStyle=c; ctx.fillText(a,x,y);
-  if(i){ ctx.font=`bold 14px ${FONT}`; ctx.strokeText(i,x+w+1,y+7); ctx.fillText(i,x+w+1,y+7); }
-  const l=x+w0+1, r=x+w+3, h=y-15, t=()=>{ ctx.beginPath(); ctx.moveTo(l,h); ctx.lineTo(r,h); ctx.moveTo(r-5,h-4); ctx.lineTo(r,h); ctx.lineTo(r-5,h+4); ctx.stroke(); };
-  ctx.strokeStyle="rgba(255,253,246,.95)"; ctx.lineWidth=4.5; t(); ctx.strokeStyle=c; ctx.lineWidth=1.8; t();
+  const [a,i]=n==="S"?["ΣF",""]:n.split("_"); x=Math.max(6,Math.min(W-40*Z,x-8*Z)); y=Math.max(24*Z,Math.min(H-14*Z,y));
+  ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.lineJoin="round"; ctx.font=`italic bold ${21*Z}px ${FONT}`; const w=ctx.measureText(a).width, w0=n==="S"?ctx.measureText("Σ").width:0;
+  ctx.strokeStyle="rgba(255,253,246,.95)"; ctx.lineWidth=5*Z; ctx.strokeText(a,x,y); ctx.fillStyle=c; ctx.fillText(a,x,y);
+  if(i){ ctx.font=`bold ${14*Z}px ${FONT}`; ctx.strokeText(i,x+w+Z,y+7*Z); ctx.fillText(i,x+w+Z,y+7*Z); }
+  const l=x+w0+Z, r=x+w+3*Z, h=y-15*Z, t=()=>{ ctx.beginPath(); ctx.moveTo(l,h); ctx.lineTo(r,h); ctx.moveTo(r-5*Z,h-4*Z); ctx.lineTo(r,h); ctx.lineTo(r-5*Z,h+4*Z); ctx.stroke(); };
+  ctx.strokeStyle="rgba(255,253,246,.95)"; ctx.lineWidth=4.5*Z; t(); ctx.strokeStyle=c; ctx.lineWidth=1.8*Z; t();
 }
 function fleche(o,b,c,n,cote,seed){
-  const L=dist(o,b); if(L<2) return; const u=[(b[0]-o[0])/L,(b[1]-o[1])/L], h=Math.min(16,L*.45);
-  ctx.strokeStyle=ctx.fillStyle=c; ctx.lineWidth=3.4; ctx.lineCap="round"; ctx.beginPath(); wob(o[0],o[1],b[0]-u[0]*h*.7,b[1]-u[1]*h*.7,seed,true); ctx.stroke();
+  const L=dist(o,b); if(L<2) return; const u=[(b[0]-o[0])/L,(b[1]-o[1])/L], h=Math.min(16*Z,L*.45);
+  ctx.strokeStyle=ctx.fillStyle=c; ctx.lineWidth=3.4*Z; ctx.lineCap="round"; ctx.beginPath(); wob(o[0],o[1],b[0]-u[0]*h*.7,b[1]-u[1]*h*.7,seed,true); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(...b); ctx.lineTo(b[0]-h*(u[0]*.94-u[1]*.36),b[1]-h*(u[1]*.94+u[0]*.36)); ctx.lineTo(b[0]-h*(u[0]*.94+u[1]*.36),b[1]-h*(u[1]*.94-u[0]*.36)); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.arc(...o,4,0,7); ctx.fill(); nom(n,o[0]+(b[0]-o[0])*.66-u[1]*22*cote,o[1]+(b[1]-o[1])*.66+u[0]*22*cote+3,c);
+  ctx.beginPath(); ctx.arc(...o,4*Z,0,7); ctx.fill(); nom(n,o[0]+(b[0]-o[0])*.66-u[1]*22*Z*cote,o[1]+(b[1]-o[1])*.66+u[0]*22*Z*cote+3*Z,c);
 }
+/* ===== VUE AGRANDIE : « Ma construction » seule, cadrée sur les copies ; ne change ni les positions ni les codes ===== */
+let VZ = null;                                    // null = feuille entière ; sinon [x, y, largeur] de la vue
+function cadrer(){
+  if(!VZ) return; const q=[...copies().flatMap(n=>[K[n],bout(n)]),...(U.S?[U.S.o,U.S.b]:[])];
+  if(!q.length) q.push([SW+180,300]);
+  const xs=q.map(p=>p[0]), ys=q.map(p=>p[1]), x0=Math.min(...xs), x1=Math.max(...xs), y0=Math.min(...ys), y1=Math.max(...ys);
+  const w=Math.max(360,Math.min(W,(y1-y0+70)*W/H)), h=w*H/W;
+  VZ=[w>360?SW+180-w/2:SW, Math.max(0,Math.min(H-h,(y0+y1)/2-h/2)), w];
+}
+function dessinerZoom(k){
+  const [x,y,w]=VZ, e=k*W/w; Z=Math.min(1,w/W*1.25); ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle="#f1f1ec"; ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.setTransform(e,0,0,e,-x*e,-y*e); ctx.save(); ctx.beginPath(); ctx.rect(SW,0,W-SW,H); ctx.clip(); papier(); ctx.restore();
+  construction(); Z=1; ctx.setTransform(k,0,0,k,0,0); tx("Ma construction",W/2,20,18,"#777");
+}
+function agrandir(oui){ VZ=oui&&P.so?[SW,0,360]:null; if(VZ&&!["M","S","E"].includes(sel)) sel="M"; cadrer(); dessiner(); }
+
 function dessinerFond(){                          // papier + scène : une seule fois par taille, puis recopiés
   papier(); ctx.save(); ctx.beginPath(); ctx.rect(0,0,SW,H); ctx.clip(); ctx.translate(-X0,-Y0); sd=hsh(P.sc); S.d(AN); if(CH) dessinerChrono(); ctx.restore();
   if(P.so){ sd=77; ctx.setLineDash([9,8]); ln(SW,0,SW,H,2.2,"#888"); ctx.setLineDash([]); tx("Ma construction",SW+180,20,17,"#777"); }
@@ -346,27 +363,30 @@ function construction(){
     let u=[v.b[0]-v.o[0],v.b[1]-v.o[1]]; const l=Math.hypot(...u)||1; u=[u[0]/l,u[1]/l]; const sg=u[1]<-.01||(Math.abs(u[1])<=.01&&u[0]<0)?-1:1, w=[u[0]*sg,u[1]*sg], N=[-w[1],w[0]];
     const pr=q=>(q[0]-v.o[0])*w[0]+(q[1]-v.o[1])*w[1], ec=q=>Math.abs((q[0]-v.o[0])*N[0]+(q[1]-v.o[1])*N[1]), I=(a,b)=>[Math.min(a,b),Math.max(a,b)], [a0,a1]=I(0,pr(v.b));
     v.r=0; v.col=false; for(const q of L){ if(q===v) continue; const [b0,b1]=I(pr(q.o),pr(q.b)); if(ec(q.o)<7&&ec(q.b)<7&&Math.min(a1,b1)-Math.max(a0,b0)>8){ v.col=true; if(L.indexOf(q)<i) v.r=Math.max(v.r,q.r+1); } }
-    const d=[N[0]*10*v.r,N[1]*10*v.r], mv=q=>[q[0]+d[0],q[1]+d[1]];
+    const d=[N[0]*10*Z*v.r,N[1]*10*Z*v.r], mv=q=>[q[0]+d[0],q[1]+d[1]];
     fleche(mv(v.o),mv(v.b),COUL[v.n],v.n,v.col?(v.r?1:-1)*sg:v.n==="P"||v.n==="S"?-1:1,IDS.includes(v.n)?900+IDS.indexOf(v.n)*77:4242+i);
   });
 }
 const image=document.createElement("canvas"); let imageOk=false;
 function dessiner(){
   const k=cv.width/W;
+  if(VZ) dessinerZoom(k); else {
   if(!imageOk){ ctx.setTransform(k,0,0,k,0,0); dessinerFond(); image.width=cv.width; image.height=cv.height; image.getContext("2d").drawImage(cv,0,0); imageOk=true; }
   ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(image,0,0); ctx.setTransform(k,0,0,k,0,0);
   const cote=n=>n==="P"?-1:1;
   IDS.forEach((n,i)=>{ if(F[n]) fleche(F[n].o,F[n].b,verdict&&P.fb?(verdict[n]?"#2b8a3e":"#c92a2a"):COUL[n],n,cote(n),900+i*77); });
   if(F[sel]){ ctx.strokeStyle=COUL[sel]; ctx.lineWidth=1.5; ctx.setLineDash([4,4]); for(const q of [F[sel].o,F[sel].b]){ ctx.beginPath(); ctx.arc(...q,11,0,7); ctx.stroke(); } ctx.setLineDash([]); }
-  construction();
+  construction(); }
+  $("zoom").textContent=VZ?"🗗 Revoir la situation":"⛶ Agrandir"; $("zoom").classList.toggle("on",!!VZ);
   document.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("on",b.dataset.tool===sel));
   mesures();
   $("hint").textContent = sel==="E"?"Appuie sur un vecteur pour l'effacer.":sel==="S"?"À droite : appuie, glisse, relâche pour tracer ΣF.":sel==="M"?(INC.length?"À droite : assemble les copies de tes vecteurs, puis ajuste la force inconnue avec −0,1 et +0,1 (sous la feuille).":"À droite : fais glisser les copies de tes vecteurs pour construire leur somme."):INC.includes(sel)?"Force inconnue : donne-lui le bon point d'application, la bonne direction et le bon sens. Sa longueur s'ajustera ensuite.":"Appuie sur le point d'application, glisse, relâche. La pointe et l'origine se déplacent ensuite.";
+  if(VZ) $("hint").textContent=$("hint").textContent.replace(/^À droite : (.)/,(m,c)=>c.toUpperCase());
 }
 
 /* longueurs : vecteur choisi, et toutes les inconnues déjà tracées ; −0,1 / +0,1 (maintenir = répéter) */
 function mesures(){
-  const m=$("mes"), tu=TRC.includes(sel), L=[...new Set([sel,...INC])].filter(n=>tu&&n===sel?U[n]:F[n]);
+  const m=$("mes"), tu=TRC.includes(sel), L=[...new Set(VZ?[sel,...IDS]:[sel,...INC])].filter(n=>tu&&n===sel?U[n]:F[n]);
   m.innerHTML=L.length?L.map(n=>{ const v=n==="S"?U.S:F[n];
     return `<span style="white-space:nowrap;margin-right:14px">📏 Longueur de ${n==="S"?"Σ"+nomHtml("F"):nomHtml(n)} : <b>${(dist(v.o,v.b)/CAR).toFixed(1).replace(".",",")}</b> carreaux ${n==="S"?"":`<button data-n="${n}" data-d="-0.1">−0,1</button> <button data-n="${n}" data-d="0.1">+0,1</button>`}</span>`; }).join("")
     :'<span style="color:#888">📏 La longueur du vecteur choisi s\'affiche ici.</span>';
@@ -374,7 +394,8 @@ function mesures(){
 function allonger(n,d){
   const v=vect(n), l=Math.hypot(...v), t=Math.max(.6,Math.round(l/CAR*10)/10+d)*CAR/l, b=[F[n].o[0]+v[0]*t,F[n].o[1]+v[1]*t], av=K[n]&&bout(n);
   if(INC.length&&d>0&&(b[0]<2||b[0]>SW-2||b[1]<2||b[1]>H-2)) return;
-  F[n].b=b; if(INC.length) suivre(n,av); else borner(n); invalider(); dessiner();
+  F[n].b=b; if(INC.length) suivre(n,av); else borner(n); invalider();
+  if(VZ&&[...bouts()].some(q=>q[1]<VZ[1]+8||q[1]>VZ[1]+VZ[2]*H/W-8)) cadrer(); dessiner();
 }
 let rep=0; const stop=()=>{ clearTimeout(rep); rep=0; };
 $("mes").addEventListener("pointerdown",e=>{ const b=e.target.closest("button"); if(!b) return; e.preventDefault(); stop(); memo(); const n=b.dataset.n, d=+b.dataset.d, pas=t=>{ if(!F[n]) return; allonger(n,d); rep=setTimeout(()=>pas(90),t); }; pas(450); });
@@ -398,7 +419,7 @@ function caler(o,b){
 }
 
 function invalider(){ verdict=null; $("msg").textContent=""; $("zcode").hidden=true; }
-const pos=e=>{ const r=cv.getBoundingClientRect(), k=W/r.width; return [(e.clientX-r.left)*k,(e.clientY-r.top)*k]; };
+const pos=e=>{ const r=cv.getBoundingClientRect(), k=(VZ?VZ[2]:W)/r.width; return [(VZ?VZ[0]:0)+(e.clientX-r.left)*k,(VZ?VZ[1]:0)+(e.clientY-r.top)*k]; };
 const cl=(p,x0,x1)=>[Math.max(x0+4,Math.min(x1-4,p[0])),Math.max(4,Math.min(H-4,p[1]))];
 const pres=(p,L,r)=>{ let q=null; for(const a of L){ const d=dist(a,p); if(d<r){ r=d; q=a; } } return q; };
 function droit(o,b){ const dx=b[0]-o[0],dy=b[1]-o[1],t=Math.tan(3*RD); return Math.abs(dy)<Math.abs(dx)*t?[b[0],o[1]]:Math.abs(dx)<Math.abs(dy)*t?[o[0],b[1]]:b; }
@@ -406,7 +427,7 @@ function dseg(p,a,b){ const d=[b[0]-a[0],b[1]-a[1]], l=d[0]**2+d[1]**2, t=l?Math
 function borner(n){ if(!P.so||!K[n]) return; const v=vect(n); for(const [i,a,b] of [[0,SW+8,W-8],[1,34,H-8]]) K[n][i]=Math.max(a-Math.min(0,v[i]),Math.min(b-Math.max(0,v[i]),K[n][i])); }
 const bouts=()=>copies().flatMap(n=>[K[n],bout(n)]), LP=Object.values(PTS);
 cv.addEventListener("pointerdown",e=>{
-  const p=pos(e), droite=P.so&&p[0]>SW; cv.setPointerCapture(e.pointerId); invalider();
+  const p=pos(e), droite=P.so&&(VZ||p[0]>SW); cv.setPointerCapture(e.pointerId); invalider();
   const proche=()=>{ let n=null,m=16; for(const i of copies()){ const d=dseg(p,K[i],bout(i)); if(d<m){m=d;n=i;} } return n; };
   if(sel==="E"){
     let n=null; if(droite){ const t=TRC.find(i=>U[i]&&dseg(p,U[i].o,U[i].b)<14); if(t){ memo(); delete U[t]; } else n=proche(); }
@@ -443,7 +464,7 @@ function fin(){
   else if(d.t==="F"){ const n=d.n;
     if(dist(F[n].o,F[n].b)<12){ delete F[n]; delete K[n]; detacher(n); }
     else if(P.so){ if(!K[n]){ const i=copies().length; K[n]=[SW+(INC.length>1?[330,80,180]:[180,80,290])[i%3],vect(n)[1]<0?230:200]; borner(n); } else if(INC.length) suivre(n); else borner(n); } }
-  dessiner();
+  cadrer(); dessiner();
 }
 cv.addEventListener("pointerup",fin); cv.addEventListener("pointercancel",fin);
 
@@ -486,10 +507,11 @@ $("titre").innerHTML=`${P.ti||(CH&&S.cc)||S.cap} <span>Système étudié : {${S.
 $("pal").innerHTML=PALETTE.map(([n,l])=>`<button class="btn f" data-tool="${n}" style="color:${COUL[n]}">${l} ${nomHtml(n)}${INC.includes(n)?" = ?":""}</button>`).join("");
 if(!P.so) $("gsom").hidden=true;
 if(INC.length){ document.querySelector('[data-tool="S"]').remove(); $("gsom").querySelector(".gl").textContent="Construire"; }
-document.querySelectorAll("[data-tool]").forEach(b=>b.onclick=()=>{ sel=b.dataset.tool; dessiner(); });
+document.querySelectorAll("[data-tool]").forEach(b=>b.onclick=()=>{ sel=b.dataset.tool; if(IDS.includes(sel)) VZ=null; dessiner(); });
+$("zoom").onclick=()=>agrandir(!VZ);
 document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>document.querySelectorAll("[data-tab]").forEach(q=>q.classList.toggle("on",q.dataset.tab===t.dataset.tab)));
-$("undo").onclick=()=>{ if(!pile.length) return; [F,K,U,A]=JSON.parse(pile.pop()); invalider(); dessiner(); };
-$("clear").onclick=()=>{ memo(); F={}; K={}; U={}; A={}; sel=IDS[0]; invalider(); dessiner(); };
+$("undo").onclick=()=>{ if(!pile.length) return; [F,K,U,A]=JSON.parse(pile.pop()); invalider(); cadrer(); dessiner(); };
+$("clear").onclick=()=>{ memo(); F={}; K={}; U={}; A={}; VZ=null; sel=IDS[0]; invalider(); dessiner(); };
 $("sec").onclick=()=>{ fines=!fines; imageOk=false; $("sec").classList.toggle("on",fines); dessiner(); };
 $("jpg").onclick=()=>{ const a=document.createElement("a"); a.download="forces.jpg"; a.href=cv.toDataURL("image/jpeg",.92); a.click(); };
 if(!Q.get("p")){
