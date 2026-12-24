@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiz live</title>
+<style>
+:root{--encre:#25292e;--gris:#5d6670;--papier:#fdfcf7;--ligne:#dfe8f2;--bleu:#1f4e8c;--jaune:#fff1b8;--ok:#2b7a4b;--non:#b3372f;
+--c0:#2f6db5;--c1:#b9521a;--c2:#2b7a4b;--c3:#7a4aa8}
+*{box-sizing:border-box}
+html,body{margin:0;overflow-x:hidden}
+body{font-family:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;color:var(--encre);background:#e9edf1;font-size:16px;line-height:1.35}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #e8a200;outline-offset:2px}
+.ecran{container-type:inline-size;border:3px solid var(--encre);border-radius:16px 7px 18px 8px/8px 18px 7px 16px;background-color:var(--papier);
+background-image:linear-gradient(var(--ligne) 1px,transparent 1px),linear-gradient(90deg,var(--ligne) 1px,transparent 1px);background-size:24px 24px;box-shadow:4px 5px 0 rgba(37,41,46,.18)}
+.in{padding:18px;min-height:560px;display:flex;flex-direction:column;gap:14px}
+h1,h2,p{margin:0}
+h1{font-size:26px;line-height:1.2}h2{font-size:18px}
+.carte{background:#fff;border:2px solid var(--encre);border-radius:12px 6px 14px 7px/7px 14px 6px 12px;padding:12px 14px}
+.btn{background:var(--bleu);color:#fff;border:2px solid var(--encre);border-radius:14px 6px 13px 7px/7px 13px 6px 14px;padding:10px 20px;font-weight:bold;box-shadow:2px 3px 0 var(--encre)}
+.btn:active{transform:translate(2px,3px);box-shadow:none}
+.btn:disabled{opacity:.45;cursor:default}
+.ligne{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.petit{font-size:14px;color:var(--gris)}
+.centre{margin:auto 0;text-align:center;display:flex;flex-direction:column;gap:14px;align-items:center}
+.chrono{height:14px;border:2px solid var(--encre);border-radius:8px;background:#fff;overflow:hidden}
+.chrono i{display:block;height:100%;width:100%;background:#e8a200;transform-origin:left}
+.rep{display:grid;gap:10px}
+.rep button,.choix{display:flex;align-items:center;gap:12px;text-align:left;color:#fff;border:2px solid var(--encre);padding:12px;min-height:58px;border-radius:13px 6px 14px 7px/7px 14px 6px 13px;font-size:18px;width:100%}
+.rep b,.choix b,.lettre{flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:#fff;color:var(--encre);border:2px solid var(--encre);font-size:17px}
+.k0{background:var(--c0)}.k1{background:var(--c1)}.k2{background:var(--c2)}.k3{background:var(--c3)}
+.rep button:disabled{cursor:default}.eteint{opacity:.38}
+.verdict{font-size:30px;font-weight:bold}.ok{color:var(--ok)}.non{color:var(--non)}
+.pts{font-size:40px;font-weight:bold;line-height:1}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+.duo .carte{text-align:center;padding:9px}.duo strong,.chiffres strong{display:block;font-size:23px}
+.mini{display:grid;grid-template-columns:28px 1fr 42px;gap:7px;align-items:center;font-size:14px;margin-top:6px}
+.mini div{height:14px;border:1.5px solid var(--encre);border-radius:7px;background:#fff;overflow:hidden}.mini div i{display:block;height:100%}
+.mini span:last-child{text-align:right}
+.code{width:100%;max-width:230px;text-align:center;font-size:24px;font-weight:bold;letter-spacing:2px;padding:8px;border:2px dashed var(--encre);background:var(--jaune);border-radius:8px}
+.noms{display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
+.noms span{background:#fff;border:2px solid var(--encre);border-radius:11px 5px 12px 6px/6px 12px 5px 11px;padding:3px 11px;animation:pop .25s}
+.noms .absent{border-style:dashed;color:var(--gris);background:transparent;animation:none}
+.choixnom{justify-content:center}.choixnom button,.cls{background:#fff;border:2px solid var(--encre);border-radius:11px 5px 12px 6px/6px 12px 5px 11px;padding:7px 13px}
+.choixnom button:disabled{color:#79828b;background:#e6e9ec;border-color:#aab2ba;text-decoration:line-through;cursor:default}
+.cls{padding:10px 20px;font-weight:bold}.cls small{display:block;font-weight:normal}.cls[aria-pressed=true]{background:var(--jaune);box-shadow:2px 3px 0 var(--encre)}
+.moi{background:var(--jaune)!important}
+@keyframes pop{from{transform:scale(.5);opacity:0}}
+.enonce{font-size:clamp(21px,3.6cqw,34px);font-weight:bold;line-height:1.25;text-align:center;padding:16px}
+.grille{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gros{font-size:44px;font-weight:bold;line-height:1}
+.attente{display:flex;justify-content:space-around;text-align:center;align-items:center;gap:12px}
+.resu{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+.barres{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;height:190px;align-items:end;border-bottom:2px solid var(--encre)}
+.barres div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-weight:bold}
+.barres i{display:block;border:2px solid var(--encre);border-bottom:0;border-radius:8px 4px 0 0;min-height:3px;animation:monte .6s ease-out;transform-origin:bottom}
+@keyframes monte{from{transform:scaleY(0)}}
+.leg{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:7px;text-align:center;font-size:14px}
+.leg div{display:flex;flex-direction:column;align-items:center;gap:3px;overflow-wrap:anywhere}
+.chiffres{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.chiffres .carte{text-align:center;padding:8px;font-size:14px}
+.clas{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:5px}
+.clas li{display:grid;grid-template-columns:26px minmax(0,1fr) auto 34px;gap:8px;align-items:center;border-bottom:1.5px solid #c9d2db;padding:4px 6px}
+.clas .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.clas em{font-style:normal;font-size:13px;text-align:right}
+.podium{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-items:end;max-width:520px;width:100%;margin:auto;text-align:center}
+.podium .marche{border:2px solid var(--encre);border-bottom:0;border-radius:9px 5px 0 0;color:#fff;font-size:28px;font-weight:bold;padding-top:8px;animation:monte .7s ease-out;transform-origin:bottom}
+.podium strong{display:block;overflow-wrap:anywhere}
+.bilan{display:grid;gap:8px;margin-top:8px}
+.bilan div{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 48px;gap:10px;align-items:center;font-size:15px}
+.bilan u{display:block;text-decoration:none;height:16px;border:2px solid var(--encre);border-radius:8px;overflow:hidden;background:#fff}.bilan u i{display:block;height:100%}
+.bas{margin-top:auto}
+@container (max-width:620px){.resu{grid-template-columns:minmax(0,1fr)}.chiffres{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.page{padding:8px;margin:auto}.alerte{background:var(--non);color:#fff;border-radius:8px;padding:6px 12px;font-size:14px;text-align:center}
+[hidden]{display:none!important}.lien{background:none;border:0;text-decoration:underline;color:var(--bleu);padding:6px}
+.choixliste button{background:#fff;border:2px solid var(--encre);border-radius:11px 5px 12px 6px/6px 12px 5px 11px;padding:3px 11px;color:inherit}
+.page{max-width:620px}
+</style>
+</head>
+<body>
+<main class="page"><p class="alerte" id="al" role="status" hidden>Connexion difficile, je réessaie...</p><div class="ecran"><div class="in" id="E"></div></div></main>
+<script>
+"use strict";
+const API="https://script.google.com/macros/s/AKfycbxsyMD1Skx_5fHNdXj53Hu6pN0ZcICZpxPV5z2i--N2PnCAM1yJX-Qk4Aj_UVAYyfkl/exec";
+const $=i=>document.getElementById(i),L="ABCD",fr=n=>Math.round(n).toLocaleString("fr-FR");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const txt=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/&lt;(\/?(?:sub|sup|i|b))>/g,"<$1>");
+const rang=n=>n+(n===1?"<small>er</small>":"<small>e</small>");
+const CLE="QuizLive-Bayle#26";
+function decode(p){try{const b=atob(p.replace(/-/g,"+").replace(/_/g,"/")),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i)^CLE.charCodeAt(i%CLE.length);return JSON.parse(new TextDecoder().decode(u))}catch(e){return null}}
+async function api(o){const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);try{const r=await fetch(API,{method:"POST",body:JSON.stringify(o),signal:c.signal});return await r.json()}finally{clearTimeout(t)}}
+const mem={get(k){try{return JSON.parse(sessionStorage.getItem(k))}catch(e){return null}},set(k,v){try{sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+
+const P=decode(new URLSearchParams(location.search).get("p")||"")||{};
+let moi=mem.get("ql_"+P.q)||{},V=null,sig="",t0=0,choix=null,envoi=false,rates=0,fini=false;
+const rendu=h=>$("E").innerHTML=h;
+const centre=(t,...l)=>`<div class="centre"><h1>${t}</h1>${l.join("")}</div>`;
+async function boucle(){
+ while(!fini){
+  try{const r=await api({a:"etat",quiz:P.q,v:P.v,sid:moi.sid,k:moi.k,tok:moi.tok});if(r.err)throw r.err;rates=0;$("al").hidden=true;recevoir(r)}
+  catch(e){if(++rates>1)$("al").hidden=false}
+  await pause((rates?3500:2200)+Math.random()*900)}}
+function recevoir(r){
+ V=r;
+ if(r.ph==="ferme"&&moi.fin){V=moi.fin;fini=true}
+ const s=[V.ph,V.i,V.sid,V.nom].join("|");
+ if(s!==sig){sig=s;
+  if(V.ph==="question"){choix=V.c;envoi=V.c!=null;
+   if(moi.qi!==V.i||moi.qs!==moi.sid){moi.qi=V.i;moi.qs=moi.sid;moi.t0=Date.now();garder()}
+   t0=moi.t0}
+  dessiner()}
+ else if(V.ph==="choix")griser();
+ if(V.ph==="fin"){moi.fin=V;garder();fini=true}}
+const garder=()=>mem.set("ql_"+P.q,moi);
+const reste=()=>V.d-(Date.now()-t0)/1000;
+function griser(){[...$("liste").children].forEach((b,k)=>b.disabled=!!V.pris[k])}
+async function prendre(k){
+ [...$("liste").children].forEach(b=>b.disabled=true);$("info").textContent="Un instant...";
+ const sid=V.sid;
+ for(let n=0;n<3;n++){try{const r=await api({a:"prendre",sid,k});
+   if(r.tok){moi={sid,k,tok:r.tok};garder();recevoir({ph:"salle",i:-1,nom:V.noms?V.noms[k]:""});return}
+   $("info").textContent=r.err==="pris"?"Ce prénom est déjà pris. Si c'est le tien, appelle ton prof.":"Réessaie dans un instant.";if(r.err==="pris"&&V.pris)V.pris[k]=1;break}
+  catch(e){await pause(1000)}}
+ if(V.ph==="choix")griser()}
+async function repondre(k){
+ if(choix!=null||reste()<=0)return;
+ choix=k;const i=V.i,ms=Date.now()-t0;dessiner();
+ for(let n=0;n<4;n++){try{const r=await api({a:"repondre",sid:moi.sid,k:moi.k,tok:moi.tok,i,c:k,ms});
+   if(V.i===i&&V.ph==="question"){envoi=!!r.ok;if($("info"))$("info").textContent=r.ok?"Réponse envoyée. On attend les autres...":"Trop tard, la question est terminée."}return}
+  catch(e){await pause(800)}}
+ if($("info"))$("info").textContent="Ta réponse n'est pas partie : problème de connexion."}
+function dessiner(){const v=V;
+ if(v.ph==="ferme")rendu(centre("Test fermé","<p>Ton prof ne l'a pas encore ouvert.</p>",'<p class="petit">Reste sur cette page, elle s\'ouvrira toute seule.</p>'));
+ else if(v.ph==="choix"){rendu(centre("Quiz live",`<p>${esc(v.classe)} : clique sur ton prénom.</p>`,'<div class="noms choixnom" id="liste"></div>','<p class="petit" id="info" role="status"></p>'));
+  v.noms.forEach((n,k)=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>prendre(k);$("liste").append(b)});griser()}
+ else if(v.ph==="salle")rendu(centre(`C'est bon, ${esc(v.nom)} !`,"<p>Ton prénom est affiché au tableau.</p>",'<p class="petit">En attente du prof...</p>'));
+ else if(v.ph==="question"){const f=choix!=null||reste()<=0;
+  rendu(`<div class="ligne petit"><span>Question ${v.i+1} / ${v.n}</span><span>${esc(v.nom)} : ${fr(v.pts)} pts</span></div><div class="chrono"><i id="ch"></i></div><h2>${txt(v.q)}</h2><div class="rep">${v.r.map((r,k)=>`<button class="k${k} ${f&&choix!==k?"eteint":""}" data-k="${k}" ${f?"disabled":""}><b>${L[k]}</b><span>${txt(r)}</span></button>`).join("")}</div><p class="petit" id="info" role="status" style="text-align:center">${choix!=null?(envoi?"Réponse envoyée. On attend les autres...":"Envoi..."):f?"Temps écoulé. On attend les résultats...":"Plus tu réponds vite, plus tu gagnes de points."}</p>`);
+  $("E").querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>repondre(+b.dataset.k));tic()}
+ else if(v.ph==="stats"){const j=v.c===v.b,m=v.sc,pc=k=>v.st.tot?Math.round(100*v.st.n[k]/v.st.tot):0;
+  rendu(`<div class="ligne petit"><span>Question ${v.i+1} / ${v.n}</span><span>${esc(v.nom)} : ${fr(v.pts)} pts</span></div><div class="centre" style="margin:0"><p class="verdict ${j?"ok":"non"}">${j?"Bien joué !":v.c==null?"Pas de réponse":"Raté !"}</p><p class="pts">+${fr(m.gain||0)}</p><p class="petit">${j?(m.bonus?`dont ${m.bonus} de bonus : ${m.serie} bonnes réponses de suite`:"points gagnés"):`La bonne réponse : ${L[v.b]}. ${txt(v.r[v.b])}`}</p></div>
+  <div class="duo"><div class="carte"><strong>${m.rg?rang(m.rg):"-"}</strong>sur ${v.st.tot}</div><div class="carte"><strong>${v.st.pc} %</strong>de la classe a trouvé</div></div>
+  <div class="carte"><h2>Réponses de la classe</h2>${v.r.map((r,k)=>`<div class="mini"><span>${L[k]}${k===v.b?" ✓":""}</span><div><i class="k${k}" style="width:${pc(k)}%"></i></div><span>${pc(k)} %</span></div>`).join("")}</div>`)}
+ else{rendu(centre(v.rg&&v.rg<=3?"Sur le podium !":"Terminé !",`<p class="pts">${fr(v.pts)} pts</p>`,`<div class="duo"><div class="carte"><strong>${v.rg?rang(v.rg):"-"}</strong>sur ${v.tot}</div><div class="carte"><strong>${v.ok} / ${v.n}</strong>bonnes réponses</div></div>`,"<p>Recopie ce code dans Moodle :</p>",`<input class="code" readonly value="${esc(v.code)}" aria-label="Code à recopier">`));
+  const c=$("E").querySelector(".code");c.onfocus=()=>c.select()}}
+function tic(){if(!V||V.ph!=="question"||!$("ch"))return;const r=reste();$("ch").style.transform=`scaleX(${Math.max(0,r/V.d)})`;
+ if(r<=0&&choix==null&&!$("E").querySelector("[data-k]").disabled)return dessiner();
+ if(r>0)requestAnimationFrame(tic)}
+if(!P.q)rendu(centre("Lien incomplet","<p>Ouvre le quiz depuis le test Moodle.</p>"));else{rendu(centre("Connexion..."));boucle()}
+</script>
+</body>
+</html>
