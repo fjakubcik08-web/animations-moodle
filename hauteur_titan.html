@@ -47,7 +47,7 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #336699;outline-offs
    onglet 2 (absent si cT vaut 0 ou manque dans ?p=) : cg : longueur de la graduation (cm)   cv : sa valeur (ms)
    cT : periode sur le dessin (cm)   cp : position du premier maximum (cm)   cf : forme 0..3                     */
 const CLE="PBayle-HautTitan#r4";
-const P={p:4,a:15,o:0,t:0,b:0,d:0,fl:1,re:1,cg:4,cv:6,cT:10,cp:3,cf:1};
+const P={p:4,a:15,o:0,t:0,b:0,d:0,fl:1,re:1,cg:17,cv:6,cT:5,cp:2,cf:1};
 (function(){
   const q=new URLSearchParams(location.search), c=q.get("p");
   if(c && !/^[\d.]+$/.test(c)){
@@ -208,6 +208,12 @@ const FORMES=[u=>Math.cos(6.2831853*u),
 function courbe(){
   graine=77;
   g.fillStyle="#fffef8";g.fillRect(0,0,W,H);
+  /* quadrillage delave et flou : pas irregulier, sans rapport avec les cm, la graduation ni la periode */
+  const flou=p=>{const g0=graine;[[9,.05],[6,.07],[3.2,.10]].forEach(([l,o])=>{graine=g0;trace(p,{lw:l,col:"rgba(96,140,180,"+o+")",am:3.2})})};
+  graine=1301+P.cf*17+Math.round(P.cT*10);
+  for(let x=AX+38+rnd()*14;x<W-40;x+=43+rnd()*16) flou([[x+tr(4),112],[x+tr(5),350],[x+tr(4),AY-4]]);
+  for(let y=AY-40-rnd()*12;y>118;y-=43+rnd()*16) flou([[AX+4,y+tr(4)],[W/2,y+tr(5)],[W-34,y+tr(4)]]);
+  graine=77;
   /* axes */
   trace([[AX,AY],[W/2,AY],[W-22,AY]],{lw:2.8,am:.7});trace([[W-36,AY-8],[W-22,AY],[W-36,AY+8]],{lw:2.8,am:.2});
   trace([[AX,AY],[AX,350],[AX,112]],{lw:2.8,am:.7});trace([[AX-8,126],[AX,112],[AX+8,126]],{lw:2.8,am:.2});
