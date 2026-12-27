@@ -98,6 +98,16 @@ h1{font-size:26px;line-height:1.2}h2{font-size:18px}
 #E .tableau{font-size:clamp(26px,5cqw,36px);margin:2px 0}#E .saisie{font-size:38px}
 .choixq{justify-content:center}a.lien{display:inline-block}
 .saisie{width:100%;max-width:300px;text-align:center;text-transform:none;font-size:30px;font-weight:bold;letter-spacing:4px;padding:8px;border:3px solid var(--encre);border-radius:8px;background:#fff}
+.q0{background:var(--c0)}.q1{background:var(--c1)}.q2{background:var(--c2)}.q3{background:var(--c3)}.q4{background:#b03a76}.q5{background:#806200}.qr{background:var(--non)}
+.q0,.q1,.q2,.q3,.q4,.q5,.qr{color:#fff}
+.choixliste .q0{background:var(--c0);color:#fff}.choixliste .q1{background:var(--c1);color:#fff}.choixliste .q2{background:var(--c2);color:#fff}.choixliste .q3{background:var(--c3);color:#fff}.choixliste .q4{background:#b03a76;color:#fff}.choixliste .q5{background:#806200;color:#fff}
+.bande{border:2px solid var(--encre);border-radius:11px 5px 12px 6px/6px 12px 5px 11px;text-align:center;font-weight:bold;font-size:clamp(22px,4.6cqw,30px);line-height:1.2;padding:5px 10px}
+.eqs{display:grid;gap:10px;margin-top:8px}.eqs>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) auto;gap:10px;align-items:center}
+.eqs span{overflow-wrap:anywhere;font-weight:bold;line-height:1.1}.eqs u{display:block;text-decoration:none;height:1.1em;border:2px solid var(--encre);border-radius:8px;overflow:hidden;background:#fff}.eqs u i{display:block;height:100%}
+#P .eqs{font-size:clamp(22px,2.5cqw,36px)}#P .eqs.grand{font-size:clamp(28px,3.8cqw,56px);gap:16px}#P select{font:inherit;font-weight:bold;padding:6px 10px;border:2px solid var(--encre);border-radius:8px;background:#fff;max-width:100%}
+.vivants{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}.vivants span{background:var(--jaune);border:2px solid var(--encre);border-radius:9px;padding:1px 9px;font-weight:bold}
+#P .vivants{font-size:clamp(20px,2.3cqw,32px)}#P .bilanko{font-size:clamp(20px,2.2cqw,30px);line-height:1.25;margin-top:12px}
+#P .choixliste .fille{background:#fff;font-weight:normal}
 .page{max-width:620px}
 </style>
 </head>
@@ -129,7 +139,8 @@ const alerte=t=>{$("al").hidden=!t;if(t)$("al").textContent=t};
 const P=decode(new URLSearchParams(location.search).get("p")||"")||{};
 const mem=coffre(()=>sessionStorage);
 let moi=mem.get("qd_"+P.q)||{},V=null,sig="",t0=0,choix=null,envoi=false,fini=false;
-const rendu=h=>$("E").innerHTML=(V&&V.nom?`<div class="qui">${esc(V.nom)}</div>`:"")+h;
+const rendu=h=>$("E").innerHTML=(V&&V.nom?`<div class="qui">${esc(V.nom)}</div>`:"")+(V&&V.bt?`<div class="bande ${/^q[0-5r]$/.test(V.bc)?V.bc:"q0"}">${esc(V.bt)}</div>`:"")+h;
+const equipes=()=>{const t=V.eqs;if(!Array.isArray(t)||!t.length)return"";const m=Math.max(1,...t.map(x=>x.moy));return`<div class="carte" style="width:100%"><div class="eqs" style="margin:0">${t.map(x=>`<div><span>${esc(x.nom)}</span><u><i class="q${+x.q}" style="width:${Math.round(100*x.moy/m)}%"></i></u><b>${fr(x.moy)}</b></div>`).join("")}</div></div>`};
 const centre=(t,...l)=>`<div class="centre"><h1>${t}</h1>${l.join("")}</div>`;
 
 const TITRE=P.t||"Quiz live";document.title=TITRE;
@@ -165,7 +176,7 @@ function accueil(err){V={ph:"accueil"};rendu(centre(esc(TITRE),"<p>Tape le code 
  $("go").onclick=f;$("salle").onkeydown=e=>{if(e.key==="Enter")f()};$("salle").focus({preventScroll:true})}
 function recevoir(r){
  V=r;
- const s=[V.ph,V.i,V.sid,V.nom].join("|");
+ const s=[V.ph,V.i,V.sid,V.nom,V.bt].join("|");
  if(s!==sig){sig=s;
   if(V.ph==="question"){choix=V.c!=null?V.c:moi.att&&moi.att.i===V.i&&moi.att.sid===moi.sid?moi.att.c:null;envoi=V.c!=null;
    if(moi.qi!==V.i||moi.qs!==moi.sid){moi.qi=V.i;moi.qs=moi.sid;moi.t0=Date.now();garder()}
@@ -184,14 +195,15 @@ function dessiner(){const v=V;
  if(v.ph==="choix"){rendu(centre(esc(TITRE),`<p>${esc(v.classe)} : clique sur ton prénom.</p>`,'<div class="noms choixnom" id="liste"></div>','<p class="petit" id="info" role="status"></p>'));
   v.noms.forEach((n,k)=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>prendre(k);$("liste").append(b)});griser()}
  else if(v.ph==="salle")rendu(centre(`C'est bon !`,"<p>Ton prénom est affiché en grand au tableau.</p>",'<p class="petit">En attente du prof...</p>'));
+ else if(v.el&&(v.ph==="question"||v.ph==="stats"))rendu(centre("Regarde la suite au tableau",`<p class="pts">${v.ok||0}</p>`,`<p>${v.ok>1?"bonnes réponses":"bonne réponse"} pour ta note</p>`,"<p>Reste sur cette page : ton code pour Moodle s'affichera à la fin.</p>"));
  else if(v.ph==="question"){const f=choix!=null||reste()<=0;
   rendu(`<div class="ligne petit"><span>Question ${v.i+1} / ${v.n}</span><span>${fr(v.pts)} pts</span></div><div class="chrono"><i id="ch"></i></div><p class="tableau">Lis la question au tableau</p><div class="rep lettres">${v.r.map((r,k)=>`<button class="k${k} ${f&&choix!==k?"eteint":""}" data-k="${k}" aria-label="Réponse ${L[k]}" ${f?"disabled":""}><b>${L[k]}</b></button>`).join("")}</div><p class="petit" id="info" role="status" style="text-align:center">${choix!=null?(envoi?"Réponse envoyée. On attend les autres...":"Envoi..."):f?"Temps écoulé. On attend les résultats...":"Plus tu réponds vite, plus tu gagnes de points."}</p>`);
   $("E").querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>repondre(+b.dataset.k));tic()}
  else if(v.ph==="stats"){const j=v.c===v.b,m=v.sc,pc=k=>v.st.tot?Math.round(100*v.st.n[k]/v.st.tot):0;
   rendu(`<div class="ligne petit"><span>Question ${v.i+1} / ${v.n}</span><span>${fr(v.pts)} pts</span></div><div class="centre" style="margin:0"><p class="verdict ${j?"ok":"non"}">${j?"Bien joué !":v.c==null?"Pas de réponse":"Raté !"}</p><p class="pts">+${fr(m.gain||0)}</p><p class="petit">${j?(m.bonus?`dont ${m.bonus} de bonus : ${m.serie} bonnes réponses de suite`:"points gagnés"):`La bonne réponse : ${L[v.b]}. ${txt(v.r[v.b])}`}</p></div>
   <div class="duo"><div class="carte"><strong>${m.rg?rang(m.rg):"-"}</strong>sur ${v.st.tot}</div><div class="carte"><strong>${v.st.pc} %</strong>de la classe a trouvé</div></div>
-  <div class="carte"><h2>Réponses de la classe</h2>${v.r.map((r,k)=>`<div class="mini"><span>${L[k]}${k===v.b?" ✓":""}</span><div><i class="k${k}" style="width:${pc(k)}%"></i></div><span>${pc(k)} %</span></div>`).join("")}</div>`)}
- else{rendu(centre(v.rg&&v.rg<=3?"Sur le podium !":"Terminé !",`<p class="pts">${fr(v.pts)} pts</p>`,`<div class="duo"><div class="carte"><strong>${v.rg?rang(v.rg):"-"}</strong>sur ${v.tot}</div><div class="carte"><strong>${v.ok} / ${v.n}</strong>bonnes réponses</div></div>`,"<p>Recopie ce code dans Moodle :</p>",`<input class="code" readonly value="${esc(v.code)}" aria-label="Code à recopier">`));
+  ${equipes()}<div class="carte"><h2>Réponses de la classe</h2>${v.r.map((r,k)=>`<div class="mini"><span>${L[k]}${k===v.b?" ✓":""}</span><div><i class="k${k}" style="width:${pc(k)}%"></i></div><span>${pc(k)} %</span></div>`).join("")}</div>`)}
+ else{rendu(centre(v.rg&&v.rg<=3?"Sur le podium !":"Terminé !",`<p class="pts">${fr(v.pts)} pts</p>`,`<div class="duo"><div class="carte"><strong>${v.rg?rang(v.rg):"-"}</strong>sur ${v.tot}</div><div class="carte"><strong>${v.ok} / ${v.n}</strong>bonnes réponses</div></div>`,equipes(),"<p>Recopie ce code dans Moodle :</p>",`<input class="code" readonly value="${esc(v.code)}" aria-label="Code à recopier">`));
   const c=$("E").querySelector(".code");c.onfocus=()=>c.select()}}
 function tic(){if(!V||V.ph!=="question"||!$("ch"))return;const r=reste();$("ch").style.transform=`scaleX(${Math.max(0,r/V.d)})`;
  if(r<=0&&choix==null&&!$("E").querySelector("[data-k]").disabled)return dessiner();
