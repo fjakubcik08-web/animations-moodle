@@ -108,6 +108,9 @@ h1{font-size:26px;line-height:1.2}h2{font-size:18px}
 .vivants{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}.vivants span{background:var(--jaune);border:2px solid var(--encre);border-radius:9px;padding:1px 9px;font-weight:bold}
 #P .vivants{font-size:clamp(20px,2.3cqw,32px)}#P .bilanko{font-size:clamp(20px,2.2cqw,30px);line-height:1.25;margin-top:12px}
 #P .choixliste .fille{background:#fff;font-weight:normal}
+.el{display:inline-flex}.el .pn{border-radius:11px 0 0 6px}
+#P .choixliste .ml{background:var(--non);color:#fff;border-left:0;border-radius:0 5px 12px 0;padding:0 .4em;min-width:1.5em}#P .choixliste .ml[hidden]{display:none}#P .choixliste .pn.absent{border-radius:11px 5px 12px 6px}
+dialog{border:3px solid var(--encre);border-radius:16px 7px 18px 8px/8px 18px 7px 16px;background:var(--papier);color:var(--encre);padding:24px;max-width:min(620px,92vw);font-size:22px;text-align:center}dialog::backdrop{background:rgba(37,41,46,.55)}dialog h1{font-size:34px;margin-bottom:10px}dialog .btn{font-size:20px;margin:16px 5px 0}dialog .rouge{background:var(--non)}dialog .gris{background:#fff;color:var(--encre)}
 .page{max-width:1800px}
 </style>
 </head>
@@ -185,10 +188,11 @@ const manqueRep=()=>S.noms.some((n,k)=>etat(k)===1&&!horsJeu(k)&&!S.E[k].rep[S.i
 function vue(x){
  if(x.k==null)return S.ph==="fin"?{a:"refus",t:"Ce quiz est terminé."}:{ph:"choix",sid:S.sid,classe:S.classe,noms:S.noms,pris:S.noms.map((n,k)=>S.E[k]&&S.E[k].tok?1:0)};
  const k=x.k,e=S.E[k],q=S.qs[S.i],c=S.sc[k]||{pts:0,ok:0},o={ph:S.ph,i:S.i,n:S.qs.length,nom:S.noms[k],pts:c.pts,rep:0},r=e.rep[S.i];
- if(md()==="mort"&&(S.ph==="question"?horsJeu(k):S.ph==="stats"&&c.el!=null&&c.el!==S.i)){o.el=1;o.ok=c.ok}
+ if(md()==="mort"&&(S.ph==="question"?horsJeu(k):S.ph==="stats"&&c.el!=null&&c.el!==S.i)){o.el=1;o.ok=note(k)}
  if(S.ph==="question"){o.r=q.r.map(()=>"");o.d=q.d;o.c=r?r[0]:null}
  if(S.ph==="stats"){o.q=q.q;o.r=q.r;o.b=q.b;o.c=r?r[0]:null;o.sc=c;o.st={n:S.st.n,tot:S.st.tot,pc:S.st.pc}}
- if(S.ph==="fin"){o.ok=c.ok;o.rg=c.rg||0;o.tot=S.tot;o.code=S.codes[(Number(x.v)||0)%S.codes.length][c.ok]}
+ if(S.ph==="fin"){o.ok=c.ok;o.rg=c.rg||0;o.tot=S.tot;o.note=note(k);o.code=S.codes[(Number(x.v)||0)%S.codes.length][note(k)]}
+ if(mal(k)){o.mal=mal(k);o.malp=MALUS*mal(k)}
  const bd=bandeau(k);if(bd){o.bt=bd[0];o.bc=bd[1]}
  if(parEq()&&(S.ph==="stats"||S.ph==="fin"))o.eqs=scoresEq().map(x=>({q:x.q,nom:x.nom,moy:x.moy}));
  return o}
@@ -235,26 +239,27 @@ function ouvrir(){const z=quiz[qid],l=listes.find(x=>x.nom===classe);
 function lancer(i){if(i!==S.i+1||!S.qs[i])return;
  if(i===0&&md()==="solo"){const c=$("chs")?$("chs").value:"";S.champ=c!==""&&etat(+c)===1?+c:hasard(present())[0]}
  S.i=i;S.ph="question";S.t=Date.now();garder();diffuser();dessiner()}
+function classer(){const T=Object.values(S.sc),vie=c=>md()!=="mort"?0:c.el==null?1e6:c.el;
+ T.sort((a,b)=>vie(b)-vie(a)||b.pts-a.pts);T.forEach((c,j)=>c.rg=j&&T[j-1].pts===c.pts&&vie(T[j-1])===vie(c)?T[j-1].rg:j+1)}
 function resultats(){if(S.ph!=="question")return;
  const q=S.qs[S.i],n=q.r.map(()=>0),T=[];let som=0,nb=0,bons=0,jou=0,vite=null,tv=1e9;
  S.noms.forEach((nom,k)=>{const e=S.E[k];let c=S.sc[k];if(!c&&!(e&&e.tok))return;const neuf=!c;
-  c=S.sc[k]=c||{pts:0,serie:0,ok:0,rg:0};const r=e&&e.rep[S.i];c.av=c.rg;c.gain=0;c.bonus=0;c.juste=!!(r&&r[0]===q.b);if(neuf&&S.i>0&&md()==="mort")c.el=-1;if(c.el!=null){c.serie=0;T.push(c);return}jou++;
+  c=S.sc[k]=c||{pts:-MALUS*mal(k),serie:0,ok:0,rg:0};const r=e&&e.rep[S.i];c.av=c.rg;c.gain=0;c.bonus=0;c.juste=!!(r&&r[0]===q.b);if(neuf&&S.i>0&&md()==="mort")c.el=-1;if(c.el!=null){c.serie=0;T.push(c);return}jou++;
   if(r){n[r[0]]++;som+=r[1];nb++}
   if(r&&r[0]===q.b){bons++;c.serie++;c.ok++;c.bonus=Math.min(300,(c.serie-1)*100);c.gain=Math.round(500+500*(1-r[1]/(q.d*1000)))+c.bonus;c.pts+=c.gain;if(r[1]<tv){tv=r[1];vite=k}}else c.serie=0;
   T.push(c)});
  S.ko=[];S.sauves=false;S.tot0=T.length;
  if(md()==="mort"){const v=vivants(),ko=v.filter(k=>!S.sc[k].juste);if(ko.length<v.length){ko.forEach(k=>S.sc[k].el=S.i);S.ko=ko.map(Number)}else S.sauves=ko.length>0}
- const vie=c=>md()!=="mort"?0:c.el==null?1e6:c.el;
- T.sort((a,b)=>vie(b)-vie(a)||b.pts-a.pts);T.forEach((c,j)=>c.rg=j&&T[j-1].pts===c.pts&&vie(T[j-1])===vie(c)?T[j-1].rg:j+1);
+ classer();
  S.st={n,tot:T.length,sans:jou-nb,pc:jou?Math.round(100*bons/jou):0,moy:nb?som/nb/1000:0,vite};
  S.hist.push(S.st.pc);S.ph="stats";garder();diffuser();dessiner()}
 function terminer(){if(S.ph!=="stats")return;S.ph="fin";S.tot=Object.keys(S.sc).length;
  disque.set("qd_res",{nom:("resultats "+S.quiz+" "+S.classe).replace(/[^\w\- ]+/g,"_")+".csv",t:tableau()});garder();diffuser();dessiner()}
 function fermer(){S=null;garder();if(peer)try{peer.destroy()}catch(e){}peer=null;lignes.clear();alerte("");ecran="accueil";dessiner()}
 function liberer(k){const e=S.E[k];if(!e)return;e.tok="";const g=reg();for(const u in g)if(g[u]===S.noms[k])delete g[u];garderC();garder();lignes.forEach((x,c)=>{if(x.k===k){x.k=null;dire(c,vue(x))}});diffuserChoix();maj()}
-function tableau(){const d=new Date().toLocaleString("fr-FR"),c=x=>{x=String(x);if(/^[=+\-@]/.test(x)&&x!=="-")x="'"+x;return/[;"\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
- const l=[["Date","Quiz","Classe","Prénom","Bonnes réponses","Questions","Points","Rang",...S.hist.map((x,i)=>"Q"+(i+1)),"Mode","Équipe"]];
- S.noms.forEach((n,k)=>{const s=S.sc[k];l.push([d,S.titre,S.classe,n,s?s.ok:"absent",S.i+1,s?s.pts:"",s?s.rg:"",...S.hist.map((x,i)=>{const r=S.E[k]&&S.E[k].rep[i];return r?L[r[0]]+(r[0]===S.qs[i].b?" ok":""):"-"}),MODES[md()][0],!s?"":md()==="mort"?(s.el==null?"en jeu":s.el<0?"en retard":"éliminé Q"+(s.el+1)):eqDe(k)!=null?nomEq(eqDe(k)):""])});
+function tableau(){const d=new Date().toLocaleString("fr-FR"),c=x=>{x=String(x);if(/^[=+\-@]/.test(x)&&!/^-\d*$/.test(x))x="'"+x;return/[;"\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
+ const l=[["Date","Quiz","Classe","Prénom","Bonnes réponses","Questions","Points","Rang",...S.hist.map((x,i)=>"Q"+(i+1)),"Mode","Équipe","Malus","Note Moodle"]];
+ S.noms.forEach((n,k)=>{const s=S.sc[k];l.push([d,S.titre,S.classe,n,s?s.ok:"absent",S.i+1,s?s.pts:"",s?s.rg:"",...S.hist.map((x,i)=>{const r=S.E[k]&&S.E[k].rep[i];return r?L[r[0]]+(r[0]===S.qs[i].b?" ok":""):"-"}),MODES[md()][0],!s?"":md()==="mort"?(s.el==null?"en jeu":s.el<0?"en retard":"éliminé Q"+(s.el+1)):eqDe(k)!=null?nomEq(eqDe(k)):"",mal(k)||"",s?note(k)+"/"+S.qs.length:""])});
  return l.map(x=>x.map(c).join(";")).join("\r\n")}
 function telecharger(){const r=disque.get("qd_res");if(!r)return;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+r.t],{type:"text/csv"}));a.download=r.nom;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 /* ---- listes d'élèves ---- */
@@ -269,23 +274,30 @@ function auto(){if(!S||ecran!=="jeu"||S.ph!=="question")return;const t=(Date.now
  if(t>d+2.5||(t>1&&nbOn()&&!manqueRep()))resultats()}
 function maj(){if(!S||ecran!=="jeu")return;
  if($("nrep")){$("nrep").textContent=nrep();$("non").textContent=Math.max(nbJ(),nrep())}
- if($("noms")){let abs=0,per=0;[...$("noms").children].forEach((b,k)=>{const s=etat(k);if(!s)abs++;if(s===2)per++;b.className=s===1?(eqDe(k)!=null?"q"+coul(eqDe(k)):""):s===2?"perdu":"absent";b.disabled=!s;b.textContent=lib===k&&s?"Libérer "+S.noms[k]+" ?":S.noms[k]});
+ if($("noms")){let abs=0,per=0;$("noms").querySelectorAll(".pn").forEach((b,k)=>{const s=etat(k),m=b.nextSibling;m.hidden=!s;m.textContent=mal(k)?"−"+mal(k):"−";m.setAttribute("aria-label","Malus pour "+S.noms[k]);if(!s)abs++;if(s===2)per++;b.className="pn "+(s===1?(eqDe(k)!=null?"q"+coul(eqDe(k)):""):s===2?"perdu":"absent");b.disabled=!s;b.textContent=lib===k&&s?"Libérer "+S.noms[k]+" ?":S.noms[k]});
   $("nb").textContent=nbOn();$("manque").textContent=(abs?abs+(abs>1?" élèves manquent":" élève manque")+" (en pointillés)":"Tout le monde est là")+(per?", "+per+" hors connexion (en rose)":"")}
  if(S.ph==="salle"&&$("act"))$("act").disabled=nbOn()<(["solo","equipes"].includes(md())?2:1);
  if($("chs")){const p=present(),s=p.join();if($("chs").dataset.s!==s){const a=$("chs").value;$("chs").innerHTML='<option value="">Au hasard</option>'+p.map(k=>`<option value="${k}">${esc(S.noms[k])}</option>`).join("");$("chs").value=p.includes(+a)&&a!==""?a:"";$("chs").dataset.s=s}}}
-const eleves=()=>`<div class="ligne"><div><h1>${esc(S.titre)}</h1><h2>${esc(S.classe)}${md()==="classique"?"":" - "+MODES[md()][0]}</h2><p>Ouvrez le test Moodle, tapez le code, puis cliquez sur votre prénom.</p></div><div class="salle" aria-label="Code de la salle">${S.salle}</div><div style="text-align:center"><p class="gros"><span id="nb">0</span> / ${S.noms.length}</p><p class="petit">connectés</p></div></div><div class="noms choixliste" id="noms">${S.noms.map(()=>"<button></button>").join("")}</div><p class="petit"><span id="manque"></span>. Pour libérer un prénom pris par erreur, clique dessus deux fois.</p>`;
+const eleves=()=>`<div class="ligne"><div><h1>${esc(S.titre)}</h1><h2>${esc(S.classe)}${md()==="classique"?"":" - "+MODES[md()][0]}</h2><p>Ouvrez le test Moodle, tapez le code, puis cliquez sur votre prénom.</p></div><div class="salle" aria-label="Code de la salle">${S.salle}</div><div style="text-align:center"><p class="gros"><span id="nb">0</span> / ${S.noms.length}</p><p class="petit">connectés</p></div></div><div class="noms choixliste" id="noms">${S.noms.map(()=>`<div class="el"><button class="pn"></button><button class="ml"></button></div>`).join("")}</div><p class="petit"><span id="manque"></span>. Prénom pris par erreur : clique dessus deux fois. Bavardage : clique sur le « − » rouge.</p>`;
 function classement(){const T=Object.keys(S.sc).map(k=>({n:S.noms[k],...S.sc[k]})).sort((a,b)=>a.rg-b.rg);return T}
-const barres=(g)=>{const t=scoresEq(),m=Math.max(1,...t.map(x=>x.moy));return`<div class="eqs ${g||""}">${t.map(x=>`<div><span>${esc(x.nom)}</span><u><i class="q${x.q}" style="width:${Math.round(100*x.moy/m)}%"></i></u><b>${fr(x.moy)}</b></div>`).join("")}</div>`};
+const barres=(g)=>{const t=scoresEq(),m=Math.max(1,...t.map(x=>x.moy));return`<div class="eqs ${g||""}">${t.map(x=>`<div><span>${esc(x.nom)}</span><u><i class="q${x.q}" style="width:${Math.max(0,Math.round(100*x.moy/m))}%"></i></u><b>${fr(x.moy)}</b></div>`).join("")}</div>`};
 function droite(){if(parEq()){const m=classement()[0];return`<h2>${md()==="solo"?"Le duel":"Équipes (moyenne)"}</h2>${barres()}${m?`<p class="petit" style="margin-top:12px">Meilleur élève : <b>${esc(m.n)}</b>, ${fr(m.pts)} pts</p>`:""}`}
  const v=vivants(),l=(t,n)=>`<div class="vivants">${t.slice(0,n).map(k=>`<span>${esc(S.noms[k])}</span>`).join("")}${t.length>n?`<b>+ ${t.length-n}</b>`:""}</div>`;
  return`<h2>Encore en jeu : ${v.length}</h2>${l(v,12)}<p class="bilanko">${S.sauves?"Aucun survivant n'a trouvé : <b>ils sont tous sauvés !</b>":S.ko&&S.ko.length?`<b class="non">Éliminés : ${S.ko.length}</b><br>${S.ko.slice(0,8).map(k=>esc(S.noms[k])).join(", ")}${S.ko.length>8?"...":""}`:"Aucun éliminé sur cette question."}</p>`}
 function titreFin(){if(parEq()){const t=scoresEq();if(t.length<2)return"Terminé !";if(t[0].moy===t[1].moy)return"Égalité !";return md()==="solo"?(t[0].e===0?`${esc(t[0].nom)} bat toute la classe !`:`La classe bat ${esc(nomEq(0))} !`):`${esc(t[0].nom)} gagnent !`}
  if(md()==="mort"){const v=vivants();return v.length===1?`Dernier debout : ${esc(S.noms[v[0]])} !`:`${v.length} survivants !`}return"Podium"}
+const MALUS=500,mal=k=>(S.mal&&S.mal[k])||0;
+function mettreMalus(k,n){const a=mal(k),b=Math.max(0,a+n);if(a===b)return;(S.mal=S.mal||{})[k]=b;if(S.sc[k]){S.sc[k].pts-=(b-a)*MALUS;classer()}garder();diffuser();dessiner()}
+function demanderMalus(k){const sid=S.sid,n=mal(k),d=document.createElement("dialog");
+ d.innerHTML=`<h1>Malus pour ${esc(S.noms[k])} ?</h1><p>Il perd ${MALUS} points dans le jeu et <b>1 bonne réponse sur sa note Moodle</b>.</p>${n?`<p><b>Déjà ${n} malus.</b></p>`:""}<button class="btn gris" data-r="0">Annuler</button>${n?'<button class="btn gris" data-r="-1">Retirer un malus</button>':""}<button class="btn rouge" data-r="1">Oui, malus</button>`;
+ d.addEventListener("close",()=>d.remove());d.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const r=+b.dataset.r;d.close();if(r&&S&&S.sid===sid&&S.ph!=="fin")mettreMalus(k,r)});
+ document.body.append(d);d.showModal();d.querySelector("[data-r]").focus()}
+const note=k=>Math.max(0,(S.sc[k]?S.sc[k].ok:0)-mal(k));
 const seul=()=>md()==="mort"&&vivants().length===1&&S.tot0>1;
 const info=()=>md()==="mort"?`Mort subite${S.i>0?", encore en jeu : "+vivants().length:""}`:md()==="solo"?`${esc(S.noms[S.champ])} contre la classe`:md()==="classique"?"":MODES[md()][0];
 const clic=(i,f)=>{if($(i))$(i).onclick=f};
 function dessiner(){const v=S&&ecran==="jeu"?S:{ph:ecran};document.title=(v.titre||(quiz[qid]&&quiz[qid].titre)||"Quiz")+" - PROF";let h,q=v.qs&&v.qs[v.i];const pied=(g,b)=>`<div class="ligne bas"><span>${g}</span><span>${b}</span></div>`;
- const tog=`<button class="lien" id="tog">${panneau?"Masquer les élèves":"Voir les élèves"}</button>`;
+ const tog=`<button class="lien" id="tog">${panneau?"Masquer les élèves":"Élèves et malus"}</button>`;
  if(v.ph==="accueil"){const z=quiz[qid],ks=Object.keys(quiz);h=`<div class="centre">${S?`<div class="carte"><p>Une partie est en cours : ${esc(S.titre)} (${esc(S.classe)}).</p>${btn("Reprendre","rep")}</div>`:""}
   <h2>Quel quiz ?</h2><div class="noms choixq">${ks.map((k,j)=>`<button class="cls" data-q="${j}" aria-pressed="${k===qid}">${esc(quiz[k].titre)}<small>${quiz[k].qs.length} questions</small></button>`).join("")||"<p>Aucun quiz ici. Clique sur « Ajouter un quiz ».</p>"}</div>
   <h2>Quelle classe ?</h2><div class="noms choixq">${listes.map((l,j)=>`<button class="cls" data-c="${j}" aria-pressed="${l.nom===classe}">${esc(l.nom)}<small>${l.noms.length} élèves</small></button>`).join("")||"<p>Aucune liste. Clique sur « Mes listes d'élèves ».</p>"}</div>
@@ -323,7 +335,7 @@ function dessiner(){const v=S&&ecran==="jeu"?S:{ph:ecran};document.title=(v.titr
  if(v.ph==="question")clic("act",resultats);
  if(v.ph==="stats"){clic("act",()=>v.i<v.qs.length-1&&!seul()?lancer(v.i+1):terminer());clic("suite",()=>lancer(v.i+1))}
  if(v.ph==="fin")clic("act",fermer);
- if($("noms"))[...$("noms").children].forEach((b,k)=>b.onclick=()=>{if(lib===k){lib=-1;liberer(k)}else{lib=k;maj()}});
+ if($("noms"))$("noms").querySelectorAll(".pn").forEach((b,k)=>{b.nextSibling.onclick=()=>demanderMalus(k);b.onclick=()=>{if(lib===k){lib=-1;liberer(k)}else{lib=k;maj()}}});
  maj()}
 window.addEventListener("beforeunload",e=>{if(S&&ecran==="jeu"&&S.ph!=="fin")e.preventDefault()});
 dessiner();setInterval(auto,100);
