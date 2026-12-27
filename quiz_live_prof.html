@@ -130,9 +130,11 @@ const alerte=t=>{$("al").hidden=!t;if(t)$("al").textContent=t};
 const disque=coffre(()=>localStorage);
 let S=disque.get("qd_partie"),quiz=disque.get("qd_quiz")||{},listes=disque.get("qd_listes")||[],ecran="accueil",qid="",classe="",panneau=false,lib=-1,peer=null,comptes=disque.get("qd_comptes")||{};
 const J0=decode(location.hash.replace(/^#p=/,""));
+if(J0&&Array.isArray(J0.cl)){for(const l of J0.cl){const k=listes.findIndex(x=>x.nom===l.nom);if(k<0)listes.push(l);else listes[k]=l}disque.set("qd_listes",listes)}
+const cl0=J0&&J0.cl&&J0.cl[0]?J0.cl[0].nom:"";if(J0)delete J0.cl;
 if(J0&&J0.quiz){quiz[J0.quiz]=J0;disque.set("qd_quiz",quiz);qid=J0.quiz}
 if(!quiz[qid])qid=Object.keys(quiz)[0]||"";
-classe=listes[0]?listes[0].nom:"";
+classe=cl0||(listes[0]?listes[0].nom:"");
 const btn=(t,id="act")=>`<button class="btn" id="${id}">${t}</button>`;
 /* ---- partie "serveur" : tout se passe dans ce navigateur ---- */
 const lignes=new Map();
