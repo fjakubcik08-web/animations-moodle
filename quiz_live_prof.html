@@ -98,6 +98,16 @@ h1{font-size:26px;line-height:1.2}h2{font-size:18px}
 #E .tableau{font-size:clamp(26px,5cqw,36px);margin:2px 0}#E .saisie{font-size:38px}
 .choixq{justify-content:center}a.lien{display:inline-block}
 .saisie{width:100%;max-width:300px;text-align:center;text-transform:none;font-size:30px;font-weight:bold;letter-spacing:4px;padding:8px;border:3px solid var(--encre);border-radius:8px;background:#fff}
+.q0{background:var(--c0)}.q1{background:var(--c1)}.q2{background:var(--c2)}.q3{background:var(--c3)}.q4{background:#b03a76}.q5{background:#806200}.qr{background:var(--non)}
+.q0,.q1,.q2,.q3,.q4,.q5,.qr{color:#fff}
+.choixliste .q0{background:var(--c0);color:#fff}.choixliste .q1{background:var(--c1);color:#fff}.choixliste .q2{background:var(--c2);color:#fff}.choixliste .q3{background:var(--c3);color:#fff}.choixliste .q4{background:#b03a76;color:#fff}.choixliste .q5{background:#806200;color:#fff}
+.bande{border:2px solid var(--encre);border-radius:11px 5px 12px 6px/6px 12px 5px 11px;text-align:center;font-weight:bold;font-size:clamp(22px,4.6cqw,30px);line-height:1.2;padding:5px 10px}
+.eqs{display:grid;gap:10px;margin-top:8px}.eqs>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) auto;gap:10px;align-items:center}
+.eqs span{overflow-wrap:anywhere;font-weight:bold;line-height:1.1}.eqs u{display:block;text-decoration:none;height:1.1em;border:2px solid var(--encre);border-radius:8px;overflow:hidden;background:#fff}.eqs u i{display:block;height:100%}
+#P .eqs{font-size:clamp(22px,2.5cqw,36px)}#P .eqs.grand{font-size:clamp(28px,3.8cqw,56px);gap:16px}#P select{font:inherit;font-weight:bold;padding:6px 10px;border:2px solid var(--encre);border-radius:8px;background:#fff;max-width:100%}
+.vivants{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}.vivants span{background:var(--jaune);border:2px solid var(--encre);border-radius:9px;padding:1px 9px;font-weight:bold}
+#P .vivants{font-size:clamp(20px,2.3cqw,32px)}#P .bilanko{font-size:clamp(20px,2.2cqw,30px);line-height:1.25;margin-top:12px}
+#P .choixliste .fille{background:#fff;font-weight:normal}
 .page{max-width:1800px}
 </style>
 </head>
@@ -135,24 +145,52 @@ const cl0=J0&&J0.cl&&J0.cl[0]?J0.cl[0].nom:"";if(J0)delete J0.cl;
 if(J0&&J0.quiz){quiz[J0.quiz]=J0;disque.set("qd_quiz",quiz);qid=J0.quiz}
 if(!quiz[qid])qid=Object.keys(quiz)[0]||"";
 classe=cl0||(listes[0]?listes[0].nom:"");
+/* ---- modes de jeu ---- */
+const MODES={classique:["Classique","chacun pour soi"],gf:["Garçons contre filles","moyenne par équipe"],solo:["1 contre tous","un élève contre la classe"],equipes:["Duels de groupes","équipes tirées au sort"],mort:["Mort subite","une erreur et c'est fini"]};
+const EQN=["Les Bleus","Les Orange","Les Verts","Les Violets","Les Roses","Les Dorés"];
+let mode=disque.get("qd_mode"),nbEq=disque.get("qd_nbeq")||4,gf=disque.get("qd_gf")||{};if(!MODES[mode])mode="classique";
+const md=()=>S.mode||"classique",parEq=()=>["gf","solo","equipes"].includes(md());
+const present=()=>S.noms.map((n,k)=>k).filter(k=>etat(k)===1);
+const hasard=t=>{t=t.slice();for(let i=t.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[t[i],t[j]]=[t[j],t[i]]}return t};
+function eqDe(k){if(md()==="gf")return S.gars.includes(S.noms[k])?0:1;if(md()==="solo")return S.champ==null?null:k===S.champ?0:1;if(md()==="equipes"&&S.eq&&S.eq[k]!=null)return S.eq[k];return null}
+const coul=e=>md()==="gf"?[2,3][e]:md()==="solo"?[1,0][e]:e;
+const nomEq=e=>md()==="gf"?["Les garçons","Les filles"][e]:md()==="solo"?[S.noms[S.champ],"La classe"][e]:EQN[e];
+function scoresEq(){const g={};for(const k in S.sc){const e=eqDe(+k);if(e==null)continue;(g[e]=g[e]||[]).push(S.sc[k].pts)}
+ return Object.keys(g).map(e=>({e:+e,q:coul(+e),nom:nomEq(+e),n:g[e].length,moy:Math.round(g[e].reduce((a,b)=>a+b,0)/g[e].length)})).sort((a,b)=>b.moy-a.moy)}
+const horsJeu=k=>md()==="mort"&&(S.sc[k]?S.sc[k].el!=null:S.i>0);
+const vivants=()=>Object.keys(S.sc).filter(k=>S.sc[k].el==null);
+function rejoindre(k){if(md()!=="equipes"||!S.eq||S.eq[k]!=null)return;const n=Array(S.nbEq).fill(0);for(const j in S.eq)n[S.eq[j]]++;S.eq[k]=n.indexOf(Math.min(...n))}
+function tirer(){const p=hasard(present());if(p.length<2)return;S.nbEq=Math.min(nbEq,p.length);S.eq={};p.forEach((k,j)=>S.eq[k]=j%S.nbEq);garder();diffuser();dessiner()}
+function bandeau(k){const m=md(),c=S.sc[k],e=eqDe(k);
+ if(m==="mort"){if(S.ph==="salle")return["Mort subite : une erreur et tu es éliminé !","qr"];
+  if(c&&c.el!=null)return[S.ph==="stats"&&c.el===S.i?"Tu es éliminé !":c.el<0?"Trop tard, la partie a déjà commencé":"Éliminé","qr"];
+  if(!c&&S.i>0)return["Trop tard, la partie a déjà commencé","qr"];
+  return[S.ph==="fin"?(vivants().length===1?"Tu es le dernier debout !":"Tu as survécu !"):S.ph==="stats"&&S.sauves?"Tous les survivants se sont trompés : sauvé !":"Tu es toujours en jeu !","q2"]}
+ if(e==null)return null;
+ if(m==="solo")return[e===0?"Tu es seul contre tous !":"La classe contre "+S.noms[S.champ],"q"+coul(e)];
+ return["Ton équipe : "+nomEq(e),"q"+coul(e)]}
 const btn=(t,id="act")=>`<button class="btn" id="${id}">${t}</button>`;
 /* ---- partie "serveur" : tout se passe dans ce navigateur ---- */
 const lignes=new Map();
 const reg=()=>comptes[S.classe]||(comptes[S.classe]={});
 const garderC=()=>disque.set("qd_comptes",comptes);
-function asseoir(c,x,k){const e=S.E[k]||(S.E[k]={rep:{}});e.tok=alea(16);x.k=k;garder();dire(c,{a:"toi",sid:S.sid,k,tok:e.tok})}
+function asseoir(c,x,k){const e=S.E[k]||(S.E[k]={rep:{}});e.tok=alea(16);x.k=k;rejoindre(k);garder();dire(c,{a:"toi",sid:S.sid,k,tok:e.tok})}
 const garder=()=>disque.set("qd_partie",S);
 const direct=k=>{for(const x of lignes.values())if(x.k===k&&Date.now()-x.vu<20000)return true;return false};
 const etat=k=>S.E[k]&&S.E[k].tok?(direct(k)?1:2):0;
 const nbOn=()=>S.noms.filter((n,k)=>etat(k)===1).length;
 const nrep=()=>S.noms.filter((n,k)=>S.E[k]&&S.E[k].tok&&S.E[k].rep[S.i]).length;
-const manqueRep=()=>S.noms.some((n,k)=>etat(k)===1&&!S.E[k].rep[S.i]);
+const nbJ=()=>S.noms.filter((n,k)=>etat(k)===1&&!horsJeu(k)).length;
+const manqueRep=()=>S.noms.some((n,k)=>etat(k)===1&&!horsJeu(k)&&!S.E[k].rep[S.i]);
 function vue(x){
  if(x.k==null)return S.ph==="fin"?{a:"refus",t:"Ce quiz est terminé."}:{ph:"choix",sid:S.sid,classe:S.classe,noms:S.noms,pris:S.noms.map((n,k)=>S.E[k]&&S.E[k].tok?1:0)};
  const k=x.k,e=S.E[k],q=S.qs[S.i],c=S.sc[k]||{pts:0,ok:0},o={ph:S.ph,i:S.i,n:S.qs.length,nom:S.noms[k],pts:c.pts,rep:0},r=e.rep[S.i];
+ if(md()==="mort"&&(S.ph==="question"?horsJeu(k):S.ph==="stats"&&c.el!=null&&c.el!==S.i)){o.el=1;o.ok=c.ok}
  if(S.ph==="question"){o.r=q.r.map(()=>"");o.d=q.d;o.c=r?r[0]:null}
  if(S.ph==="stats"){o.q=q.q;o.r=q.r;o.b=q.b;o.c=r?r[0]:null;o.sc=c;o.st={n:S.st.n,tot:S.st.tot,pc:S.st.pc}}
  if(S.ph==="fin"){o.ok=c.ok;o.rg=c.rg||0;o.tot=S.tot;o.code=S.codes[(Number(x.v)||0)%S.codes.length][c.ok]}
+ const bd=bandeau(k);if(bd){o.bt=bd[0];o.bc=bd[1]}
+ if(parEq()&&(S.ph==="stats"||S.ph==="fin"))o.eqs=scoresEq().map(x=>({q:x.q,nom:x.nom,moy:x.moy}));
  return o}
 const dire=(c,o)=>{try{if(c.open)c.send(o)}catch(e){}};
 const diffuser=()=>lignes.forEach((x,c)=>{if(x.ok)dire(c,vue(x))});
@@ -176,7 +214,7 @@ function recu(c,x,d){
   asseoir(c,x,d.k);dire(c,vue(x));diffuserChoix();return maj()}
  if(d.a==="repondre"&&x.k!=null){const e=S.E[x.k];
   if(e.rep[d.i])return dire(c,{a:"recu",i:d.i,ok:true});
-  if(S.ph!=="question"||S.i!==d.i||!Number.isInteger(d.c)||!S.qs[S.i].r[d.c])return dire(c,{a:"recu",i:d.i,ok:false});
+  if(S.ph!=="question"||S.i!==d.i||horsJeu(x.k)||!Number.isInteger(d.c)||!S.qs[S.i].r[d.c])return dire(c,{a:"recu",i:d.i,ok:false});
   e.rep[d.i]=[d.c,Math.max(0,Math.min(S.qs[S.i].d*1000,Number(d.ms)||0))];garder();dire(c,{a:"recu",i:d.i,ok:true});maj()}}
 function brancher(neuf){
  if(peer)try{peer.destroy()}catch(e){}
@@ -192,26 +230,31 @@ function brancher(neuf){
   if(p.destroyed||["unavailable-id","server-error","socket-error","socket-closed","network"].includes(e.type))setTimeout(()=>{if(p===peer&&!p.open)brancher(false)},3000)})}
 setInterval(()=>{lignes.forEach((x,c)=>{if(Date.now()-x.vu>25000){lignes.delete(c);try{c.close()}catch(e){}}});if(S&&ecran==="jeu")maj()},3000);
 function ouvrir(){const z=quiz[qid],l=listes.find(x=>x.nom===classe);
- S={sid:alea(8),salle:alea(6),quiz:z.quiz,titre:z.titre,qs:z.qs,codes:z.codes,classe,noms:l.noms.slice(),ph:"salle",i:-1,sc:{},E:{},hist:[],tot:0};
+ S={sid:alea(8),salle:alea(6),quiz:z.quiz,titre:z.titre,qs:z.qs,codes:z.codes,classe,noms:l.noms.slice(),ph:"salle",i:-1,sc:{},E:{},hist:[],tot:0,mode,gars:(gf[classe]||[]).slice(),champ:null,eq:null};
  garder();ecran="jeu";panneau=false;brancher(true);dessiner()}
-function lancer(i){if(i!==S.i+1||!S.qs[i])return;S.i=i;S.ph="question";S.t=Date.now();garder();diffuser();dessiner()}
+function lancer(i){if(i!==S.i+1||!S.qs[i])return;
+ if(i===0&&md()==="solo"){const c=$("chs")?$("chs").value:"";S.champ=c!==""&&etat(+c)===1?+c:hasard(present())[0]}
+ S.i=i;S.ph="question";S.t=Date.now();garder();diffuser();dessiner()}
 function resultats(){if(S.ph!=="question")return;
- const q=S.qs[S.i],n=q.r.map(()=>0),T=[];let som=0,nb=0,bons=0,vite=null,tv=1e9;
- S.noms.forEach((nom,k)=>{const e=S.E[k];let c=S.sc[k];if(!c&&!(e&&e.tok))return;
-  c=S.sc[k]=c||{pts:0,serie:0,ok:0,rg:0};const r=e&&e.rep[S.i];c.av=c.rg;c.gain=0;c.bonus=0;
+ const q=S.qs[S.i],n=q.r.map(()=>0),T=[];let som=0,nb=0,bons=0,jou=0,vite=null,tv=1e9;
+ S.noms.forEach((nom,k)=>{const e=S.E[k];let c=S.sc[k];if(!c&&!(e&&e.tok))return;const neuf=!c;
+  c=S.sc[k]=c||{pts:0,serie:0,ok:0,rg:0};const r=e&&e.rep[S.i];c.av=c.rg;c.gain=0;c.bonus=0;c.juste=!!(r&&r[0]===q.b);if(neuf&&S.i>0&&md()==="mort")c.el=-1;if(c.el!=null){c.serie=0;T.push(c);return}jou++;
   if(r){n[r[0]]++;som+=r[1];nb++}
   if(r&&r[0]===q.b){bons++;c.serie++;c.ok++;c.bonus=Math.min(300,(c.serie-1)*100);c.gain=Math.round(500+500*(1-r[1]/(q.d*1000)))+c.bonus;c.pts+=c.gain;if(r[1]<tv){tv=r[1];vite=k}}else c.serie=0;
   T.push(c)});
- T.sort((a,b)=>b.pts-a.pts);T.forEach((c,j)=>c.rg=j&&T[j-1].pts===c.pts?T[j-1].rg:j+1);
- S.st={n,tot:T.length,sans:T.length-nb,pc:T.length?Math.round(100*bons/T.length):0,moy:nb?som/nb/1000:0,vite};
+ S.ko=[];S.sauves=false;S.tot0=T.length;
+ if(md()==="mort"){const v=vivants(),ko=v.filter(k=>!S.sc[k].juste);if(ko.length<v.length){ko.forEach(k=>S.sc[k].el=S.i);S.ko=ko.map(Number)}else S.sauves=ko.length>0}
+ const vie=c=>md()!=="mort"?0:c.el==null?1e6:c.el;
+ T.sort((a,b)=>vie(b)-vie(a)||b.pts-a.pts);T.forEach((c,j)=>c.rg=j&&T[j-1].pts===c.pts&&vie(T[j-1])===vie(c)?T[j-1].rg:j+1);
+ S.st={n,tot:T.length,sans:jou-nb,pc:jou?Math.round(100*bons/jou):0,moy:nb?som/nb/1000:0,vite};
  S.hist.push(S.st.pc);S.ph="stats";garder();diffuser();dessiner()}
 function terminer(){if(S.ph!=="stats")return;S.ph="fin";S.tot=Object.keys(S.sc).length;
  disque.set("qd_res",{nom:("resultats "+S.quiz+" "+S.classe).replace(/[^\w\- ]+/g,"_")+".csv",t:tableau()});garder();diffuser();dessiner()}
 function fermer(){S=null;garder();if(peer)try{peer.destroy()}catch(e){}peer=null;lignes.clear();alerte("");ecran="accueil";dessiner()}
 function liberer(k){const e=S.E[k];if(!e)return;e.tok="";const g=reg();for(const u in g)if(g[u]===S.noms[k])delete g[u];garderC();garder();lignes.forEach((x,c)=>{if(x.k===k){x.k=null;dire(c,vue(x))}});diffuserChoix();maj()}
 function tableau(){const d=new Date().toLocaleString("fr-FR"),c=x=>{x=String(x);if(/^[=+\-@]/.test(x)&&x!=="-")x="'"+x;return/[;"\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
- const l=[["Date","Quiz","Classe","Prénom","Bonnes réponses","Questions","Points","Rang",...S.hist.map((x,i)=>"Q"+(i+1))]];
- S.noms.forEach((n,k)=>{const s=S.sc[k];l.push([d,S.titre,S.classe,n,s?s.ok:"absent",S.i+1,s?s.pts:"",s?s.rg:"",...S.hist.map((x,i)=>{const r=S.E[k]&&S.E[k].rep[i];return r?L[r[0]]+(r[0]===S.qs[i].b?" ok":""):"-"})])});
+ const l=[["Date","Quiz","Classe","Prénom","Bonnes réponses","Questions","Points","Rang",...S.hist.map((x,i)=>"Q"+(i+1)),"Mode","Équipe"]];
+ S.noms.forEach((n,k)=>{const s=S.sc[k];l.push([d,S.titre,S.classe,n,s?s.ok:"absent",S.i+1,s?s.pts:"",s?s.rg:"",...S.hist.map((x,i)=>{const r=S.E[k]&&S.E[k].rep[i];return r?L[r[0]]+(r[0]===S.qs[i].b?" ok":""):"-"}),MODES[md()][0],!s?"":md()==="mort"?(s.el==null?"en jeu":s.el<0?"en retard":"éliminé Q"+(s.el+1)):eqDe(k)!=null?nomEq(eqDe(k)):""])});
  return l.map(x=>x.map(c).join(";")).join("\r\n")}
 function telecharger(){const r=disque.get("qd_res");if(!r)return;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+r.t],{type:"text/csv"}));a.download=r.nom;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 /* ---- listes d'élèves ---- */
@@ -225,28 +268,40 @@ function auto(){if(!S||ecran!=="jeu"||S.ph!=="question")return;const t=(Date.now
  if(t>d&&$("sec"))$("sec").textContent="dernières réponses...";
  if(t>d+2.5||(t>1&&nbOn()&&!manqueRep()))resultats()}
 function maj(){if(!S||ecran!=="jeu")return;
- if($("nrep")){$("nrep").textContent=nrep();$("non").textContent=Math.max(nbOn(),nrep())}
- if($("noms")){let abs=0,per=0;[...$("noms").children].forEach((b,k)=>{const s=etat(k);if(!s)abs++;if(s===2)per++;b.className=s===1?"":s===2?"perdu":"absent";b.disabled=!s;b.textContent=lib===k&&s?"Libérer "+S.noms[k]+" ?":S.noms[k]});
+ if($("nrep")){$("nrep").textContent=nrep();$("non").textContent=Math.max(nbJ(),nrep())}
+ if($("noms")){let abs=0,per=0;[...$("noms").children].forEach((b,k)=>{const s=etat(k);if(!s)abs++;if(s===2)per++;b.className=s===1?(eqDe(k)!=null?"q"+coul(eqDe(k)):""):s===2?"perdu":"absent";b.disabled=!s;b.textContent=lib===k&&s?"Libérer "+S.noms[k]+" ?":S.noms[k]});
   $("nb").textContent=nbOn();$("manque").textContent=(abs?abs+(abs>1?" élèves manquent":" élève manque")+" (en pointillés)":"Tout le monde est là")+(per?", "+per+" hors connexion (en rose)":"")}
- if(S.ph==="salle"&&$("act"))$("act").disabled=!nbOn()}
-const eleves=()=>`<div class="ligne"><div><h1>${esc(S.titre)}</h1><h2>${esc(S.classe)}</h2><p>Ouvrez le test Moodle, tapez le code, puis cliquez sur votre prénom.</p></div><div class="salle" aria-label="Code de la salle">${S.salle}</div><div style="text-align:center"><p class="gros"><span id="nb">0</span> / ${S.noms.length}</p><p class="petit">connectés</p></div></div><div class="noms choixliste" id="noms">${S.noms.map(()=>"<button></button>").join("")}</div><p class="petit"><span id="manque"></span>. Pour libérer un prénom pris par erreur, clique dessus deux fois.</p>`;
+ if(S.ph==="salle"&&$("act"))$("act").disabled=nbOn()<(["solo","equipes"].includes(md())?2:1);
+ if($("chs")){const p=present(),s=p.join();if($("chs").dataset.s!==s){const a=$("chs").value;$("chs").innerHTML='<option value="">Au hasard</option>'+p.map(k=>`<option value="${k}">${esc(S.noms[k])}</option>`).join("");$("chs").value=p.includes(+a)&&a!==""?a:"";$("chs").dataset.s=s}}}
+const eleves=()=>`<div class="ligne"><div><h1>${esc(S.titre)}</h1><h2>${esc(S.classe)}${md()==="classique"?"":" - "+MODES[md()][0]}</h2><p>Ouvrez le test Moodle, tapez le code, puis cliquez sur votre prénom.</p></div><div class="salle" aria-label="Code de la salle">${S.salle}</div><div style="text-align:center"><p class="gros"><span id="nb">0</span> / ${S.noms.length}</p><p class="petit">connectés</p></div></div><div class="noms choixliste" id="noms">${S.noms.map(()=>"<button></button>").join("")}</div><p class="petit"><span id="manque"></span>. Pour libérer un prénom pris par erreur, clique dessus deux fois.</p>`;
 function classement(){const T=Object.keys(S.sc).map(k=>({n:S.noms[k],...S.sc[k]})).sort((a,b)=>a.rg-b.rg);return T}
+const barres=(g)=>{const t=scoresEq(),m=Math.max(1,...t.map(x=>x.moy));return`<div class="eqs ${g||""}">${t.map(x=>`<div><span>${esc(x.nom)}</span><u><i class="q${x.q}" style="width:${Math.round(100*x.moy/m)}%"></i></u><b>${fr(x.moy)}</b></div>`).join("")}</div>`};
+function droite(){if(parEq()){const m=classement()[0];return`<h2>${md()==="solo"?"Le duel":"Équipes (moyenne)"}</h2>${barres()}${m?`<p class="petit" style="margin-top:12px">Meilleur élève : <b>${esc(m.n)}</b>, ${fr(m.pts)} pts</p>`:""}`}
+ const v=vivants(),l=(t,n)=>`<div class="vivants">${t.slice(0,n).map(k=>`<span>${esc(S.noms[k])}</span>`).join("")}${t.length>n?`<b>+ ${t.length-n}</b>`:""}</div>`;
+ return`<h2>Encore en jeu : ${v.length}</h2>${l(v,12)}<p class="bilanko">${S.sauves?"Aucun survivant n'a trouvé : <b>ils sont tous sauvés !</b>":S.ko&&S.ko.length?`<b class="non">Éliminés : ${S.ko.length}</b><br>${S.ko.slice(0,8).map(k=>esc(S.noms[k])).join(", ")}${S.ko.length>8?"...":""}`:"Aucun éliminé sur cette question."}</p>`}
+function titreFin(){if(parEq()){const t=scoresEq();if(t.length<2)return"Terminé !";if(t[0].moy===t[1].moy)return"Égalité !";return md()==="solo"?(t[0].e===0?`${esc(t[0].nom)} bat toute la classe !`:`La classe bat ${esc(nomEq(0))} !`):`${esc(t[0].nom)} gagnent !`}
+ if(md()==="mort"){const v=vivants();return v.length===1?`Dernier debout : ${esc(S.noms[v[0]])} !`:`${v.length} survivants !`}return"Podium"}
+const seul=()=>md()==="mort"&&vivants().length===1&&S.tot0>1;
+const info=()=>md()==="mort"?`Mort subite${S.i>0?", encore en jeu : "+vivants().length:""}`:md()==="solo"?`${esc(S.noms[S.champ])} contre la classe`:md()==="classique"?"":MODES[md()][0];
 const clic=(i,f)=>{if($(i))$(i).onclick=f};
 function dessiner(){const v=S&&ecran==="jeu"?S:{ph:ecran};document.title=(v.titre||(quiz[qid]&&quiz[qid].titre)||"Quiz")+" - PROF";let h,q=v.qs&&v.qs[v.i];const pied=(g,b)=>`<div class="ligne bas"><span>${g}</span><span>${b}</span></div>`;
  const tog=`<button class="lien" id="tog">${panneau?"Masquer les élèves":"Voir les élèves"}</button>`;
  if(v.ph==="accueil"){const z=quiz[qid],ks=Object.keys(quiz);h=`<div class="centre">${S?`<div class="carte"><p>Une partie est en cours : ${esc(S.titre)} (${esc(S.classe)}).</p>${btn("Reprendre","rep")}</div>`:""}
   <h2>Quel quiz ?</h2><div class="noms choixq">${ks.map((k,j)=>`<button class="cls" data-q="${j}" aria-pressed="${k===qid}">${esc(quiz[k].titre)}<small>${quiz[k].qs.length} questions</small></button>`).join("")||"<p>Aucun quiz ici. Clique sur « Ajouter un quiz ».</p>"}</div>
   <h2>Quelle classe ?</h2><div class="noms choixq">${listes.map((l,j)=>`<button class="cls" data-c="${j}" aria-pressed="${l.nom===classe}">${esc(l.nom)}<small>${l.noms.length} élèves</small></button>`).join("")||"<p>Aucune liste. Clique sur « Mes listes d'élèves ».</p>"}</div>
-  ${z&&classe?btn("Ouvrir pour "+esc(classe)):""}<p><button class="lien" id="ml">Mes listes d'élèves</button><button class="lien" id="aq">Ajouter un quiz</button>${disque.get("qd_res")?'<button class="lien" id="csv">Derniers résultats</button>':""}</p></div>`}
- else if(v.ph==="listes")h=`<h1>Mes listes d'élèves</h1><p>Une colonne par classe : le nom de la classe en haut, un prénom par ligne. Copie tes colonnes dans un tableur et colle-les ici.</p><textarea class="zone" id="zl" spellcheck="false" aria-label="Listes d'élèves">${esc(ecrireListes())}</textarea><p class="petit" id="ap" role="status"></p><p class="petit">Les listes restent dans ce navigateur, sur ce PC. Rien n'est envoyé sur Internet, sauf les prénoms de la classe aux élèves qui rejoignent un quiz.</p>${pied('<button class="lien" id="ret">Retour</button>',btn("Enregistrer"))}`;
+  <h2>Quel mode ?</h2><div class="noms choixq">${Object.keys(MODES).map(m=>`<button class="cls" data-m="${m}" aria-pressed="${m===mode}">${MODES[m][0]}<small>${MODES[m][1]}</small></button>`).join("")}</div>
+  ${mode==="equipes"?`<div class="ligne" style="justify-content:center"><span>Combien d'équipes ?</span>${[2,3,4,5,6].map(n=>`<button class="cls" data-n="${n}" aria-pressed="${n===nbEq}">${n}</button>`).join("")}</div>`:""}${mode==="solo"?"<p>Tu choisiras l'élève quand la classe sera connectée.</p>":""}${mode==="mort"?"<p>Un élève éliminé ne répond plus : sa note Moodle s'arrête là.</p>":""}
+  ${z&&classe?btn(mode==="gf"&&!gf[classe]?"Dire qui est garçon ou fille":"Ouvrir pour "+esc(classe)):""}${mode==="gf"&&gf[classe]?'<button class="lien" id="regf">Modifier garçons / filles</button>':""}<p><button class="lien" id="ml">Mes listes d'élèves</button><button class="lien" id="aq">Ajouter un quiz</button>${disque.get("qd_res")?'<button class="lien" id="csv">Derniers résultats</button>':""}</p></div>`}
+ else if(v.ph==="gf")h=`<h1>${esc(classe)} : qui sont les garçons ?</h1><p>Clique sur tous les garçons. Les autres prénoms sont comptés comme filles. À faire une seule fois.</p><div class="noms choixliste" id="lgf"></div><p><b><span id="ng"></span></b></p>${pied('<button class="lien" id="ret">Retour</button>',btn("Enregistrer"))}`;
+ else if(v.ph==="listes")h=`<h1>Mes listes d'élèves</h1><p>Une colonne par classe : le nom de la classe en haut, un prénom par ligne. Copie tes colonnes dans un tableur et colle-les ici.</p><textarea class="zone" id="zl" spellcheck="false" aria-label="Listes d'élèves">${esc(ecrireListes())}</textarea><p class="petit" id="ap" role="status"></p><p class="petit">Les listes restent dans ce navigateur, sur ce PC. Rien n'est envoyé sur Internet, sauf les prénoms de la classe aux élèves qui rejoignent un quiz.</p>${pied('<button class="lien" id="ret">Retour</button><button class="lien" id="oub">Oublier les comptes Moodle</button>',btn("Enregistrer"))}`;
  else if(v.ph==="ajout")h=`<h1>Ajouter un quiz</h1><p>Colle ici le lien prof donné par ton générateur Python :</p><textarea class="zone" id="zq" style="min-height:120px;white-space:pre-wrap;word-break:break-all" spellcheck="false" aria-label="Lien prof"></textarea><p class="non" id="ap" role="alert"></p>${pied('<button class="lien" id="ret">Retour</button>',btn("Ajouter"))}`;
- else if(v.ph==="salle")h=eleves()+pied('<button class="lien" id="annul">Annuler</button>',btn("Lancer la question 1"));
- else if(v.ph==="question"){h=`<div class="ligne petit"><span>Question ${v.i+1} / ${v.qs.length}</span><span>${esc(v.classe)}, code <b>${v.salle}</b></span></div><div class="carte enonce">${txt(q.q)}</div><div class="attente"><div><p class="gros" id="reste">${q.d}</p><p class="petit" id="sec">secondes</p></div><div><p class="gros"><span id="nrep">0</span> / <span id="non">0</span></p><p class="petit">ont répondu</p></div></div><div class="chrono"><i></i></div><div class="grille">${q.r.map((r,k)=>`<div class="choix k${k}"><b>${L[k]}</b><span>${txt(r)}</span></div>`).join("")}</div>${panneau?`<div class="carte">${eleves()}</div>`:""}${pied(tog,btn("Arrêter et voir les résultats"))}`;}
- else if(v.ph==="stats"){const s=v.st,M=Math.max(...s.n,1),der=v.i===v.qs.length-1;h=`<div class="ligne petit"><span>Question ${v.i+1} / ${v.qs.length}, résultats</span><span>${esc(v.classe)}, code <b>${v.salle}</b></span></div><h2>${txt(q.q)}</h2>
+ else if(v.ph==="salle")h=eleves()+pied('<button class="lien" id="annul">Annuler</button>'+(md()==="equipes"&&v.eq?'<button class="lien" id="retir">Refaire le tirage</button>':""),(md()==="solo"?'<label>Qui joue seul ? <select id="chs"></select></label> ':"")+btn(md()==="equipes"&&!v.eq?"Tirer les équipes au sort":"Lancer la question 1"));
+ else if(v.ph==="question"){h=`<div class="ligne petit"><span>Question ${v.i+1} / ${v.qs.length}</span>${info()?`<b>${info()}</b>`:""}<span>${esc(v.classe)}, code <b>${v.salle}</b></span></div><div class="carte enonce">${txt(q.q)}</div><div class="attente"><div><p class="gros" id="reste">${q.d}</p><p class="petit" id="sec">secondes</p></div><div><p class="gros"><span id="nrep">0</span> / <span id="non">0</span></p><p class="petit">ont répondu</p></div></div><div class="chrono"><i></i></div><div class="grille">${q.r.map((r,k)=>`<div class="choix k${k}"><b>${L[k]}</b><span>${txt(r)}</span></div>`).join("")}</div>${panneau?`<div class="carte">${eleves()}</div>`:""}${pied(tog,btn("Arrêter et voir les résultats"))}`;}
+ else if(v.ph==="stats"){const s=v.st,M=Math.max(...s.n,1),der=v.i===v.qs.length-1;h=`<div class="ligne petit"><span>Question ${v.i+1} / ${v.qs.length}, résultats</span>${info()?`<b>${info()}</b>`:""}<span>${esc(v.classe)}, code <b>${v.salle}</b></span></div><h2>${txt(q.q)}</h2>
  <div class="chiffres"><div class="carte"><strong class="${s.pc>=50?"ok":"non"}">${s.pc} %</strong>de réussite</div><div class="carte"><strong>${s.moy.toFixed(1).replace(".",",")} s</strong>temps moyen</div><div class="carte"><strong>${s.vite!=null?esc(v.noms[s.vite]):"-"}</strong>le plus rapide</div><div class="carte"><strong>${s.sans}</strong>sans réponse</div></div>
- <div class="resu"><div class="carte"><div class="barres">${s.n.map((n,k)=>`<div class="${k===q.b?"":"eteint"}"><span>${n}${k===q.b?" ✓":""}</span><i class="k${k}" style="height:${Math.round(78*n/M)}%"></i></div>`).join("")}</div><div class="leg">${q.r.map((r,k)=>`<div><b>${L[k]}</b><span>${txt(r)}</span></div>`).join("")}</div></div><div class="carte"><h2>Classement</h2><ol class="clas">${classement().slice(0,5).map(e=>{const d=e.av?e.av-e.rg:0;return`<li><b>${e.rg}</b><span class="n">${esc(e.n)}</span><span>${fr(e.pts)}</span><em>${d>0?"▲ "+d:d<0?"▼ "+-d:""}</em></li>`}).join("")}</ol></div></div>${panneau?`<div class="carte">${eleves()}</div>`:""}
- ${pied(tog+(der?"":'<button class="lien" id="stop">Terminer maintenant</button>'),btn(der?"Voir le podium":"Question suivante"))}`;}
- else{const T=classement(),mn=Math.min(...v.hist);h=`<h1 style="text-align:center">Podium</h1><div class="podium">${[[1,100,0],[0,140,1],[2,70,2]].map(([j,ht,c])=>T[j]?`<div><strong>${esc(T[j].n)}</strong><span class="petit">${fr(T[j].pts)} pts</span><div class="marche k${c}" style="height:${ht}px">${T[j].rg}</div></div>`:"<div></div>").join("")}</div>
+ <div class="resu"><div class="carte"><div class="barres">${s.n.map((n,k)=>`<div class="${k===q.b?"":"eteint"}"><span>${n}${k===q.b?" ✓":""}</span><i class="k${k}" style="height:${Math.round(78*n/M)}%"></i></div>`).join("")}</div><div class="leg">${q.r.map((r,k)=>`<div><b>${L[k]}</b><span>${txt(r)}</span></div>`).join("")}</div></div><div class="carte">${md()==="classique"?`<h2>Classement</h2><ol class="clas">${classement().slice(0,5).map(e=>{const d=e.av?e.av-e.rg:0;return`<li><b>${e.rg}</b><span class="n">${esc(e.n)}</span><span>${fr(e.pts)}</span><em>${d>0?"▲ "+d:d<0?"▼ "+-d:""}</em></li>`}).join("")}</ol>`:droite()}</div></div>${panneau?`<div class="carte">${eleves()}</div>`:""}
+ ${pied(tog+(der?"":seul()?'<button class="lien" id="suite">Continuer quand même</button>':'<button class="lien" id="stop">Terminer maintenant</button>'),btn(der?"Voir le podium":seul()?"Voir le gagnant":"Question suivante"))}`;}
+ else{const T=classement(),mn=Math.min(...v.hist);h=`<h1 style="text-align:center">${titreFin()}</h1>${parEq()?`<div class="carte">${barres("grand")}</div><h2 style="text-align:center">Meilleurs élèves</h2>`:""}<div class="podium">${[[1,100,0],[0,140,1],[2,70,2]].map(([j,ht,c])=>T[j]?`<div><strong>${esc(T[j].n)}</strong><span class="petit">${fr(T[j].pts)} pts</span><div class="marche k${c}" style="height:${ht}px">${T[j].rg}</div></div>`:"<div></div>").join("")}</div>
  <div class="carte"><h2>Réussite par question</h2><div class="bilan">${v.hist.map((x,j)=>`<div><span>${j+1}. ${txt(v.qs[j].q)}</span><u><i style="width:${x}%;background:${x===mn?"var(--non)":"var(--c0)"}"></i></u><b>${x} %</b></div>`).join("")}</div><p class="petit" style="margin-top:10px">En rouge : à reprendre avec la classe. Télécharge les résultats pour garder le détail par élève.</p></div>${pied('<span class="petit">Laisse les élèves recopier leur code avant de fermer.</span>',btn("Télécharger les résultats","csv")+" "+btn("Fermer le test"))}`;}
  $("P").innerHTML=h;
  clic("ret",()=>{ecran="accueil";dessiner()});clic("csv",telecharger);
@@ -254,13 +309,19 @@ function dessiner(){const v=S&&ecran==="jeu"?S:{ph:ecran};document.title=(v.titr
  clic("ml",()=>{ecran="listes";dessiner()});clic("aq",()=>{ecran="ajout";dessiner()});
  clic("rep",()=>{ecran="jeu";brancher(false);dessiner()});
  if(v.ph==="accueil"){clic("act",ouvrir);document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{qid=Object.keys(quiz)[+b.dataset.q];dessiner()});document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{classe=listes[+b.dataset.c].nom;dessiner()})}
- if(v.ph==="listes"){const a=()=>{const l=lireListes($("zl").value);$("ap").textContent=l.length?"Lu : "+l.map(x=>x.nom+" ("+x.noms.length+")").join(", "):"Rien de lisible pour l'instant.";return l};$("zl").oninput=a;a();
+ if(v.ph==="accueil"){document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{mode=b.dataset.m;disque.set("qd_mode",mode);dessiner()});document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{nbEq=+b.dataset.n;disque.set("qd_nbeq",nbEq);dessiner()});
+  clic("act",()=>{if(mode==="gf"&&!gf[classe]){ecran="gf";dessiner()}else ouvrir()});clic("regf",()=>{ecran="gf";dessiner()})}
+ if(v.ph==="gf"){const l=listes.find(x=>x.nom===classe),g=new Set((gf[classe]||[]).filter(n=>l.noms.includes(n))),d=()=>{[...$("lgf").children].forEach((b,j)=>{const x=g.has(l.noms[j]);b.className=x?"q2":"fille";b.setAttribute("aria-pressed",x)});$("ng").textContent=g.size+" garçons, "+(l.noms.length-g.size)+" filles"};
+  l.noms.forEach(n=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>{g.has(n)?g.delete(n):g.add(n);d()};$("lgf").append(b)});d();
+  clic("act",()=>{gf[classe]=[...g];disque.set("qd_gf",gf);ecran="accueil";dessiner()})}
+ if(v.ph==="listes"){let sur=0;clic("oub",()=>{if(!sur){sur=1;$("oub").textContent="Clique encore pour confirmer";return}comptes={};garderC();$("oub").textContent="C'est oublié : chaque élève rechoisira son prénom"});
+  const a=()=>{const l=lireListes($("zl").value);$("ap").textContent=l.length?"Lu : "+l.map(x=>x.nom+" ("+x.noms.length+")").join(", "):"Rien de lisible pour l'instant.";return l};$("zl").oninput=a;a();
   $("zl").onkeydown=e=>{if(e.key==="Tab"&&!e.shiftKey){e.preventDefault();const z=e.target,p=z.selectionStart;z.setRangeText("\t",p,z.selectionEnd,"end");a()}};
   clic("act",()=>{listes=a();disque.set("qd_listes",listes);if(!listes.some(l=>l.nom===classe))classe=listes[0]?listes[0].nom:"";ecran="accueil";dessiner()})}
  if(v.ph==="ajout")clic("act",()=>{const m=$("zq").value.trim().replace(/^.*#p=/s,""),j=decode(m);if(!j||!j.quiz||!j.qs){$("ap").textContent="Ce lien n'est pas complet.";return}quiz[j.quiz]=j;disque.set("qd_quiz",quiz);qid=j.quiz;ecran="accueil";dessiner()});
- if(v.ph==="salle")clic("act",()=>lancer(0));
+ if(v.ph==="salle"){clic("act",()=>md()==="equipes"&&!S.eq?tirer():lancer(0));clic("retir",tirer)}
  if(v.ph==="question")clic("act",resultats);
- if(v.ph==="stats")clic("act",()=>v.i<v.qs.length-1?lancer(v.i+1):terminer());
+ if(v.ph==="stats"){clic("act",()=>v.i<v.qs.length-1&&!seul()?lancer(v.i+1):terminer());clic("suite",()=>lancer(v.i+1))}
  if(v.ph==="fin")clic("act",fermer);
  if($("noms"))[...$("noms").children].forEach((b,k)=>b.onclick=()=>{if(lib===k){lib=-1;liberer(k)}else{lib=k;maj()}});
  maj()}
