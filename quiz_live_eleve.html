@@ -139,8 +139,8 @@ const alerte=t=>{$("al").hidden=!t;if(t)$("al").textContent=t};
 const P=decode(new URLSearchParams(location.search).get("p")||"")||{};
 const mem=coffre(()=>sessionStorage);
 let moi=mem.get("qd_"+P.q)||{},V=null,sig="",t0=0,choix=null,envoi=false,fini=false;
-const rendu=h=>$("E").innerHTML=(V&&V.nom?`<div class="qui">${esc(V.nom)}</div>`:"")+(V&&V.bt?`<div class="bande ${/^q[0-5r]$/.test(V.bc)?V.bc:"q0"}">${esc(V.bt)}</div>`:"")+h;
-const equipes=()=>{const t=V.eqs;if(!Array.isArray(t)||!t.length)return"";const m=Math.max(1,...t.map(x=>x.moy));return`<div class="carte" style="width:100%"><div class="eqs" style="margin:0">${t.map(x=>`<div><span>${esc(x.nom)}</span><u><i class="q${+x.q}" style="width:${Math.round(100*x.moy/m)}%"></i></u><b>${fr(x.moy)}</b></div>`).join("")}</div></div>`};
+const rendu=h=>$("E").innerHTML=(V&&V.nom?`<div class="qui">${esc(V.nom)}</div>`:"")+(V&&V.bt?`<div class="bande ${/^q[0-5r]$/.test(V.bc)?V.bc:"q0"}">${esc(V.bt)}</div>`:"")+(V&&V.mal?`<div class="bande qr">${V.mal>1?V.mal+" malus":"Malus"} pour bavardage : -${fr(V.malp)} points et -${V.mal} sur ta note</div>`:"")+h;
+const equipes=()=>{const t=V.eqs;if(!Array.isArray(t)||!t.length)return"";const m=Math.max(1,...t.map(x=>x.moy));return`<div class="carte" style="width:100%"><div class="eqs" style="margin:0">${t.map(x=>`<div><span>${esc(x.nom)}</span><u><i class="q${+x.q}" style="width:${Math.max(0,Math.round(100*x.moy/m))}%"></i></u><b>${fr(x.moy)}</b></div>`).join("")}</div></div>`};
 const centre=(t,...l)=>`<div class="centre"><h1>${t}</h1>${l.join("")}</div>`;
 
 const TITRE=P.t||"Quiz live";document.title=TITRE;
@@ -176,7 +176,7 @@ function accueil(err){V={ph:"accueil"};rendu(centre(esc(TITRE),"<p>Tape le code 
  $("go").onclick=f;$("salle").onkeydown=e=>{if(e.key==="Enter")f()};$("salle").focus({preventScroll:true})}
 function recevoir(r){
  V=r;
- const s=[V.ph,V.i,V.sid,V.nom,V.bt].join("|");
+ const s=[V.ph,V.i,V.sid,V.nom,V.bt,V.mal].join("|");
  if(s!==sig){sig=s;
   if(V.ph==="question"){choix=V.c!=null?V.c:moi.att&&moi.att.i===V.i&&moi.att.sid===moi.sid?moi.att.c:null;envoi=V.c!=null;
    if(moi.qi!==V.i||moi.qs!==moi.sid){moi.qi=V.i;moi.qs=moi.sid;moi.t0=Date.now();garder()}
@@ -203,7 +203,7 @@ function dessiner(){const v=V;
   rendu(`<div class="ligne petit"><span>Question ${v.i+1} / ${v.n}</span><span>${fr(v.pts)} pts</span></div><div class="centre" style="margin:0"><p class="verdict ${j?"ok":"non"}">${j?"Bien joué !":v.c==null?"Pas de réponse":"Raté !"}</p><p class="pts">+${fr(m.gain||0)}</p><p class="petit">${j?(m.bonus?`dont ${m.bonus} de bonus : ${m.serie} bonnes réponses de suite`:"points gagnés"):`La bonne réponse : ${L[v.b]}. ${txt(v.r[v.b])}`}</p></div>
   <div class="duo"><div class="carte"><strong>${m.rg?rang(m.rg):"-"}</strong>sur ${v.st.tot}</div><div class="carte"><strong>${v.st.pc} %</strong>de la classe a trouvé</div></div>
   ${equipes()}<div class="carte"><h2>Réponses de la classe</h2>${v.r.map((r,k)=>`<div class="mini"><span>${L[k]}${k===v.b?" ✓":""}</span><div><i class="k${k}" style="width:${pc(k)}%"></i></div><span>${pc(k)} %</span></div>`).join("")}</div>`)}
- else{rendu(centre(v.rg&&v.rg<=3?"Sur le podium !":"Terminé !",`<p class="pts">${fr(v.pts)} pts</p>`,`<div class="duo"><div class="carte"><strong>${v.rg?rang(v.rg):"-"}</strong>sur ${v.tot}</div><div class="carte"><strong>${v.ok} / ${v.n}</strong>bonnes réponses</div></div>`,equipes(),"<p>Recopie ce code dans Moodle :</p>",`<input class="code" readonly value="${esc(v.code)}" aria-label="Code à recopier">`));
+ else{rendu(centre(v.rg&&v.rg<=3?"Sur le podium !":"Terminé !",`<p class="pts">${fr(v.pts)} pts</p>`,`<div class="duo"><div class="carte"><strong>${v.rg?rang(v.rg):"-"}</strong>sur ${v.tot}</div><div class="carte"><strong>${v.ok} / ${v.n}</strong>bonnes réponses</div></div>`,equipes(),v.mal?`<p><b>Note avec malus : ${v.note} / ${v.n}</b></p>`:"","<p>Recopie ce code dans Moodle :</p>",`<input class="code" readonly value="${esc(v.code)}" aria-label="Code à recopier">`));
   const c=$("E").querySelector(".code");c.onfocus=()=>c.select()}}
 function tic(){if(!V||V.ph!=="question"||!$("ch"))return;const r=reste();$("ch").style.transform=`scaleX(${Math.max(0,r/V.d)})`;
  if(r<=0&&choix==null&&!$("E").querySelector("[data-k]").disabled)return dessiner();
