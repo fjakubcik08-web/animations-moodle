@@ -246,7 +246,10 @@
   /* ---------- lecture des nombres ---------- */
   function lire(raw){
     let s = raw.replace(/[\s  ]+/g,'');
-    if(s==='' || s==='?' || /^[xX]$/.test(s)) return {vide:true};
+    if(s==='' || s==='?') return {vide:true, nom:'?'};
+    // une lettre ou un nom court (T, x, h1, Δt, T=?) désigne la case cherchée
+    const nom = s.replace(/=?\??$/,'');
+    if(/^\p{L}[\p{L}\d_]{0,9}$/u.test(nom)) return {vide:true, nom};
     s = s.replace(/%$/,'').replace(/[−–]/g,'-').replace(/,/g,'.');
     // 2.58×10^-25, 2.58*10^(-25), 2.58x10-25, 2.58·10⁻²⁵  ->  2.58e-25
     const SUP={'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁻':'-','⁺':'+'};
@@ -339,7 +342,7 @@
     if(pleins.length<3){ mood('perplexe');
       return say([{t:'Il me faut '},{t:'3 nombres',cls:'c-bl'},{t:' ! Tu n\'en as mis que '+pleins.length+'.'}]); }
     if(vides.length===0){ mood('oh');
-      return say([{t:'Toutes les cases sont pleines ! 😮 Vide (ou mets « ? » dans) la case que tu cherches.'}]); }
+      return say([{t:'Toutes les cases sont pleines ! 😮 Vide la case que tu cherches (ou écris-y une lettre, par exemple T).'}]); }
 
     const inc = vides[0];
     const div = L.find(o=>o.r===1-inc.r && o.c===1-inc.c);
@@ -353,13 +356,13 @@
 
     setTimeout(()=>{
       scene.classList.remove('think'); busy=false; $('go').disabled=false; mood('content');
-      cell(inc.r,inc.c).parentNode.classList.add('inco'); cell(inc.r,inc.c).value='?';
+      cell(inc.r,inc.c).parentNode.classList.add('inco'); cell(inc.r,inc.c).value=inc.nom;
       mul.forEach(o=>cell(o.r,o.c).parentNode.classList.add('mult'));
       cell(div.r,div.c).parentNode.classList.add('div');
       lastCross = {mult:mul.map(o=>[o.r,o.c]), div:[div.r,div.c], inco:[inc.r,inc.c]};
       dessinerCroix(lastCross,true);
 
-      $('powF').innerHTML = `<div class="formule"><span class="c-vi">?</span><span>=</span><span class="frac"><span class="num"><span class="c-or">${mul[0].txt}</span> × <span class="c-or">${mul[1].txt}</span></span><span class="den c-bl">${div.txt}</span></span></div>`;
+      $('powF').innerHTML = `<div class="formule"><span class="c-vi">${inc.nom}</span><span>=</span><span class="frac"><span class="num"><span class="c-or">${mul[0].txt}</span> × <span class="c-or">${mul[1].txt}</span></span><span class="den c-bl">${div.txt}</span></span></div>`;
       pow.classList.remove('on'); void pow.offsetWidth; pow.classList.add('on');
       ajusterPow(); setTimeout(ajusterPow,60);
       say([{t:'Je multiplie les deux nombres '},{t:'en diagonale',cls:'c-or'},{t:', je divise par '},{t:'le troisième',cls:'c-bl'},
@@ -379,7 +382,7 @@
   IDS.flat().forEach(id=>$(id).addEventListener('keydown', e=>{ if(e.key==='Enter') produitEnCroix(); }));
 
   function accueil(){
-    say([{t:'Remplis '},{t:'3 des 4 cases',cls:'c-bl'},{t:'.'}]);
+    say([{t:'Remplis '},{t:'3 des 4 cases',cls:'c-bl'},{t:'. Dans la case que tu cherches, écris une lettre (T, x…) ou laisse vide.'}]);
   }
   mood('neutre'); accueil();
 })();
