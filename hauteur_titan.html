@@ -243,14 +243,13 @@ function personnage(x,h,b){
   g.beginPath();g.arc(x,y(.858),.032*h,.25,Math.PI-.25);g.lineWidth=lw*.8;g.stroke();
 }
 
-function fleche(x,h,xf){
+function fleche(x,h,xf,e=1){              /* e : epaisseur (1/Z pour rester fine quand on zoome) */
   const T=SOL-h,c="#b3261e";
-  g.save();g.setLineDash([7,6]);g.lineWidth=1.6;g.strokeStyle=c;
+  g.save();g.setLineDash([7*e,6*e]);g.lineWidth=1.6*e;g.strokeStyle=c;
   g.beginPath();g.moveTo(x-16,T);g.lineTo(xf,T);g.stroke();g.restore();
-  g.strokeStyle=c;g.lineWidth=2.6;g.lineCap="round";g.lineJoin="miter";
-  trace([[x,T+8],[x,SOL-8]],{lw:2.6,col:c,am:.9});
-  g.lineJoin="miter";g.fillStyle=c;
-  for(const [y,s] of [[T,1],[SOL,-1]]){g.beginPath();g.moveTo(x,y);g.lineTo(x-6,y+13*s);g.lineTo(x+6,y+13*s);g.closePath();g.fill()}
+  trace([[x,T+8*e],[x,SOL-8*e]],{lw:2.6*e,col:c,am:.9*e});
+  g.fillStyle=c;
+  for(const [y,s] of [[T,1],[SOL,-1]]){g.beginPath();g.moveTo(x,y);g.lineTo(x-6*e,y+13*s*e);g.lineTo(x+6*e,y+13*s*e);g.closePath();g.fill()}
 }
 
 let ong=1;
@@ -326,12 +325,12 @@ function scene(){
     g.fillStyle="#9a9a96";c.forEach(([a,b,r])=>{g.beginPath();g.arc(a,b,r,0,7);g.fill()});g.fillStyle="#fffef8";c.forEach(([a,b,r])=>{g.beginPath();g.arc(a,b,r-2,0,7);g.fill()})};
   nuage([230,300,60][d],[110,80,130][d],1);nuage([600,640,720][d],[150,170,110][d],.8);nuage([30,20,250][d],[230,260,190][d],.7);
   const col=[[0,560],[90,522],[190,515],[300,548],[400,588],[480,570],[600,525],[700,512],[800,535],[900,570]];
-  trace(P.o?col.map(([a,b])=>[W-a,b]):col,{lw:1.8,col:"#b5b5b0",am:1});
-  trace([[0,SOL],[W/3,SOL],[W*2/3,SOL],[W,SOL]],{lw:3,am:.7});
-  for(let i=0;i<16;i++){const x=30+rnd()*(W-60),y=SOL+14+rnd()*22;trace([[x-5,y-7],[x-2,y],[x+1,y-9],[x+3,y],[x+8,y-6]],{lw:1.6,col:"#8c8c87",am:0})}
+  trace(P.o?col.map(([a,b])=>[W-a,b]):col,{lw:1.8/Z,col:"#b5b5b0",am:1});
+  trace([[0,SOL],[W/3,SOL],[W*2/3,SOL],[W,SOL]],{lw:3/Z,am:.7/Z});   /* sol : trait fin a tous les zooms */
+  for(let i=0;i<16;i++){const x=30+rnd()*(W-60),y=SOL+14+rnd()*22;trace([[x-5,y-7],[x-2,y],[x+1,y-9],[x+3,y],[x+8,y-6]],{lw:1.6/Math.sqrt(Z),col:"#8c8c87",am:0})}
   const hp=P.p*CM,ha=P.a*CM/F,xa=P.o?345:565;
   titan(xa,ha,P.t%4);g.save();g.translate(XP,SOL);g.scale(1/F,1/F);g.translate(-XP,-SOL);personnage(XP,hp,P.b%4);if(P.fl)fleche(XP-hp*.19-26,hp,XP);g.restore();
-  if(P.fl){fleche(xa-DEMI[P.t%4]*ha-26,ha,xa);}
+  if(P.fl){fleche(xa-DEMI[P.t%4]*ha-26,ha,xa,1/Z);}
 }
 
 /* ---------- regle : (R.x, R.y) = bord gauche, position du zero ---------- */
